@@ -55,7 +55,7 @@ Input-validation codes (bad scan / bad typed code) never touch the system and re
 | `ERR_PAIRING_DENIED` | Error | The person holding the phone declined this computer, or did not answer within 60 s | Tap Allow on the phone, then try the code again |
 | `ERR_PAIRING_VERSION` | Error | The phone speaks an older pairing version than this PC | Update Relay on the phone |
 | `ERR_WG_ALREADY_RUNNING` | Error | A tunnel is already up; a second would fight it for the adapter | Disconnect first (the button does it) |
-| `ERR_WG_STOP_FAILED` | Error | The tunnel process would not exit | Disconnect again (the button retries the stop); if it still will not stop, restart Relay — the adapter and its routes go when it exits |
+| `ERR_WG_STOP_FAILED` | Error | The tunnel process would not exit, or its persistent kill-switch filters could not be cleared | Disconnect again (the button retries the stop and the filter cleanup); if it still will not stop, restart Relay — startup recovery clears persisted kill-switch filters |
 | *(any code this build has no words for)* | Error | A code added later, or none at all | A neutral "Something went wrong" with Try Again. It used to borrow `ERR_PROXY_APPLY_FAILED`'s copy about a proxy Relay no longer sets |
 | `ERR_CAMERA_DENIED` | Error | Camera unavailable or access denied | Allow camera access for desktop apps in Windows Settings → Privacy, or enter the code manually |
 
