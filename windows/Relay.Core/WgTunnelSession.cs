@@ -24,6 +24,15 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     {
         public static readonly Result Success = new(true);
         public static Result Fail(string code) => new(false, code);
+
+        /// <summary>
+        /// True when the child was still running and the persistent kill
+        /// switch's DISCONNECT was actually written before the pipe closed.
+        /// False means the child was already gone (or the write failed), so
+        /// the app cannot assume it disarmed its WFP rules and must clear
+        /// them explicitly.
+        /// </summary>
+        public bool ToldChildToStop { get; init; }
     }
 
     /// <summary>
@@ -264,14 +273,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         }
         catch (Exception)
         {
-            Stop(tunnel, persistKillSwitch);
+            Stop(tunnel, persistKillSwitch, out _);
             return Result.Fail("ERR_WG_START_FAILED");
         }
 
         var failure = WaitForReady(tunnel, out var unprotected);
         if (failure is not null)
         {
-            Stop(tunnel, persistKillSwitch);
+            Stop(tunnel, persistKillSwitch, out _);
             return Result.Fail(failure);
         }
 
@@ -409,22 +418,31 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         LatestTunnelStats = null;
         if (tunnel is null) return Result.Success;
 
-        return Stop(tunnel, sendDisconnect) ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
+        var stopped = Stop(tunnel, sendDisconnect, out var toldChildToStop);
+        return stopped
+            ? new Result(true) { ToldChildToStop = toldChildToStop }
+            : Result.Fail("ERR_WG_STOP_FAILED");
     }
 
     /// <summary>
     /// Closing stdin is the ordinary way out; when persistent kill switch is
     /// active, DISCONNECT is sent first so intentional teardown disarms WFP rules.
     /// </summary>
-    private static bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
+    private static bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand, out bool toldChildToStop)
     {
+        toldChildToStop = false;
         try
         {
             if (!tunnel.HasExited)
             {
                 if (sendDisconnectCommand)
                 {
-                    try { tunnel.WriteLine(DisconnectCommand); } catch { }
+                    try
+                    {
+                        tunnel.WriteLine(DisconnectCommand);
+                        toldChildToStop = true;
+                    }
+                    catch { }
                 }
                 tunnel.CloseInput();
                 if (!tunnel.WaitForExit(TimeSpan.FromSeconds(10)))

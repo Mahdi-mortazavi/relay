@@ -40,6 +40,7 @@ public class WgTunnelSessionTests
         public bool HasExited => _exited;
         public void WriteLine(string line) => Written.Add(line);
         public string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
+        public void ExitNow() => _exited = true;
         public void CloseInput()
         {
             InputClosed = true;
@@ -396,10 +397,33 @@ public class WgTunnelSessionTests
         var excl = new LeakExclusions { PersistKillSwitch = true };
 
         Assert.True(session.Connect(Params(), "192.168.1.13", blockLeaks: true, holdOnLoss: true, exclusions: excl).Ok);
-        Assert.True(session.Disconnect().Ok);
+        var result = session.Disconnect();
+        Assert.True(result.Ok);
+        Assert.True(result.ToldChildToStop);
 
         Assert.Equal(WgTunnelSession.DisconnectCommand, process.Written[^1]);
         Assert.True(process.InputClosed);
+    }
+
+    [Fact]
+    public void AChildThatIsAlreadyGoneIsNotToldToDisarmItsPersistentKillSwitch()
+    {
+        // The app uses this to decide whether to run -clear-killswitch: a child
+        // that never received DISCONNECT cannot have disarmed its persistent
+        // WFP rules. Reporting true here would delete the recovery marker and
+        // leave the machine blocked.
+        var process = ReadyProcess();
+        var session = new WgTunnelSession(new StubHost(process));
+        var excl = new LeakExclusions { PersistKillSwitch = true };
+
+        Assert.True(session.Connect(Params(), "192.168.1.13", blockLeaks: true, holdOnLoss: true, exclusions: excl).Ok);
+        process.ExitNow();
+
+        var result = session.Disconnect();
+
+        Assert.True(result.Ok);
+        Assert.False(result.ToldChildToStop);
+        Assert.DoesNotContain(WgTunnelSession.DisconnectCommand, process.Written);
     }
 
     [Fact]

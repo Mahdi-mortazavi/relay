@@ -187,8 +187,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         StopSupervisor();
 
         // Full Mode first: if a tunnel is up, that is what "connected" meant,
-        // and no proxy was ever applied to roll back.
-        if (_tunnel.IsRunning)
+        // and no proxy was ever applied to roll back. A marker without a
+        // running child is still a Full Mode teardown: the persistent kill
+        // switch outlives the process, so skipping it would leave the machine
+        // blocked with the UI saying it is not.
+        var persistentKillSwitchArmed = File.Exists(PersistentKillSwitchMarkerPath);
+        if (_tunnel.IsRunning || persistentKillSwitchArmed)
         {
             WgTunnelSession.Result stopped;
             try
@@ -513,11 +517,20 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 var result = _tunnel.Disconnect();
                 if (result.Ok)
                 {
-                    // If the tunnel process already died before Disconnect could send DISCONNECT,
-                    // clear any persisted WFP lockdown filters explicitly.
-                    if (hadMarker && !wasRunning)
+                    // A persistent kill switch is disarmed by the child only
+                    // when it receives DISCONNECT. If the child was already
+                    // gone, or the command never reached it, the WFP rules are
+                    // still installed and nothing else will remove them. Keep
+                    // the marker when clearing fails: it is the only thing that
+                    // makes the next launch retry, and deleting it here would
+                    // leave the machine offline with no route back.
+                    if (hadMarker && (!wasRunning || !result.ToldChildToStop))
                     {
-                        ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath);
+                        if (!ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath))
+                        {
+                            LocalLog.Add("Persistent kill-switch filters could not be cleared; keeping the recovery marker");
+                            return WgTunnelSession.Result.Fail("ERR_WG_STOP_FAILED");
+                        }
                     }
                     DisarmPersistentKillSwitchMarker();
                 }

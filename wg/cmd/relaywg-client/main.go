@@ -732,6 +732,10 @@ func waitForShutdown(
 ) bool {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	// A short-lived registration: without this every call leaves a channel on
+	// the package's signal list for the rest of the process (and in tests, for
+	// every iteration).
+	defer signal.Stop(signals)
 
 	if parentAlreadyGone {
 		select {
@@ -742,29 +746,31 @@ func waitForShutdown(
 		}
 	}
 
-	closed := make(chan struct{})
-	disconnected := make(chan struct{})
+	// One channel carries the reader's verdict. With two channels (DISCONNECT
+	// and EOF) both became ready when the parent wrote DISCONNECT and then
+	// closed the pipe, and select picked between them at random -- so about
+	// half of deliberate Disconnects were reported as a crash. That left the
+	// persistent WFP kill switch armed with no one left to disarm it.
+	done := make(chan bool, 1)
 	go func() {
-		defer close(closed)
 		scanner := bufio.NewScanner(channel)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
 			if line == disconnectCommand {
-				close(disconnected)
+				done <- true
 				return
 			}
 			onLine(line)
 		}
+		done <- false
 	}()
 
 	select {
 	case <-signals:
 		return true
-	case <-disconnected:
-		return true
 	case <-peerGone:
 		return true
-	case <-closed:
-		return false
+	case intentional := <-done:
+		return intentional
 	}
 }
