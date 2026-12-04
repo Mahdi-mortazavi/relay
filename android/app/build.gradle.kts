@@ -37,7 +37,11 @@ if (relayRequireWg && fileTree("libs") { include("*.aar") }.isEmpty) {
 
 android {
     namespace = "io.relay.app"
-    compileSdk = 37
+    // Compose 1.13 (BOM 2026.11) requires compiling against API 37.1 or later.
+    // compileSdk only gates which APIs may be used; targetSdk stays 37.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.relay.app"
