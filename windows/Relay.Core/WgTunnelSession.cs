@@ -472,7 +472,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// The client's arguments. The DNS server and the tunnel address come from
     /// the payload and the shared contract rather than being repeated here.
     /// </summary>
-    internal static string Arguments(
+    public static string Arguments(
         WgParams wg,
         bool blockLeaks = true,
         bool holdOnLoss = false,
