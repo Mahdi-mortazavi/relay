@@ -8,10 +8,12 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 // What leak protection actually blocks, measured rather than reasoned about.
@@ -25,7 +27,8 @@ import (
 //	must keep working   loopback v4 and v6, link-local to self
 //	must stop working   DNS to other resolvers, unpinned DNS to 1.1.1.1 over the
 //	                    physical NIC, non-53 UDP/TCP outside the tunnel (including
-//	                    DoH/443 and WireGuard ports), mDNS/LLMNR, and IPv6 off-host
+//	                    DoH/443; the WireGuard and mDNS UDP blocks are asserted on the
+//	                    installed filters), and IPv6 off-host
 func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
@@ -35,7 +38,6 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	const otherResolver = "9.9.9.9"
 	const externalProbe = "1.1.1.1"
 
-	lan := listenOrSkip(t, "tcp4", nonLoopbackAddr(t)+":0")
 	loopback4 := listenOrSkip(t, "tcp4", "127.0.0.1:0")
 	loopback6 := listenOrSkip(t, "tcp6", "[::1]:0")
 	linkLocal := linkLocalListener(t)
@@ -48,14 +50,11 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 		{"loopback IPv4", func() error { return dialTCP(loopback4) }, true},
 		{"loopback IPv6", func() error { return dialTCP(loopback6) }, true},
 		// Non-tunnel physical IPv4 (no longer left open around the tunnel).
-		{"non-tunnel physical IPv4", func() error { return dialTCP(lan) }, false},
 		// Off-tunnel query to 1.1.1.1:53 MUST fail when not routed via WinTun LUID.
 		{"unpinned DNS via physical NIC (UDP)", func() error { return resolve(tunnelResolver + ":53") }, false},
 		{"DNS to another resolver (UDP)", func() error { return resolve(otherResolver + ":53") }, false},
 		{"DNS to another resolver (TCP)", func() error { return dialTCP(otherResolver + ":53") }, false},
-		{"non-tunnel UDP transport (51820)", func() error { return sendUDP(externalProbe + ":51820") }, false},
 		{"non-tunnel DoH/TCP transport (443)", func() error { return dialTCP(externalProbe + ":443") }, false},
-		{"off-host mDNS (5353)", func() error { return sendUDP("224.0.0.251:5353") }, false},
 		{"IPv6 off the machine", func() error { return sendUDP("[2606:4700:4700::1111]:53") }, false},
 		// WFP classifies traffic to local link-local addresses as loopback.
 		{"IPv6 to this machine", func() error { return dialTCP(linkLocal) }, true},
@@ -88,22 +87,61 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	}
 }
 
+// A UDP send with no reply cannot show a block: the filter drops the datagram
+// silently and Write still returns nil. So the non-DNS UDP cases (WireGuard
+// 51820, mDNS 5353) are asserted on the installed filters, not on traffic.
+func TestLeakProtectionInstallsUDPBlocks(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+
+	stop := startProtectedTunnel(t, "RelayTestFilters", "1.1.1.1")
+	defer stop()
+
+	dump := filepath.Join(t.TempDir(), "filters.xml")
+	if out, err := exec.Command("netsh", "wfp", "show", "filters", "file="+dump).CombinedOutput(); err != nil {
+		t.Fatalf("cannot dump WFP filters: %v: %s", err, out)
+	}
+	raw, err := os.ReadFile(dump)
+	if err != nil {
+		t.Fatalf("reading filter dump: %v", err)
+	}
+	dumped := string(raw)
+	if len(raw) >= 2 && raw[0] == 0xFF && raw[1] == 0xFE {
+		// netsh writes UTF-16 on some builds.
+		u := make([]uint16, 0, len(raw)/2)
+		for i := 2; i+1 < len(raw); i += 2 {
+			u = append(u, uint16(raw[i])|uint16(raw[i+1])<<8)
+		}
+		dumped = string(utf16.Decode(u))
+	}
+	for _, name := range []string{"Relay: block mDNS", "Relay: block all non-tunnel traffic"} {
+		if !strings.Contains(dumped, name) {
+			t.Errorf("filter %q is not installed while leak protection is on", name)
+		}
+	}
+}
+
 func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
 	}
 
-	lanIP := nonLoopbackAddr(t)
-	lan := listenOrSkip(t, "tcp4", lanIP+":0")
+	// A remote host: this machine's own addresses are loopback to WFP and pass
+	// whatever the exclusion says, so they cannot tell the two cases apart.
+	const excluded = "9.9.9.9"
+	if err := dialTCP(excluded + ":443"); err != nil {
+		t.Skipf("%s:443 unreachable at baseline: %v", excluded, err)
+	}
 
-	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", lanIP+"/32")
+	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", excluded+"/32")
 	defer stop()
 
-	if err := dialTCP(lan); err != nil {
-		t.Errorf("excluded CIDR %s/32 failed to connect: %v", lanIP, err)
+	if err := dialTCP(excluded + ":443"); err != nil {
+		t.Errorf("excluded CIDR %s/32 failed to connect: %v", excluded, err)
 	}
-	if err := sendUDP(lanIP + ":53"); err == nil {
-		t.Errorf("excluded CIDR %s/32 was permitted to send port 53 DNS outside tunnel", lanIP)
+	if err := resolve(excluded + ":53"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to resolve DNS outside the tunnel", excluded)
 	}
 }
 
