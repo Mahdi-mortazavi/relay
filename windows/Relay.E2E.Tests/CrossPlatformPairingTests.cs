@@ -94,7 +94,10 @@ public sealed class CrossPlatformPairingTests
         // in are two different products.
         var fromQr = QrPayloadCodec.Decode(Device.Qr).Payload!.Wg!;
         Assert.Equal(fromQr.ServerPublicKey, result.Wg!.ServerPublicKey);
-        Assert.Equal(fromQr.ClientPrivateKey, result.Wg.ClientPrivateKey);
+        // Each PC gets its own client key pair (multi-peer); sharing the QR
+        // peer's private key would let two PCs collide on one tunnel address.
+        Assert.NotEqual(fromQr.ClientPrivateKey, result.Wg.ClientPrivateKey);
+        Assert.False(string.IsNullOrEmpty(result.Wg.ClientPrivateKey));
         Assert.Equal(fromQr.EndpointPort, result.Wg.EndpointPort);
         Assert.Equal(fromQr.AllowedIps, result.Wg.AllowedIps);
     }

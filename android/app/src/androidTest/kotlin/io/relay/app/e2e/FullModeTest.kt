@@ -74,7 +74,12 @@ class FullModeTest {
         // empty or malformed one is a security hole, not a cosmetic defect.
         assertEquals(64, WgConfig.toHex(wg.serverPublicKey).length)
         assertEquals(64, WgConfig.toHex(wg.clientPrivateKey).length)
-        assertEquals(WgConfig.CLIENT_ALLOWED_IPS, wg.allowedIps)
+        // Dual-stack is the default now (IPv6 is routed through the tunnel too),
+        // so a bare IPv4 default route is also acceptable, but nothing narrower.
+        assertTrue(
+            "allowedIps must route everything through the tunnel (got ${wg.allowedIps})",
+            wg.allowedIps == WgConfig.CLIENT_ALLOWED_IPS || wg.allowedIps == WgConfig.CLIENT_ALLOWED_IPS_DUAL,
+        )
         assertEquals(payload.port, wg.endpointPort)
 
         DeviceEvidence.note("Full Mode advertising ${payload.host}:${payload.port}")
