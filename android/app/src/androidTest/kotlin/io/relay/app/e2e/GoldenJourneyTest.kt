@@ -14,12 +14,14 @@ import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.QrPayloadCodec
 import io.relay.app.core.TypedCode
+import io.relay.app.core.WgConfig
 import io.relay.app.net.PairingServer
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.SharingService
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,7 +136,10 @@ class GoldenJourneyTest {
         assertEquals(payload.port, offered.getInt("port"))
         val wg = offered.getJSONObject("wg")
         assertEquals(payload.wg!!.serverPublicKey, wg.getString("serverPublicKey"))
-        assertEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
+        // Every pairing gets its own peer (PeerPool), so the private key must be a valid,
+        // DIFFERENT key: one key shared by two laptops would let them impersonate each other.
+        assertEquals(64, WgConfig.toHex(wg.getString("clientPrivateKey")).length)
+        assertNotEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
         assertEquals(payload.wg!!.endpointPort, wg.getInt("endpointPort"))
         DeviceEvidence.note("Pairing by code returned the same tunnel the QR describes")
 
