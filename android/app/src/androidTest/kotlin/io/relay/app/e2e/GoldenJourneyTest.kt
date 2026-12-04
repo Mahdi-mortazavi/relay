@@ -134,7 +134,14 @@ class GoldenJourneyTest {
         assertEquals(payload.port, offered.getInt("port"))
         val wg = offered.getJSONObject("wg")
         assertEquals(payload.wg!!.serverPublicKey, wg.getString("serverPublicKey"))
-        assertEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
+        // Every PC that pairs by code gets its own key pair and tunnel address
+        // (PeerPool, #190), so the key must NOT be the one printed in the QR.
+        val offeredKey = wg.getString("clientPrivateKey")
+        assertTrue("pairing by code returned no client key", offeredKey.isNotBlank())
+        assertTrue(
+            "a second PC must not share the QR's client key",
+            offeredKey != payload.wg!!.clientPrivateKey,
+        )
         assertEquals(payload.wg!!.endpointPort, wg.getInt("endpointPort"))
         DeviceEvidence.note("Pairing by code returned the same tunnel the QR describes")
 
