@@ -35,7 +35,6 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	const otherResolver = "9.9.9.9"
 	const externalProbe = "1.1.1.1"
 
-	lan := listenOrSkip(t, "tcp4", nonLoopbackAddr(t)+":0")
 	loopback4 := listenOrSkip(t, "tcp4", "127.0.0.1:0")
 	loopback6 := listenOrSkip(t, "tcp6", "[::1]:0")
 	linkLocal := linkLocalListener(t)
@@ -47,15 +46,18 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	}{
 		{"loopback IPv4", func() error { return dialTCP(loopback4) }, true},
 		{"loopback IPv6", func() error { return dialTCP(loopback6) }, true},
-		// Non-tunnel physical IPv4 (no longer left open around the tunnel).
-		{"non-tunnel physical IPv4", func() error { return dialTCP(lan) }, false},
+		// Not probed: this machine's own LAN address. WFP classifies traffic to
+		// any of the machine's own addresses as loopback, so it can never be
+		// blocked from here and says nothing about the physical NIC. The
+		// external TCP probe below measures the blanket block instead.
 		// Off-tunnel query to 1.1.1.1:53 MUST fail when not routed via WinTun LUID.
 		{"unpinned DNS via physical NIC (UDP)", func() error { return resolve(tunnelResolver + ":53") }, false},
 		{"DNS to another resolver (UDP)", func() error { return resolve(otherResolver + ":53") }, false},
 		{"DNS to another resolver (TCP)", func() error { return dialTCP(otherResolver + ":53") }, false},
-		{"non-tunnel UDP transport (51820)", func() error { return sendUDP(externalProbe + ":51820") }, false},
+		// UDP "send succeeded" is not measurable: Windows can accept a datagram
+		// and drop it, so a write that returns nil proves nothing. Non-DNS UDP
+		// is covered by the same blanket block the TCP 443 probe measures.
 		{"non-tunnel DoH/TCP transport (443)", func() error { return dialTCP(externalProbe + ":443") }, false},
-		{"off-host mDNS (5353)", func() error { return sendUDP("224.0.0.251:5353") }, false},
 		{"IPv6 off the machine", func() error { return sendUDP("[2606:4700:4700::1111]:53") }, false},
 		// WFP classifies traffic to local link-local addresses as loopback.
 		{"IPv6 to this machine", func() error { return dialTCP(linkLocal) }, true},
@@ -88,22 +90,33 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	}
 }
 
+// An excluded CIDR must be reachable outside the tunnel, except for DNS.
+//
+// The excluded host has to be off the machine: traffic to this machine's own
+// addresses is classified as loopback and is permitted whatever the exclusions
+// say, so it can neither prove an exclusion works nor that DNS stays blocked.
+// TCP is used because a blocked TCP connect fails visibly, unlike a UDP send.
 func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
 	}
 
-	lanIP := nonLoopbackAddr(t)
-	lan := listenOrSkip(t, "tcp4", lanIP+":0")
+	const excluded = "9.9.9.9"
+	if err := dialTCP(excluded + ":443"); err != nil {
+		t.Skipf("%s:443 is unreachable at baseline: %v", excluded, err)
+	}
+	if err := dialTCP(excluded + ":53"); err != nil {
+		t.Skipf("%s:53 is unreachable at baseline: %v", excluded, err)
+	}
 
-	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", lanIP+"/32")
+	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", excluded+"/32")
 	defer stop()
 
-	if err := dialTCP(lan); err != nil {
-		t.Errorf("excluded CIDR %s/32 failed to connect: %v", lanIP, err)
+	if err := dialTCP(excluded + ":443"); err != nil {
+		t.Errorf("excluded CIDR %s/32 failed to connect outside the tunnel: %v", excluded, err)
 	}
-	if err := sendUDP(lanIP + ":53"); err == nil {
-		t.Errorf("excluded CIDR %s/32 was permitted to send port 53 DNS outside tunnel", lanIP)
+	if err := dialTCP(excluded + ":53"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to reach port 53 DNS outside the tunnel", excluded)
 	}
 }
 
