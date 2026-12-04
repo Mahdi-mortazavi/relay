@@ -20,6 +20,7 @@ import io.relay.app.service.SharingService
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,7 +135,11 @@ class GoldenJourneyTest {
         assertEquals(payload.port, offered.getInt("port"))
         val wg = offered.getJSONObject("wg")
         assertEquals(payload.wg!!.serverPublicKey, wg.getString("serverPublicKey"))
-        assertEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
+        // Multi-peer: every PC gets its own client key pair (PeerPool), so the
+        // pairing reply must NOT reuse the QR's key, or two PCs would collide.
+        val pairedKey = wg.getString("clientPrivateKey")
+        assertTrue("pairing returned no client key", pairedKey.isNotBlank())
+        assertNotEquals("a paired PC must get its own key, not the QR's", payload.wg!!.clientPrivateKey, pairedKey)
         assertEquals(payload.wg!!.endpointPort, wg.getInt("endpointPort"))
         DeviceEvidence.note("Pairing by code returned the same tunnel the QR describes")
 
