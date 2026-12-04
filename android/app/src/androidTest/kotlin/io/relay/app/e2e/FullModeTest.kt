@@ -74,7 +74,12 @@ class FullModeTest {
         // empty or malformed one is a security hole, not a cosmetic defect.
         assertEquals(64, WgConfig.toHex(wg.serverPublicKey).length)
         assertEquals(64, WgConfig.toHex(wg.clientPrivateKey).length)
-        assertEquals(WgConfig.CLIENT_ALLOWED_IPS, wg.allowedIps)
+        // Dual-stack is the default since the IPv6 hardening (#190); a v4-only
+        // phone setting still advertises the plain default route.
+        assertTrue(
+            "unexpected allowed IPs: ${wg.allowedIps}",
+            wg.allowedIps == WgConfig.CLIENT_ALLOWED_IPS || wg.allowedIps == WgConfig.CLIENT_ALLOWED_IPS_DUAL,
+        )
         assertEquals(payload.port, wg.endpointPort)
 
         DeviceEvidence.note("Full Mode advertising ${payload.host}:${payload.port}")
