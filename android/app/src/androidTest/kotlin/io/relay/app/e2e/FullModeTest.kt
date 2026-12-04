@@ -74,7 +74,8 @@ class FullModeTest {
         // empty or malformed one is a security hole, not a cosmetic defect.
         assertEquals(64, WgConfig.toHex(wg.serverPublicKey).length)
         assertEquals(64, WgConfig.toHex(wg.clientPrivateKey).length)
-        assertEquals(WgConfig.CLIENT_ALLOWED_IPS, wg.allowedIps)
+        // Dual-stack since the multi-peer pool (PeerPool.toWgParams defaults to IPv4+IPv6).
+        assertEquals(WgConfig.CLIENT_ALLOWED_IPS_DUAL, wg.allowedIps)
         assertEquals(payload.port, wg.endpointPort)
 
         DeviceEvidence.note("Full Mode advertising ${payload.host}:${payload.port}")
