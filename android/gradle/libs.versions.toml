@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.2"
+agp = "9.5.3"
 # Held at 2.4.10 on purpose. CodeQL's Kotlin extractor refuses anything newer:
 #
 #   > Task :app:compileDebugKotlin FAILED
@@ -15,10 +15,10 @@ agp = "9.5.2"
 # Raise this the moment CodeQL catches up. Turning off Kotlin extraction to get
 # a green tick is the one thing not to do: that trades the analysis for the
 # appearance of it.
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 coreKtx = "1.19.1"
 activityCompose = "1.13.0"
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 lifecycle = "2.11.0"
 junit = "4.13.2"
 androidxTest = "1.7.0"
