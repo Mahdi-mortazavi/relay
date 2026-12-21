@@ -44,6 +44,13 @@ updates:
         versions: ['2.4.20']
       - dependency-name: org.jetbrains.kotlin:*
         versions: ['2.4.20']
+      # Kotlin 2.5.0 (PR #211): "Kotlin version 2.5.0 is too recent. CodeQL
+      # currently supports versions below 2.4.30". Hold everything >= 2.4.30
+      # until CodeQL's Kotlin extractor supports it; revisit then.
+      - dependency-name: org.jetbrains.kotlin.plugin.*
+        versions: ['>=2.4.30']
+      - dependency-name: org.jetbrains.kotlin:*
+        versions: ['>=2.4.30']
 
   - package-ecosystem: nuget
     directory: /windows
