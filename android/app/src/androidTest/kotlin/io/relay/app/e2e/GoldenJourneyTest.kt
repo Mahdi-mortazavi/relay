@@ -140,6 +140,7 @@ class GoldenJourneyTest {
         // DIFFERENT key: one key shared by two laptops would let them impersonate each other.
         assertEquals(64, WgConfig.toHex(wg.getString("clientPrivateKey")).length)
         assertNotEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
+        assertNotEquals("10.13.37.2", wg.getString("clientAddress").substringBefore("/"))
         assertEquals(payload.wg!!.endpointPort, wg.getInt("endpointPort"))
         DeviceEvidence.note("Pairing by code returned the same tunnel the QR describes")
 
@@ -247,7 +248,9 @@ class GoldenJourneyTest {
                 socket.connect(InetSocketAddress(host, PairingServer.DEFAULT_PORT), 5_000)
                 socket.soTimeout = 30_000
                 // One line, newline-terminated, exactly as the contract says.
-                val request = """{"v":1,"pair":1,"name":"Relay E2E"}""" + Char(10)
+                // "addr" says this client uses the tunnel address it is given; without it the
+                // phone hands out the QR peer, because older PCs ignore the address.
+                val request = """{"v":1,"pair":1,"name":"Relay E2E","addr":1}""" + Char(10)
                 socket.getOutputStream().write(request.toByteArray())
                 socket.getOutputStream().flush()
                 socket.getInputStream().bufferedReader().readLine()
