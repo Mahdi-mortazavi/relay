@@ -4,6 +4,7 @@ Android's Settings and the notification shade.
 
   phone-ui.py <evidence-dir> tap <regex> [seconds] [--scroll]   touch what says that
   phone-ui.py <evidence-dir> see <regex> [seconds] [--scroll]   print what says that
+  phone-ui.py <evidence-dir> pull <regex> [seconds]             drag it down, which opens a notification
 
 The regex has to match all of an element's text or description, in any case. Fails, with
 a screenshot and what was on the screen, when nothing does within the seconds (20).
@@ -49,8 +50,11 @@ def main():
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
             if x2 <= x1 or y2 <= y1:
                 continue
+            x, y = (x1 + x2) // 2, (y1 + y2) // 2
             if action == "tap":
-                adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                adb("shell", "input", "tap", str(x), str(y))
+            elif action == "pull":
+                adb("shell", "input", "swipe", str(x), str(y), str(x), str(y + height // 4), "400")
             print(text.strip())
             return 0
         if time.time() > deadline:

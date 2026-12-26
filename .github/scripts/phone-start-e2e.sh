@@ -64,7 +64,8 @@ wireless_on() {
   adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
   need tap 'Wireless debugging' 90 --scroll
   sleep 1
-  need tap 'Use wireless debugging|Off' 20
+  # Android 14 has asked about the network already on the screen before this one.
+  need tap 'Use wireless debugging|Off|Allow' 20
   ui tap 'Allow' 8 2>/dev/null
   sleep 2
 }
@@ -88,7 +89,8 @@ wireless() { adb shell settings get global adb_wifi_enabled | tr -d '\r'; }
 # $1 the code, into Relay's notification, with Android's own screen left where it is.
 type_code() {
   adb shell cmd statusbar expand-notifications; sleep 1
-  need tap 'Enter code' 30
+  # Closed when another app's notification is above it.
+  ui tap 'Enter code' 6 2>/dev/null || { need pull 'Relay.s helper' 20; need tap 'Enter code' 20; }
   sleep 1
   adb shell input text "$1"
   need tap 'Send' 10
