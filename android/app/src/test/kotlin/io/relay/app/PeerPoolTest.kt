@@ -136,5 +136,8 @@ class PeerPoolTest {
         assertNull(Settings.parseInboundForwardRule("icmp:8080->10.13.37.2:80"))
         assertNull(Settings.parseInboundForwardRule("tcp:99999->10.13.37.2:80"))
         assertNull(Settings.parseInboundForwardRule("bad"))
+        // Android would refuse the port, and Go would refuse the name.
+        assertNull(Settings.parseInboundForwardRule("tcp:80->10.13.37.2:80"))
+        assertNull(Settings.parseInboundForwardRule("tcp:8080->my-pc:80"))
     }
 }

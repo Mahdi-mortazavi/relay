@@ -69,10 +69,10 @@ class GoWgForwarder : WgForwarder {
         enableIcmpRelayMethod = optAny(relaywg, listOf("enableICMPRelay", "enableIcmpRelay"), Boolean::class.javaPrimitiveType!!)
         addInboundForwardMethod = opt(
             relaywg, "addInboundForward",
-            Long::class.javaPrimitiveType!!, String::class.java, Long::class.javaPrimitiveType!!, String::class.java,
+            String::class.java, Long::class.javaPrimitiveType!!, String::class.java, Long::class.javaPrimitiveType!!, String::class.java,
         ) ?: opt(
             relaywg, "addInboundForward",
-            Int::class.javaPrimitiveType!!, String::class.java, Int::class.javaPrimitiveType!!, String::class.java,
+            String::class.java, Int::class.javaPrimitiveType!!, String::class.java, Int::class.javaPrimitiveType!!, String::class.java,
         )
         removeInboundForwardMethod = opt(
             relaywg, "removeInboundForward", Long::class.javaPrimitiveType!!, String::class.java,
@@ -181,13 +181,19 @@ class GoWgForwarder : WgForwarder {
         return runCatching { (m.invoke(null, enabled) as? Boolean) ?: false }.getOrDefault(false)
     }
 
-    override fun addInboundForward(proto: String, listenPort: Int, targetHost: String, targetPort: Int): Boolean {
+    override fun addInboundForward(
+        listenHost: String,
+        proto: String,
+        listenPort: Int,
+        targetHost: String,
+        targetPort: Int,
+    ): Boolean {
         val m = addInboundForwardMethod ?: return false
         return runCatching {
-            if (m.parameterTypes[0] == Long::class.javaPrimitiveType) {
-                m.invoke(null, listenPort.toLong(), targetHost, targetPort.toLong(), proto)
+            if (m.parameterTypes[1] == Long::class.javaPrimitiveType) {
+                m.invoke(null, listenHost, listenPort.toLong(), targetHost, targetPort.toLong(), proto)
             } else {
-                m.invoke(null, listenPort, targetHost, targetPort, proto)
+                m.invoke(null, listenHost, listenPort, targetHost, targetPort, proto)
             }
         }.isSuccess
     }

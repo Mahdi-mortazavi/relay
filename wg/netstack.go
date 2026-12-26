@@ -139,10 +139,31 @@ type upstreamRef struct{ upstream }
 // setUpstream points every flow opened from now on at out.
 func (d *netTun) setUpstream(out upstream) {
 	d.out.Store(&upstreamRef{out})
-	if _, isSocks := out.(socks5); isSocks && d.icmp != nil {
-		// Never allow direct raw ICMP sockets to bypass an active SOCKS5 VPN upstream.
-		d.icmp.setEnabled(false)
+	d.refreshICMP()
+	d.dns.reroute()
+}
+
+// refreshICMP turns the ping relay on only when it is wanted and the route is
+// direct: a ping cannot go through SOCKS5, and must not go around the VPN.
+func (d *netTun) refreshICMP() {
+	if d.icmp == nil {
+		return
 	}
+	ref := d.out.Load()
+	isSocks := false
+	if ref != nil {
+		_, isSocks = ref.upstream.(socks5)
+	}
+	d.icmp.setEnabled(d.icmp.wanted.Load() && !isSocks)
+}
+
+// isPhoneItself reports whether dialling addr from the phone would reach the
+// phone's own loopback services. The PC is offered the internet, not those:
+// Linux connects 0.0.0.0 and :: to localhost, and Go dials ::ffff:127.0.0.1
+// as 127.0.0.1.
+func isPhoneItself(addr tcpip.Address) bool {
+	ip := net.IP(addr.AsSlice())
+	return ip.IsUnspecified() || ip.IsLoopback() || (len(ip) == net.IPv6len && ip.To4() != nil)
 }
 
 func newNetTun(mtu int) (*netTun, error) {
@@ -444,6 +465,9 @@ func (d *netTun) Close() error {
 		if d.forwards != nil {
 			d.forwards.closeAll()
 		}
+		if d.dns != nil {
+			d.dns.replace(nil)
+		}
 		if d.icmp != nil {
 			d.icmp.close()
 		}
@@ -474,7 +498,7 @@ func isTunnelHostAddr(addr tcpip.Address) bool {
 func (d *netTun) installForwarders() {
 	tcpForwarder := tcp.NewForwarder(d.stack, 0, 512, func(req *tcp.ForwarderRequest) {
 		id := req.ID()
-		if err := d.limiter.checkQuota(); err != nil {
+		if d.limiter.checkQuota() != nil || isPhoneItself(id.LocalAddress) {
 			req.Complete(true)
 			return
 		}
@@ -522,7 +546,7 @@ func (d *netTun) installForwarders() {
 
 	udpForwarder := udp.NewForwarder(d.stack, func(req *udp.ForwarderRequest) {
 		id := req.ID()
-		if err := d.limiter.checkQuota(); err != nil {
+		if d.limiter.checkQuota() != nil || isPhoneItself(id.LocalAddress) {
 			return
 		}
 		destination := net.JoinHostPort(
@@ -540,22 +564,25 @@ func (d *netTun) installForwarders() {
 			return
 		}
 
-		outbound, err := d.dial("udp", destination)
-		if err != nil {
-			return // UDP has nothing to refuse with
-		}
-
 		var wq waiter.Queue
 		ep, udpErr := req.CreateEndpoint(&wq)
 		if udpErr != nil {
-			outbound.Close()
 			return
 		}
-
-		entry := d.flows.start("udp", client, destination)
+		// gVisor runs this handler on the goroutine that delivers the peer's
+		// packets, and dialling through a proxy takes up to dialTimeout. So the
+		// endpoint is created here, where it queues the flow's first datagrams,
+		// and the dial happens off that path.
 		go func() {
+			inbound := gonet.NewUDPConn(d.stack, &wq, ep)
+			outbound, err := d.dial("udp", destination)
+			if err != nil {
+				inbound.Close() // UDP has nothing to refuse with
+				return
+			}
+			entry := d.flows.start("udp", client, destination)
 			defer d.flows.finish(entry)
-			forwardTracked(gonet.NewUDPConn(d.stack, &wq, ep), outbound, udpIdleTimeout, d.ctx, d.flows, d.limiter, entry)
+			forwardTracked(inbound, outbound, udpIdleTimeout, d.ctx, d.flows, d.limiter, entry)
 		}()
 	})
 	d.stack.SetTransportProtocolHandler(udp.ProtocolNumber, udpForwarder.HandlePacket)

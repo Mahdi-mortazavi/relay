@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.net.InetAddress
+import java.net.NetworkInterface
 
 /**
  * Foreground service owning the WireGuard endpoint (ADR-0003, ADR-0009). Runs with a
@@ -109,6 +111,8 @@ class SharingService : Service() {
     private var adbTransportOnly: Boolean = false
     private var activeAdbStatus: AdbBridge.Status = AdbBridge.Status()
     private var appliedSettingsSignature: String = ""
+    private var failedSettingsSignature: String = ""
+    private var qrHasIpv6 = false
 
     /**
      * When a PC last took a configuration, which is when a handshake starts
@@ -232,6 +236,12 @@ class SharingService : Service() {
                 // seconds to post the notification or the process is killed.
                 startInForeground()
                 scope.launch {
+                    // An error stays on screen after the service has stopped. Starting
+                    // from there without clearing it left the notification just posted
+                    // pinned to a service that shares nothing.
+                    if (ConnectionRepository.state.value is ConnectionState.Error) {
+                        ConnectionRepository.dispatch("dismiss") { ConnectionState.Idle }
+                    }
                     if (ConnectionRepository.state.value is ConnectionState.Idle) {
                         startSharing(preferWifiDirect = preferWifiDirect, preferAdbOnly = preferAdb)
                     }
@@ -395,7 +405,7 @@ class SharingService : Service() {
             fail(ErrorCode.WG_START_FAILED)
             return null
         }
-        val keys = WgKeys.generate(dns = settings.customDns)
+        val keys = WgKeys.generate(dns = settings.usableDns)
         val pool = PeerPool(
             serverPublicKey = keys.serverPublicKey,
             endpointPort = keys.endpointPort,
@@ -427,8 +437,8 @@ class SharingService : Service() {
         }
         // WgConfig.serverConfig is IPv4 only; this adds IPv6 to the QR's peer. If
         // it does not take, the QR must not promise IPv6 either.
-        val qrHasIpv6 = forwarder.addPeer(keys.clientPublicKey, pool.initialAllocation.allowedIpsForServer)
-        applyPowerUserSettings(forwarder, force = true)
+        qrHasIpv6 = forwarder.addPeer(keys.clientPublicKey, pool.initialAllocation.allowedIpsForServer)
+        applyPowerUserSettings(forwarder, host, force = true)
         noteRoute("Route chosen", route)
         wgKeys = keys
         peerPool = pool
@@ -461,17 +471,18 @@ class SharingService : Service() {
             deviceName = Build.MODEL.take(64),
             wg = pool.toWgParams(
                 allocation = pool.initialAllocation,
-                dns = settings.customDns,
-                dohUrl = settings.dohUrl.ifBlank { null },
+                dns = settings.usableDns,
+                dohUrl = settings.usableDohUrl.ifBlank { null },
                 dualStackIpv6 = qrHasIpv6,
             ),
         ).copy(transport = transport)
     }
 
-    private fun applyPowerUserSettings(forwarder: WgForwarder, force: Boolean = false) {
+    private fun applyPowerUserSettings(forwarder: WgForwarder, host: String, force: Boolean = false) {
         val sig = listOf(
-            settings.customDns,
-            settings.dohUrl,
+            host, // the forwards listen on it, and it can change mid-session
+            settings.usableDns,
+            settings.usableDohUrl,
             settings.uploadLimitKbps.toString(),
             settings.downloadLimitKbps.toString(),
             settings.quotaMb.toString(),
@@ -480,9 +491,9 @@ class SharingService : Service() {
             settings.inboundForwardsSpec,
         ).joinToString("|")
         if (!force && sig == appliedSettingsSignature) return
-        appliedSettingsSignature = sig
 
-        forwarder.setTunnelDns(settings.customDns, settings.dohUrl)
+        val refused = mutableListOf<String>()
+        if (!forwarder.setTunnelDns(settings.usableDns, settings.usableDohUrl)) refused += "dns"
         forwarder.setTrafficLimits(
             upBytesPerSec = settings.uploadLimitKbps * 1024L,
             downBytesPerSec = settings.downloadLimitKbps * 1024L,
@@ -501,21 +512,39 @@ class SharingService : Service() {
                 val obj = el.jsonObject
                 val proto = obj["proto"]?.jsonPrimitive?.contentOrNull ?: continue
                 val port = obj["listenPort"]?.jsonPrimitive?.longOrNull?.toInt() ?: continue
+                val listenIp = obj["listenIp"]?.jsonPrimitive?.contentOrNull
                 val targetIp = obj["targetIp"]?.jsonPrimitive?.contentOrNull
                 val targetPort = obj["targetPort"]?.jsonPrimitive?.longOrNull?.toInt()
                 val key = "$proto:$port"
                 val wanted = desiredByKey[key]
                 if (wanted == null) {
                     forwarder.removeInboundForward(proto, port)
-                } else if (wanted.targetHost == targetIp && wanted.targetPort == targetPort) {
+                } else if (listenIp == host && wanted.targetHost == targetIp && wanted.targetPort == targetPort) {
                     unchangedKeys += key
                 }
             }
         }
         for (rule in desired) {
             if ("${rule.proto}:${rule.listenPort}" !in unchangedKeys) {
-                forwarder.addInboundForward(rule.proto, rule.listenPort, rule.targetHost, rule.targetPort)
+                if (!forwarder.addInboundForward(host, rule.proto, rule.listenPort, rule.targetHost, rule.targetPort)) {
+                    refused += rule.encode()
+                }
             }
+        }
+
+        // Only what took effect counts as applied, so a port another app holds is
+        // tried again on the next look. Logged once per set of settings.
+        if (refused.isEmpty()) {
+            appliedSettingsSignature = sig
+        } else {
+            appliedSettingsSignature = ""
+            if (sig != failedSettingsSignature) {
+                LocalLog.warn(
+                    LocalLog.Area.TUNNEL, "Some advanced settings did not take effect; trying again",
+                    "refused" to refused.joinToString(", "),
+                )
+            }
+            failedSettingsSignature = sig
         }
     }
 
@@ -565,7 +594,7 @@ class SharingService : Service() {
                 val state = ConnectionRepository.state.value
                 if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
                 val before = routes.current ?: continue
-                applyPowerUserSettings(forwarder)
+                currentHost?.let { applyPowerUserSettings(forwarder, it) }
                 val next = lookForRoute()
                 if (next == null) {
                     // Same path; the reason may still have changed.
@@ -706,8 +735,8 @@ class SharingService : Service() {
                         port = keys.endpointPort,
                         wg = pool.toWgParams(
                             allocation = allocation,
-                            dns = settings.customDns,
-                            dohUrl = settings.dohUrl.ifBlank { null },
+                            dns = settings.usableDns,
+                            dohUrl = settings.usableDohUrl.ifBlank { null },
                         ),
                     )
                 }
@@ -855,11 +884,28 @@ class SharingService : Service() {
     private fun startHotspotWatcher() {
         hotspotWatcher?.cancel()
         hotspotWatcher = scope.launch {
+            var groupSeen = false
             while (isActive) {
                 delay(HOTSPOT_POLL_MS)
                 val state = ConnectionRepository.state.value
                 if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
-                if (adbTransportOnly || wifiDirectTransport) continue
+                if (adbTransportOnly) continue
+                if (wifiDirectTransport) {
+                    // The group has its own address, and Android can take the group
+                    // away (Wi-Fi off, another app). Judged only once the address has
+                    // been seen, so a phone that uses a different one is not cut off.
+                    val up = currentHost?.let { host ->
+                        runCatching { NetworkInterface.getByInetAddress(InetAddress.getByName(host)) }.getOrNull()
+                    } != null
+                    if (up) {
+                        groupSeen = true
+                    } else if (groupSeen) {
+                        LocalLog.error(LocalLog.Area.LINK, "The Wi-Fi Direct group is gone")
+                        fail(ErrorCode.HOTSPOT_LOST)
+                        return@launch
+                    }
+                    continue
+                }
 
                 val host = LocalAddress.findAdvertisableIpv4()
                 if (host != null) {
@@ -931,8 +977,9 @@ class SharingService : Service() {
         val wg = if (pool != null) {
             pool.toWgParams(
                 allocation = pool.initialAllocation,
-                dns = settings.customDns,
-                dohUrl = settings.dohUrl.ifBlank { null },
+                dns = settings.usableDns,
+                dohUrl = settings.usableDohUrl.ifBlank { null },
+                dualStackIpv6 = qrHasIpv6,
             )
         } else {
             WgConfig.toWgParams(keys)

@@ -45,7 +45,14 @@ interface WgForwarder {
     fun enableIcmpRelay(enabled: Boolean): Boolean = false
 
     // --- Inbound LAN-to-PC port forwarding ---
-    fun addInboundForward(proto: String, listenPort: Int, targetHost: String, targetPort: Int): Boolean = false
+    /** [listenHost] is one of this phone's own addresses; the port opens there and nowhere else. */
+    fun addInboundForward(
+        listenHost: String,
+        proto: String,
+        listenPort: Int,
+        targetHost: String,
+        targetPort: Int,
+    ): Boolean = false
 
     fun removeInboundForward(proto: String, listenPort: Int): Boolean = false
 

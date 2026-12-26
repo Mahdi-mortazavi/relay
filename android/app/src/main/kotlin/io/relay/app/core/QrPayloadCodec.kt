@@ -28,7 +28,7 @@ object QrPayloadCodec {
         explicitNulls = false
     }
 
-    private val ipv4Regex = Regex(
+    internal val ipv4Regex = Regex(
         "^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$"
     )
 

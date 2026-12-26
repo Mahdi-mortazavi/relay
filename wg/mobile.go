@@ -214,11 +214,11 @@ func EnableICMPRelay(on bool) bool {
 	return ep.EnableICMPRelay(on)
 }
 
-func AddInboundForward(listenPort int, targetIP string, targetPort int, proto string) error {
+func AddInboundForward(listenIP string, listenPort int, targetIP string, targetPort int, proto string) error {
 	activeMu.Lock()
 	ep := active
 	activeMu.Unlock()
-	return ep.AddInboundForward(listenPort, targetIP, targetPort, proto)
+	return ep.AddInboundForward(listenIP, listenPort, targetIP, targetPort, proto)
 }
 
 func RemoveInboundForward(listenPort int, proto string) error {

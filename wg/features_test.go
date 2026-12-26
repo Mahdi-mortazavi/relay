@@ -298,7 +298,7 @@ func TestInboundPortForwardingAndFlowsAndQuota(t *testing.T) {
 
 	// Phone listens on LAN/loopback port and forwards inbound into 10.13.37.2:18080.
 	fwdPort := freeTCPPort(t)
-	if err := endpoint.AddInboundForward(fwdPort, "10.13.37.2", 18080, "tcp"); err != nil {
+	if err := endpoint.AddInboundForward("127.0.0.1", fwdPort, "10.13.37.2", 18080, "tcp"); err != nil {
 		t.Fatalf("AddInboundForward: %v", err)
 	}
 
@@ -574,13 +574,13 @@ func TestInboundForwardUpdateRebindAndUDPFlow(t *testing.T) {
 
 	// Re-applying identical and updated target on the same port must not fail with EADDRINUSE.
 	fwdPort := freeTCPPort(t)
-	if err := endpoint.AddInboundForward(fwdPort, "10.13.37.2", 18080, "tcp"); err != nil {
+	if err := endpoint.AddInboundForward("127.0.0.1", fwdPort, "10.13.37.2", 18080, "tcp"); err != nil {
 		t.Fatalf("AddInboundForward initial: %v", err)
 	}
-	if err := endpoint.AddInboundForward(fwdPort, "10.13.37.2", 18080, "tcp"); err != nil {
+	if err := endpoint.AddInboundForward("127.0.0.1", fwdPort, "10.13.37.2", 18080, "tcp"); err != nil {
 		t.Fatalf("AddInboundForward idempotent reapply: %v", err)
 	}
-	if err := endpoint.AddInboundForward(fwdPort, "10.13.37.2", 18081, "tcp"); err != nil {
+	if err := endpoint.AddInboundForward("127.0.0.1", fwdPort, "10.13.37.2", 18081, "tcp"); err != nil {
 		t.Fatalf("AddInboundForward target update: %v", err)
 	}
 	if !strings.Contains(endpoint.InboundForwardsJSON(), `"targetPort":18081`) {
@@ -605,7 +605,7 @@ func TestInboundForwardUpdateRebindAndUDPFlow(t *testing.T) {
 	}()
 
 	udpFwdPort := freeUDPPort(t)
-	if err := endpoint.AddInboundForward(udpFwdPort, "10.13.37.2", 18090, "udp"); err != nil {
+	if err := endpoint.AddInboundForward("127.0.0.1", udpFwdPort, "10.13.37.2", 18090, "udp"); err != nil {
 		t.Fatalf("AddInboundForward udp: %v", err)
 	}
 	extUDP, err := net.Dial("udp", fmt.Sprintf("127.0.0.1:%d", udpFwdPort))

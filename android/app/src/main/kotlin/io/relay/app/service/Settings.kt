@@ -1,6 +1,8 @@
 package io.relay.app.service
 
 import android.content.Context
+import io.relay.app.core.QrPayloadCodec
+import java.net.URI
 
 /**
  * Small persisted preferences for Advanced & Power-User controls.
@@ -33,6 +35,14 @@ class Settings(context: Context) {
     var customDns: String
         get() = prefs.getString(KEY_CUSTOM_DNS, "1.1.1.1")?.trim()?.ifEmpty { "1.1.1.1" } ?: "1.1.1.1"
         set(value) = prefs.edit().putString(KEY_CUSTOM_DNS, value.trim()).apply()
+
+    /**
+     * What a session uses. The two fields are stored on every keystroke, so either
+     * can hold half an address: handing that to the PC makes it refuse the pairing.
+     * The screen says so under the field.
+     */
+    val usableDns: String get() = customDns.takeIf { isValidDns(it) } ?: "1.1.1.1"
+    val usableDohUrl: String get() = dohUrl.takeIf { isValidDohUrl(it) }.orEmpty()
 
     /** Optional DNS-over-HTTPS resolver URL inside the tunnel (empty = disabled). */
     var dohUrl: String
@@ -107,8 +117,12 @@ class Settings(context: Context) {
 
         fun isValidDohUrl(value: String): Boolean {
             val text = value.trim()
-            return text.isEmpty() || text.startsWith("https://")
+            if (text.isEmpty()) return true
+            val uri = runCatching { URI(text) }.getOrNull() ?: return false
+            return uri.scheme == "https" && !uri.host.isNullOrEmpty()
         }
+
+        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(value.trim())
 
         data class InboundForwardRule(
             val proto: String,
@@ -135,8 +149,9 @@ class Settings(context: Context) {
             if (left.size != 2 || right.size != 2) return null
             val proto = left[0].lowercase()
             if (proto != "tcp" && proto != "udp") return null
-            val listenPort = left[1].toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
-            val targetHost = right[0].trim().takeIf { it.isNotEmpty() } ?: return null
+            // Android does not let an app open a port below 1024.
+            val listenPort = left[1].toIntOrNull()?.takeIf { it in 1024..65535 } ?: return null
+            val targetHost = right[0].trim().takeIf { QrPayloadCodec.ipv4Regex.matches(it) } ?: return null
             val targetPort = right[1].toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
             return InboundForwardRule(proto, listenPort, targetHost, targetPort)
         }

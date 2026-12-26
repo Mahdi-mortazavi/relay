@@ -11,19 +11,18 @@ import (
 	"golang.org/x/net/ipv4"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
-	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
-
-type icmpPendingKey struct {
-	seq uint16
-	dst [4]byte
-}
 
 type icmpPending struct {
 	srcIP   [4]byte
+	dstIP   [4]byte
 	origID  uint16
+	origSeq uint16
 	created time.Time
 }
+
+// maxPendingPings bounds the pings waiting for an answer; more are dropped.
+const maxPendingPings = 256
 
 // icmpRelay forwards ICMPv4 echo requests to real destinations using an
 // unprivileged datagram ICMP socket ("udp4" on Android/Linux) when direct
@@ -32,17 +31,21 @@ type icmpPending struct {
 // inactive so external pings drop honestly rather than spoofing replies.
 type icmpRelay struct {
 	tun     *netTun
+	wanted  atomic.Bool // the setting; enabled is that and a direct route
 	enabled atomic.Bool
 	mu      sync.Mutex
-	conn    *icmp.PacketConn
-	pending map[icmpPendingKey]icmpPending
+	conn    net.PacketConn
+	// Keyed by the sequence number Relay sends out, not the PC's: two PCs
+	// pinging one address use the same numbers, and the kernel replaces the ID.
+	pending map[uint16]icmpPending
+	nextSeq uint16
 	closed  atomic.Bool
 }
 
 func newICMPRelay(tun *netTun) *icmpRelay {
 	return &icmpRelay{
 		tun:     tun,
-		pending: make(map[icmpPendingKey]icmpPending),
+		pending: make(map[uint16]icmpPending),
 	}
 }
 
@@ -69,11 +72,16 @@ func (r *icmpRelay) startIfPermitted() bool {
 		}
 	}
 
+	return r.use(pc)
+}
+
+func (r *icmpRelay) use(pc net.PacketConn) bool {
 	r.mu.Lock()
 	if r.closed.Load() || r.conn != nil {
+		inUse := r.conn != nil
 		r.mu.Unlock()
 		pc.Close()
-		return r.conn != nil
+		return inUse
 	}
 	r.conn = pc
 	r.enabled.Store(true)
@@ -139,16 +147,24 @@ func (r *icmpRelay) forwardEchoV4(ipPacket []byte) bool {
 		return false
 	}
 	now := time.Now()
-	if len(r.pending) > 256 {
+	if len(r.pending) >= maxPendingPings {
 		for k, v := range r.pending {
 			if now.Sub(v.created) > 10*time.Second {
 				delete(r.pending, k)
 			}
 		}
 	}
-	r.pending[icmpPendingKey{seq: seq, dst: dstIP}] = icmpPending{
+	if len(r.pending) >= maxPendingPings {
+		r.mu.Unlock()
+		return false
+	}
+	r.nextSeq++
+	relaySeq := r.nextSeq
+	r.pending[relaySeq] = icmpPending{
 		srcIP:   srcIP,
+		dstIP:   dstIP,
 		origID:  origID,
+		origSeq: seq,
 		created: now,
 	}
 	r.mu.Unlock()
@@ -158,7 +174,7 @@ func (r *icmpRelay) forwardEchoV4(ipPacket []byte) bool {
 		Code: 0,
 		Body: &icmp.Echo{
 			ID:   int(origID),
-			Seq:  int(seq),
+			Seq:  int(relaySeq),
 			Data: icmpBytes[8:],
 		},
 	}
@@ -176,7 +192,7 @@ func (r *icmpRelay) forwardEchoV4(ipPacket []byte) bool {
 	return err == nil
 }
 
-func (r *icmpRelay) readLoop(pc *icmp.PacketConn) {
+func (r *icmpRelay) readLoop(pc net.PacketConn) {
 	buf := make([]byte, 2048)
 	for !r.closed.Load() {
 		n, peerAddr, err := pc.ReadFrom(buf)
@@ -200,27 +216,22 @@ func (r *icmpRelay) readLoop(pc *icmp.PacketConn) {
 		}
 		var dstKey [4]byte
 		copy(dstKey[:], peerIP)
-		key := icmpPendingKey{seq: uint16(echo.Seq), dst: dstKey}
 
 		r.mu.Lock()
-		entry, found := r.pending[key]
+		entry, found := r.pending[uint16(echo.Seq)]
+		found = found && entry.dstIP == dstKey
 		if found {
-			delete(r.pending, key)
+			delete(r.pending, uint16(echo.Seq))
 		}
 		r.mu.Unlock()
 		if !found {
 			continue
 		}
 
-		replyPkt := buildIPv4EchoReply(dstKey, entry.srcIP, entry.origID, uint16(echo.Seq), echo.Data)
-		if r.tun == nil || r.tun.endpoint == nil {
-			continue
-		}
-		pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{
-			Payload: buffer.MakeWithData(replyPkt),
-		})
-		r.tun.endpoint.InjectInbound(header.IPv4ProtocolNumber, pkt)
-		pkt.DecRef()
+		replyPkt := buildIPv4EchoReply(dstKey, entry.srcIP, entry.origID, entry.origSeq, echo.Data)
+		// Out of the stack, towards the PC. InjectInbound is the direction packets
+		// from the PC take, and a reply sent that way never left the phone.
+		_ = r.tun.stack.WriteRawPacket(nicID, header.IPv4ProtocolNumber, buffer.MakeWithData(replyPkt))
 	}
 }
 
