@@ -235,13 +235,13 @@
     <string name="own_helper_active">In use: Relay\'s helper is carrying your PC\'s connection. You can unplug the cable.</string>
     <string name="phone_start_title">Relay\'s helper</string>
     <string name="phone_start_button">Start on this phone</string>
-    <string name="phone_start_hint">No cable? Start the helper from the phone itself. This way needs a Wi‑Fi network while it starts; the cable does not. After each restart of the phone, start it again: turn on Wireless debugging, with no code.</string>
+    <string name="phone_start_hint">No cable? Start the helper from the phone itself. This way needs a Wi‑Fi network while it starts; the USB cable does not. After each restart of the phone, press this again and turn on Wireless debugging. Android usually does not ask for a code again.</string>
     <string name="phone_start_open_settings">Open Android settings</string>
     <string name="phone_start_forget">Forget the pairing with this phone</string>
-    <string name="phone_start_notifications">Allow Relay\'s notifications first, then start again. You type Android\'s code in one.</string>
+    <string name="phone_start_notifications">Allow Relay\'s notifications, then start. You type Android\'s code in one.</string>
     <string name="phone_start_developer">Turn on developer options: in About phone, tap Build number seven times.</string>
     <string name="phone_start_wifi">Connect this phone to a Wi‑Fi network. Android needs one for wireless debugging, and its own hotspot does not count. Without Wi‑Fi, use the USB cable.</string>
-    <string name="phone_start_switches">In developer options, turn on USB debugging, then Wireless debugging.</string>
+    <string name="phone_start_switches">In developer options, turn on USB debugging, then Wireless debugging. If both are on, turn Wireless debugging off and on again.</string>
     <string name="phone_start_pair">Open Wireless debugging and tap “Pair device with pairing code”. Leave the code on the screen and type it in Relay\'s notification.</string>
     <string name="phone_start_code">Type the six-digit code here. Leave the screen with the code open.</string>
     <string name="phone_start_wrong_code">That code did not match. Tap “Pair device with pairing code” again and type the new code here.</string>

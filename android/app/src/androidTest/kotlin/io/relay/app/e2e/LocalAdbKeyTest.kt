@@ -29,7 +29,7 @@ class LocalAdbKeyTest {
 
     @Test
     fun theKeyIsKeptEncryptedAndOutOfEveryBackup() {
-        adb.keep(key)
+        adb.keep(adb.seal(key))
         assertTrue(adb.paired())
         assertArrayEquals(key, LocalAdb(context).key())
         val kept = file.readBytes()
@@ -37,7 +37,7 @@ class LocalAdbKeyTest {
             val part = key.copyOfRange(start, start + 16).toList()
             assertFalse("the key is in the file as it is", kept.toList().windowed(16).any { it == part })
         }
-        // Everywhere a backup looks: nothing of the key's may be there under any name.
+        // And no file of its own is left where a backup looks.
         val elsewhere = context.dataDir.walkTopDown()
             .filter { it.isFile && it.name.startsWith("local-adb") && it != file }.toList()
         assertEquals(emptyList<File>(), elsewhere)
@@ -45,7 +45,7 @@ class LocalAdbKeyTest {
 
     @Test
     fun forgettingLeavesNothingThatOpensTheKey() {
-        adb.keep(key)
+        adb.keep(adb.seal(key))
         val copy = file.readBytes()
         adb.forget()
         assertFalse(adb.paired())
@@ -53,14 +53,22 @@ class LocalAdbKeyTest {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         assertFalse(store.containsAlias(LocalAdb.ALIAS))
         // Somebody kept the file, and the person paired again.
-        adb.keep(Random(8).nextBytes(1_200))
+        adb.keep(adb.seal(Random(8).nextBytes(1_200)))
         file.writeBytes(copy)
         assertNull("an old copy of the file still opened", adb.key())
     }
 
+    /** Anything can hold a port and refuse Relay. The pairing that works must outlive that. */
+    @Test
+    fun aPairingThatFailsLeavesTheOldOne() {
+        adb.keep(adb.seal(key))
+        assertEquals(LocalAdb.Result.FAILED, adb.pair(1, "123456"))
+        assertArrayEquals(key, adb.key())
+    }
+
     @Test
     fun aDamagedFileIsNoKeyAndNoCrash() {
-        adb.keep(key)
+        adb.keep(adb.seal(key))
         val whole = file.readBytes()
         for (length in listOf(0, 5, 12, 20, whole.size - 1)) {
             file.writeBytes(whole.copyOf(length))

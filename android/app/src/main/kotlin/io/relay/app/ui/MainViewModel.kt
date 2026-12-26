@@ -14,6 +14,7 @@ import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
+import io.relay.app.service.HelperSetupService
 import io.relay.app.service.InstallSource
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -171,7 +172,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setOwnHelper(enabled: Boolean) {
         settings.ownHelper = if (enabled) OwnHelper.Consent.ALLOWED else OwnHelper.Consent.DENIED
         _ownHelper.value = enabled
-        if (!enabled) OwnHelper.dismiss()
+        if (!enabled) {
+            HelperSetupService.cancel(getApplication())
+            OwnHelper.dismiss()
+        }
     }
 
     fun refreshPreFlight() {

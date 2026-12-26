@@ -630,7 +630,7 @@ private fun PowerUserControls(
                 style = MaterialTheme.typography.labelSmall,
                 color = glass.textTertiary,
             )
-            if (LocalAdb.supported && WgForwarderProvider.isAvailable) HelperOnThisPhone(onStartHelperHere)
+            if (LocalAdb.supported && WgForwarderProvider.isAvailable) HelperOnThisPhone(ownHelper, onStartHelperHere)
         }
 
         ToggleOptionChip(stringResource(R.string.lan_helper_toggle), lanHelper, onSetLanHelper)

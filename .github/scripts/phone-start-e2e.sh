@@ -73,7 +73,7 @@ type_code() {
 }
 
 echo "== $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
-adb shell settings put global development_settings_enabled 1
+adb shell settings delete global development_settings_enabled
 adb shell settings put system screen_off_timeout 1800000
 adb shell appops set "$VPN" ACTIVATE_VPN allow
 wifi_on
@@ -82,7 +82,12 @@ wifi_on
 echo "::group::The first time, with Android's code, inside a full-tunnel VPN"
 must up UP --es shape full; sleep 2
 press_start
-need see 'In developer options, turn on USB debugging, then Wireless debugging\.' 20
+need see 'Turn on developer options:.*' 20
+# Android opens that screen only to someone who has really tapped seven times.
+adb shell am start -a android.settings.DEVICE_INFO_SETTINGS >/dev/null; sleep 2
+for _ in 1 2 3 4 5 6 7; do need tap 'Build number' 60 --scroll; done
+adb shell am start -n "${PKG}/.MainActivity" >/dev/null
+need see 'In developer options, turn on USB debugging, then Wireless debugging\..*' 20
 adb exec-out screencap -p > "${OUT}/step-switches.png"
 wireless_on
 [ "$(wireless)" = 1 ] || fail "wireless debugging did not turn on"
@@ -155,6 +160,19 @@ echo "wireless debugging after the restart: $(wireless)"
 press_start
 if [ "$(wireless)" != 1 ]; then wireless_on; fi
 starter_comes 60 "after a restart the switch alone did not start the helper"
+echo "::endgroup::"
+
+echo "::group::A pairing that Android no longer knows"
+adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
+need tap 'Wireless debugging' 90 --scroll
+need tap 'Relay@this-phone' 20 --scroll
+need tap 'Forget' 20
+sleep 2
+adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"
+press_start
+need see 'Open Wireless debugging and tap .Pair device with pairing code.\..*' 40 --scroll
+[ -z "$(starter)" ] || fail "a key the phone had forgotten started the helper"
+adb shell run-as "$PKG" ls no_backup | grep -q 'local-adb.key' || fail "a refusal deleted the pairing"
 echo "::endgroup::"
 
 echo "::group::Forgetting the pairing"

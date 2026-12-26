@@ -24,6 +24,9 @@ class HelperSetupTest {
         var code = "314159"
         var starts = Result.DONE
         var answers = true
+        /** Ports that nothing answers at, and ports that say they do not know Relay. */
+        var dead = setOf<Int>()
+        var refusing = setOf<Int>()
         val done = mutableListOf<String>()
 
         override fun developerOptions() = developer
@@ -32,14 +35,14 @@ class HelperSetupTest {
         override fun paired() = key
         override fun pair(port: Int, code: String): Result {
             done += "pair $port $code"
+            if (port in dead) return Result.FAILED
             return if (code == this.code) Result.DONE.also { key = true } else Result.WRONG_CODE
         }
-        override fun start(port: Int): Result = starts.also { done += "start $port" }
-        override suspend fun starterAnswers() = answers
-        override fun forget() {
-            done += "forget"
-            key = false
+        override fun start(port: Int): Result {
+            done += "start $port"
+            return if (port in dead) Result.FAILED else if (port in refusing) Result.NOT_PAIRED else starts
         }
+        override suspend fun starterAnswers() = answers
     }
 
     private val phone = Phone()
@@ -56,9 +59,9 @@ class HelperSetupTest {
         assertEquals(Step.DEVELOPER, look())
         phone.developer = true
         assertEquals(Step.SWITCHES, look())
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.PAIR, look())
-        setup.pairingPort = 40002
+        setup.pairingPorts = setOf(40002)
         assertEquals(Step.CODE, look())
         assertTrue("something was tried before there was a code", phone.done.isEmpty())
         setup.type("314159")
@@ -70,7 +73,7 @@ class HelperSetupTest {
     fun `a phone that is paired needs only the switch, and no tap when it is on`() {
         phone.key = true
         assertEquals(Step.SWITCHES, look())
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.READY, look())
         assertEquals(listOf("start 40001"), phone.done)
         look()
@@ -81,7 +84,7 @@ class HelperSetupTest {
     fun `it says that Wi-Fi is needed, unless wireless debugging is already there`() {
         phone.wifi = false
         assertEquals(Step.WIFI, look())
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.PAIR, look())
     }
 
@@ -90,7 +93,7 @@ class HelperSetupTest {
     fun `nothing starts while USB debugging is off`() {
         phone.key = true
         phone.usb = false
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.SWITCHES, look())
         assertTrue(phone.done.isEmpty())
         phone.usb = true
@@ -99,16 +102,16 @@ class HelperSetupTest {
 
     @Test
     fun `a wrong code is asked for again and not tried twice`() {
-        setup.connectPort = 40001
-        setup.pairingPort = 40002
+        setup.connectPorts = setOf(40001)
+        setup.pairingPorts = setOf(40002)
         setup.type("000000")
         assertEquals(Step.WRONG_CODE, look())
         assertEquals(Step.WRONG_CODE, look())
         assertEquals(listOf("pair 40002 000000"), phone.done)
         // Android closes its screen after that. The words still have to say why.
-        setup.pairingPort = null
+        setup.pairingPorts = emptySet()
         assertEquals(Step.WRONG_CODE, look())
-        setup.pairingPort = 40003
+        setup.pairingPorts = setOf(40003)
         assertEquals(Step.CODE, look())
         setup.type("314159")
         assertEquals(Step.READY, look())
@@ -116,25 +119,25 @@ class HelperSetupTest {
 
     @Test
     fun `a code typed on a Persian keyboard is the same code`() {
-        setup.connectPort = 40001
-        setup.pairingPort = 40002
+        setup.connectPorts = setOf(40001)
+        setup.pairingPorts = setOf(40002)
         setup.type(" ۳۱۴ ۱۵۹ ")
         assertEquals(Step.READY, look())
     }
 
     @Test
     fun `a code typed before the other port was found is not lost`() {
-        setup.pairingPort = 40002
+        setup.pairingPorts = setOf(40002)
         setup.type("314159")
         assertEquals(Step.SWITCHES, look())
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.READY, look())
     }
 
     @Test
     fun `what cannot be a code never reaches the phone`() {
-        setup.connectPort = 40001
-        setup.pairingPort = 40002
+        setup.connectPorts = setOf(40001)
+        setup.pairingPorts = setOf(40002)
         for (text in listOf("", "31415", "3141592", "abcdef")) {
             setup.type(text)
             assertEquals(Step.WRONG_CODE, look())
@@ -144,20 +147,56 @@ class HelperSetupTest {
 
     /** It was removed from Android's list of paired devices, or Android let it lapse. */
     @Test
-    fun `a pairing the phone no longer knows is dropped and made again`() {
+    fun `a pairing the phone no longer knows is made again, and kept until then`() {
         phone.key = true
-        phone.starts = Result.NOT_PAIRED
-        setup.connectPort = 40001
+        phone.refusing = setOf(40001)
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.PAIR, look())
-        assertEquals(listOf("start 40001", "forget"), phone.done)
-        assertFalse(phone.key)
+        assertEquals(Step.PAIR, look())
+        assertEquals("it was tried again without a reason", listOf("start 40001"), phone.done)
+        // Any app can hold a port and refuse, so a refusal alone must cost nothing.
+        assertTrue(phone.key)
+        setup.pairingPorts = setOf(40002)
+        assertEquals(Step.CODE, look())
+        phone.refusing = emptySet()
+        setup.type("314159")
+        assertEquals(Step.READY, look())
+    }
+
+    /** Anything on the phone or its Wi-Fi can announce a port as wireless debugging's. */
+    @Test
+    fun `a false port beside the real one is no obstacle`() {
+        phone.key = true
+        phone.dead = setOf(50001)
+        phone.refusing = setOf(50002)
+        setup.connectPorts = setOf(50001, 50002, 40001)
+        assertEquals(Step.READY, look())
+    }
+
+    @Test
+    fun `a false pairing port beside the real one is no obstacle`() {
+        phone.dead = setOf(50001)
+        setup.connectPorts = setOf(40001)
+        setup.pairingPorts = setOf(50001, 40002)
+        setup.type("314159")
+        assertEquals(Step.READY, look())
+    }
+
+    @Test
+    fun `the real port going away and coming back is found again`() {
+        phone.key = true
+        phone.dead = setOf(50001)
+        setup.connectPorts = setOf(50001)
+        assertEquals(Step.FAILED, look())
+        setup.connectPorts = setOf(50001, 40001)
+        assertEquals(Step.READY, look())
     }
 
     @Test
     fun `another failure keeps the pairing and is not tried again at the same port`() {
         phone.key = true
         phone.starts = Result.FAILED
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.FAILED, look())
         assertEquals(Step.FAILED, look())
         assertEquals(listOf("start 40001"), phone.done)
@@ -167,7 +206,7 @@ class HelperSetupTest {
         assertEquals("asking again did nothing", 2, phone.done.size)
         // Wireless debugging off and on again gives another port.
         phone.starts = Result.DONE
-        setup.connectPort = 40009
+        setup.connectPorts = setOf(40009)
         assertEquals(Step.READY, look())
     }
 
@@ -176,16 +215,16 @@ class HelperSetupTest {
     fun `a start that nobody answers for is not reported as done`() {
         phone.key = true
         phone.answers = false
-        setup.connectPort = 40001
+        setup.connectPorts = setOf(40001)
         assertEquals(Step.FAILED, look())
     }
 
     @Test
     fun `a pairing port that went away asks for the pairing screen again`() {
-        setup.connectPort = 40001
-        setup.pairingPort = 40002
+        setup.connectPorts = setOf(40001)
+        setup.pairingPorts = setOf(40002)
         assertEquals(Step.CODE, look())
-        setup.pairingPort = null
+        setup.pairingPorts = emptySet()
         assertEquals(Step.PAIR, look())
         setup.type("314159") // Late: there is nothing to try it on.
         assertEquals(Step.PAIR, look())

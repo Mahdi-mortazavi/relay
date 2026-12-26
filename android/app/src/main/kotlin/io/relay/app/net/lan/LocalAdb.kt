@@ -35,9 +35,11 @@ class LocalAdb(private val context: Context) {
     /** Pairs with a key of its own, which is kept only if that works. */
     fun pair(port: Int, code: String): Result = ask {
         val key = library.getMethod("newLocalAdbKey").invoke(null) as ByteArray
+        // Before the phone is asked: one it accepted and Relay could not keep would be no use.
+        val half = seal(key)
         library.getMethod("pairLocalAdb", Long::class.java, String::class.java, ByteArray::class.java)
             .invoke(null, port.toLong(), code, key)
-        keep(key)
+        keep(half)
     }
 
     fun start(port: Int): Result {
@@ -50,6 +52,7 @@ class LocalAdb(private val context: Context) {
 
     fun forget() {
         file.delete()
+        File(file.path + ".new").delete()
         runCatching { keystore().deleteEntry(ALIAS) }
     }
 
@@ -75,9 +78,9 @@ class LocalAdb(private val context: Context) {
 
     // --- keeping the key ----------------------------------------------------------------
 
-    internal fun keep(key: ByteArray) {
-        // A Keystore key for each pairing, so that an old copy of the file opens nothing.
-        val secret = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).run {
+    /** Writes [key], encrypted, beside the one in use. */
+    internal fun seal(key: ByteArray): File {
+        val secret = keystore().getKey(ALIAS, null) as? SecretKey ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE).run {
             init(
                 KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -89,9 +92,11 @@ class LocalAdb(private val context: Context) {
         }
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secret) }
         val sealed = cipher.iv + cipher.doFinal(key)
-        // Whole or not at all: a half-written file would look like a pairing.
-        val half = File(file.path + ".new")
-        half.writeBytes(sealed)
+        return File(file.path + ".new").apply { writeBytes(sealed) }
+    }
+
+    /** Whole or not at all: a half-written file would look like a pairing. */
+    internal fun keep(half: File) {
         check(half.renameTo(file)) { "the key could not be kept" }
     }
 

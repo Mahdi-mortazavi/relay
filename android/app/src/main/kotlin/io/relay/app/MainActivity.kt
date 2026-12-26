@@ -301,7 +301,10 @@ class MainActivity : ComponentActivity() {
                         onSetOwnHelper = viewModel::setOwnHelper,
                         lanHelper = lanHelper,
                         onSetLanHelper = viewModel::setLanHelper,
-                        onStartHelperHere = { start { HelperSetupService.start(this@MainActivity) } },
+                        onStartHelperHere = {
+                            // Asks for what it needs first. Refused, the screen says what is missing.
+                            start { if (HelperSetupService.mayNotify(this@MainActivity)) HelperSetupService.start(this@MainActivity) }
+                        },
                         shizuku = shizuku,
                         onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
                         onStartAdbBridge = { start { viewModel.startAdbBridge() } },

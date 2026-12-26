@@ -78,18 +78,19 @@ class HelperSetupService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notice(Step.WORKING), type)
         setup?.let { running ->
             shown = Step.WORKING
+            until = SystemClock.elapsedRealtime() + PATIENCE_MS
             return running.again()
         }
         // Pressing the button is the consent that a PC on the cable has to ask for (ADR-0017).
         OwnHelper.allowed { Settings(this).ownHelper = it }
+        until = SystemClock.elapsedRealtime() + PATIENCE_MS
         val current = HelperSetup(phone).also { setup = it }
         val found = Channel<Found>(Channel.UNLIMITED)
         val connect = watch(CONNECT, found)
         val pairing = watch(PAIRING, found)
         stopLooking = { connect(); pairing() }
-        scope.launch { for (one in found) follow(one, current) }
+        scope.launch { for (one in found) follow(one, found, current) }
         scope.launch {
-            val until = SystemClock.elapsedRealtime() + PATIENCE_MS
             val telling = launch { current.step.collect { _step.value = it } }
             while (SystemClock.elapsedRealtime() < until) {
                 current.look()
@@ -106,6 +107,8 @@ class HelperSetupService : Service() {
             finish(Step.READY.takeIf { current.step.value == it })
         }
     }
+
+    @Volatile private var until = 0L
 
     /** What the notification says now. */
     @Volatile private var shown: Step? = null
@@ -149,7 +152,6 @@ class HelperSetupService : Service() {
         override fun pair(port: Int, code: String) = adb.pair(port, code)
         override fun start(port: Int) = adb.start(port)
         override suspend fun starterAnswers() = OwnHelper.starterAnswers()
-        override fun forget() = adb.forget()
     }
 
     private fun on(setting: String) = Global.getInt(contentResolver, setting, 0) != 0
@@ -157,7 +159,7 @@ class HelperSetupService : Service() {
     // --- where wireless debugging listens ------------------------------------------------
 
     /** Something was announced, or with a null [service] is no longer. */
-    private class Found(val type: String, val name: String, val service: NsdServiceInfo?)
+    private class Found(val type: String, val name: String, val service: NsdServiceInfo?, val again: Boolean = false)
 
     /** Watches one kind of announcement, and returns how to stop. */
     private fun watch(type: String, found: Channel<Found>): () -> Unit {
@@ -176,50 +178,68 @@ class HelperSetupService : Service() {
             }
             override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
         }
-        manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
+        // Android 17 may throw when the local network was refused. The words for the switches
+        // are then what the person sees, and the cable is still there.
+        runCatching { manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener) }
+            .onFailure { LocalLog.warn(LocalLog.Area.LINK, "Cannot look for wireless debugging", "error" to it.toString()) }
         return { runCatching { manager.stopServiceDiscovery(listener) } }
     }
 
-    /** The names behind the two ports in use. Only the one coroutine that calls [follow] touches it. */
-    private val names = mutableMapOf<String, String>()
+    /** What is announced now, by kind and name, and the port of each once it is known. Only [follow] touches it. */
+    private val announced = mutableMapOf<Pair<String, String>, Int?>()
 
     /** One at a time: Android 11 refuses a second resolve while one runs. */
-    private suspend fun follow(found: Found, setup: HelperSetup) {
-        val port = if (found.service == null) {
-            if (names[found.type] != found.name) return
-            null
-        } else {
-            val there = resolve(found.service) ?: return
-            // Another phone on this Wi-Fi may have its own wireless debugging on.
-            if (runCatching { NetworkInterface.getByInetAddress(there.host) }.getOrNull() == null) return
-            names[found.type] = found.name
-            there.port
+    private suspend fun follow(found: Found, queue: Channel<Found>, setup: HelperSetup) {
+        val key = found.type to found.name
+        when {
+            found.service == null -> announced.remove(key)
+            // Put back by a failed resolve, and withdrawn since.
+            found.again && key !in announced -> return
+            else -> {
+                announced[key] = null
+                val there = resolve(found.service)
+                if (there == null) {
+                    // After the others: a phone that has left the Wi-Fi must not be in their way.
+                    delay(LOOK_MS)
+                    queue.trySend(Found(found.type, found.name, found.service, again = true))
+                    return
+                }
+                // Another phone on this Wi-Fi may have its own wireless debugging on. What
+                // lies about its address only adds a port that is tried and does nothing.
+                val here = runCatching { NetworkInterface.getByInetAddress(there.host) }.getOrNull() != null
+                if (here) announced[key] = there.port
+            }
         }
-        if (found.type == CONNECT) setup.connectPort = port else setup.pairingPort = port
+        val ports = announced.filterKeys { it.first == found.type }.values.filterNotNull().toSet()
+        if (found.type == CONNECT) setup.connectPorts = ports else setup.pairingPorts = ports
     }
+
+    /** Android 11 goes on with a resolve nobody waits for, and refuses this client another until it ends. */
+    private var resolver: NsdManager? = null
 
     @Suppress("DEPRECATION") // Its successor needs Android 14.
     private suspend fun resolve(service: NsdServiceInfo): NsdServiceInfo? {
-        repeat(RESOLVES) {
-            val there = withTimeoutOrNull(RESOLVE_MS) {
-                suspendCancellableCoroutine<NsdServiceInfo?> { waiting ->
-                    getSystemService(NsdManager::class.java).resolveService(
-                        service,
-                        object : NsdManager.ResolveListener {
-                            override fun onServiceResolved(info: NsdServiceInfo) {
-                                if (waiting.isActive) waiting.resume(info)
-                            }
-                            override fun onResolveFailed(info: NsdServiceInfo, error: Int) {
-                                if (waiting.isActive) waiting.resume(null)
-                            }
-                        },
-                    )
-                }
+        val manager = resolver ?: createPackageContext(packageName, 0).getSystemService(NsdManager::class.java).also { resolver = it }
+        var answered = false
+        val there = withTimeoutOrNull(RESOLVE_MS) {
+            suspendCancellableCoroutine<NsdServiceInfo?> { waiting ->
+                manager.resolveService(
+                    service,
+                    object : NsdManager.ResolveListener {
+                        override fun onServiceResolved(info: NsdServiceInfo) {
+                            answered = true
+                            if (waiting.isActive) waiting.resume(info)
+                        }
+                        override fun onResolveFailed(info: NsdServiceInfo, error: Int) {
+                            answered = true
+                            if (waiting.isActive) waiting.resume(null)
+                        }
+                    },
+                )
             }
-            if (there?.host != null) return there
-            delay(LOOK_MS)
         }
-        return null
+        if (!answered) resolver = null // The next one is asked by a client of its own.
+        return there?.takeIf { it.host != null }
     }
 
     // --- what the person sees -------------------------------------------------------------
@@ -233,9 +253,12 @@ class HelperSetupService : Service() {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(
+        if (step != Step.CODE && step != Step.WRONG_CODE) {
+            // Not on those two: leaving Android's screen closes it, and the code with it.
+            builder.setContentIntent(
                 PendingIntent.getActivity(this, 0, settingsFor(step), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
+        }
         if (step == Step.READY) return builder.setAutoCancel(true).build()
         if (step == Step.CODE || step == Step.WRONG_CODE) {
             // Android writes what was typed into the intent, so this one is mutable. It names
@@ -260,6 +283,19 @@ class HelperSetupService : Service() {
 
         fun start(context: Context) {
             context.startForegroundService(intent(context, ACTION_START))
+        }
+
+        /** The person turned the helper off, so nothing may go on to start one, or say that it is ready. */
+        fun cancel(context: Context) {
+            _step.value = null
+            context.stopService(Intent(context, HelperSetupService::class.java))
+        }
+
+        /** Android's code can only be typed in a notification. */
+        fun mayNotify(context: Context): Boolean {
+            val manager = NotificationManagerCompat.from(context)
+            return manager.areNotificationsEnabled() &&
+                manager.getNotificationChannel(ApprovalNotice.CHANNEL_ID)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
         }
 
         private fun intent(context: Context, action: String) =
@@ -301,7 +337,6 @@ class HelperSetupService : Service() {
 
         private const val PATIENCE_MS = 10 * 60_000L
         private const val LOOK_MS = 1_000L
-        private const val RESOLVES = 3
         private const val RESOLVE_MS = 5_000L
     }
 }

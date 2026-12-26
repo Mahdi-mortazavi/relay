@@ -27,7 +27,9 @@ changes; only who runs `HelperMain start` does.
 
 After a restart Android turns wireless debugging off. Relay is still paired, so the
 person taps the same button and turns that one switch on; Relay sees it and does the rest
-without a code. If the switch is already on, the button is the only tap.
+without a code. If the switch is already on, the button is the only tap. Android drops a
+paired key that was not used for a week, unless the person has turned that off, and then
+the code is asked for once more.
 
 Turning wireless debugging off again, or losing Wi-Fi, does not end the helper as long as
 **USB debugging is on**: the adb daemon runs while either is. With USB debugging off the
@@ -47,7 +49,11 @@ daemon stops and takes the starter with it. So Relay asks for both switches.
 ### Whom Relay talks to
 
 - Only `127.0.0.1`. mDNS gives a port, and only from an announcement of this phone's own
-  address, so a neighbour's phone is not mistaken for this one.
+  address, so a neighbour's phone is not mistaken for this one. Anything on the phone or
+  its Wi-Fi can announce a false port with that address. So Relay tries each port that is
+  announced, once, and a false one beside the real one costs a moment.
+- **A refusal does not delete the pairing.** A false port can refuse too. Relay then asks
+  for a new code, and the old key is replaced only when a new pairing has worked.
 - **Pairing proves both sides.** It is SPAKE2 over TLS, bound to that TLS session. An app
   that announces a false pairing port learns one wrong guess, and not the code.
 - **Connecting proves only Relay.** adb has never let a client check the daemon, so an
