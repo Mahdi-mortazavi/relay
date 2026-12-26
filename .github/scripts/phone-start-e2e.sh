@@ -46,20 +46,6 @@ wifi_off() {
     sleep 1
   done
 }
-# These images let any adb key in ("auth not required" in adbd's log), so on them a phone
-# that is paired and one that is not look the same. A phone from a shop has ro.adb.secure=1,
-# and its list of keys belongs to the system; the emulator leaves that file to root, and
-# Android then cannot add a key to it. A restart undoes the first, so this runs after one too.
-lock_adbd() {
-  root setprop ro.adb.secure 1
-  root chown system:shell /data/misc/adb/adb_keys
-  root ls -l /data/misc/adb/
-  adb logcat -c
-  root setprop ctl.restart adbd
-  sleep 3
-  timeout 60 adb wait-for-device || { fail "the phone does not know this computer's key"; finish; }
-  [ "$(adb shell getprop ro.adb.secure | tr -d '\r')" = 1 ] || { fail "adbd still lets any key in"; finish; }
-}
 # Relay's key, let in without being asked for, would make every line below worth nothing.
 keys_were_checked() {
   local seen; seen="$(adb logcat -d -s adbd | tr -d '\r')"
@@ -112,7 +98,9 @@ echo "== $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 adb shell settings delete global development_settings_enabled
 adb shell settings put system screen_off_timeout 1800000
 adb shell appops set "$VPN" ACTIVATE_VPN allow
-lock_adbd
+# The images without Google Play let any adb key in, and there a phone that is paired and one
+# that is not look the same. This one is a locked build, as in a shop. It has no root either.
+[ "$(adb shell getprop ro.adb.secure | tr -d '\r')" = 1 ] || { fail "this image lets any adb key in"; finish; }
 wifi_on
 [ -z "$(starter)" ] || fail "a starter is there before anybody asked for one"
 
@@ -191,7 +179,6 @@ timeout 240 adb wait-for-device || { fail "the emulator did not come back"; fini
 for _ in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 sleep 10
 adb shell input keyevent 82
-lock_adbd
 wifi_on
 [ -z "$(starter)" ] || fail "a starter outlived a restart, which cannot be"
 echo "wireless debugging after the restart: $(wireless)"

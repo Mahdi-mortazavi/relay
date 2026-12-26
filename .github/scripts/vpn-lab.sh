@@ -32,6 +32,7 @@ build_the_pc() {
 # What the phone pays for each process that is there, in KB of PSS.
 memory() {
   local name pid
+  adb shell command -v su >/dev/null || return 0 # Reading it takes root.
   for name in "$PKG" "${PKG}:lan" "${PKG}:helper" shizuku_server shevery_server moe.shizuku.privileged.api; do
     pid="$(adb shell pidof "$name" | tr -d '\r' | cut -d' ' -f1)"
     [ -n "$pid" ] && echo "memory [$1] $name $(root cat "/proc/${pid}/smaps_rollup" | awk '/^Pss:/ {print $2}') KB"

@@ -81,9 +81,9 @@ off, Relay force-stopped and updated. The universal APK job starts it in the min
 code from Android's pairing screen and types it in Relay's notification, a wrong one first.
 Then wireless debugging and Wi-Fi go off, and a PC has to get through the full tunnel. It
 starts the helper again under lockdown with no code, after a real restart of the phone,
-and once with a key that Android was told to forget. The emulators let any adb key in as they
-come, so the script first turns on the check that a phone from a shop has, and fails if
-adbd's log says a key went unchecked. `/wg/internal/localadb` has the
+and once with a key that Android was told to forget. It runs on the
+Google Play images, because the others let any adb key in, and it fails if adbd's log says
+a key went unchecked. `/wg/internal/localadb` has the
 protocol's own tests, in which Google's `adb` pairs with this code.
 
 Every run uploads an artifact with a screenshot of each state, the exact
