@@ -99,6 +99,7 @@ class HelperSetup(private val phone: Phone) {
                 when (phone.pair(port, code)) {
                     LocalAdb.Result.DONE -> {
                         tried.clear()
+                        wrong = emptySet()
                         return if (start(connect)) Step.READY else Step.FAILED
                     }
                     LocalAdb.Result.WRONG_CODE -> wrong = wrong + port

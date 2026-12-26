@@ -63,7 +63,8 @@ def main():
             # Down for a while, then back up: it may have been above.
             up = looks % 24 >= 16
             a, b = (height * 3 // 10, height * 7 // 10)
-            adb("shell", "input", "swipe", str(width // 2), str(a if up else b), str(width // 2), str(b if up else a), "300")
+            adb("shell", "input", "swipe", str(width // 2), str(a if up else b), str(width // 2), str(b if up else a), "700")
+            time.sleep(1)  # A tap on a list that still moves only stops it.
         looks += 1
         time.sleep(0.5)
     name = re.sub(r"\W+", "-", pattern)[:40].strip("-")

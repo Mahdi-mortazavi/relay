@@ -62,8 +62,10 @@ press_start() {
 # Android's own switch, and the question it asks about the network.
 wireless_on() {
   adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
-  need tap 'Wireless debugging' 90 --scroll
-  sleep 1
+  for _ in 1 2 3; do
+    need tap 'Wireless debugging' 90 --scroll
+    ui see 'Use wireless debugging|Off|Allow' 8 2>/dev/null && break
+  done
   # Android 14 has asked about the network already on the screen before this one.
   need tap 'Use wireless debugging|Off|Allow' 20
   ui tap 'Allow' 8 2>/dev/null
@@ -85,6 +87,28 @@ build_number_seven_times() {
   done
   fail "tapping the build number did not turn developer options on"; finish
 }
+# The Android 11 emulator is given this computer's key in a file of root's, and Android then
+# cannot add another to it. On a phone Android makes that file itself. So its own "Revoke"
+# removes the file, and this computer pairs again, as any would, to be let in after a restart.
+android_owns_the_keys() {
+  local code port
+  build_number_seven_times
+  wireless_on
+  adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
+  need tap 'Revoke USB debugging authorizations' 90 --scroll
+  need tap 'OK' 10
+  sleep 1
+  need tap 'Wireless debugging' 90 --scroll
+  need tap "$CODE_SCREEN" 20 --scroll
+  code="$(ui see '\d{6}' 20)" && port="$(ui see '[\d.]+:\d+' 10)" || { fail "Android showed no code for this computer"; finish; }
+  adb forward tcp:47999 "tcp:${port##*:}" >/dev/null
+  timeout 30 adb pair 127.0.0.1:47999 "$code" || { fail "this computer could not pair"; finish; }
+  adb forward --remove tcp:47999
+  sleep 2
+  adb shell settings put global adb_wifi_enabled 0
+  adb shell settings delete global development_settings_enabled
+  adb shell am force-stop com.android.settings
+}
 wireless() { adb shell settings get global adb_wifi_enabled | tr -d '\r'; }
 # $1 the code, into Relay's notification, with Android's own screen left where it is.
 type_code() {
@@ -105,6 +129,11 @@ adb shell appops set "$VPN" ACTIVATE_VPN allow
 [ "$(adb shell getprop ro.adb.secure | tr -d '\r')" = 1 ] || { fail "this image lets any adb key in"; finish; }
 wifi_on
 [ -z "$(starter)" ] || fail "a starter is there before anybody asked for one"
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ]; then
+  echo "::group::Android's own list of keys"
+  android_owns_the_keys
+  echo "::endgroup::"
+fi
 
 echo "::group::The first time, with Android's code, inside a full-tunnel VPN"
 must up UP --es shape full; sleep 2

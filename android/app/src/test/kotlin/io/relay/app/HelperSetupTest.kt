@@ -118,6 +118,19 @@ class HelperSetupTest {
     }
 
     @Test
+    fun `a code that was right is not called wrong when the start is refused`() {
+        phone.refusing = setOf(40001)
+        setup.connectPorts = setOf(40001)
+        setup.pairingPorts = setOf(40002)
+        setup.type("000000")
+        assertEquals(Step.WRONG_CODE, look())
+        setup.type("314159")
+        assertEquals(Step.FAILED, look())
+        setup.pairingPorts = emptySet()
+        assertEquals(Step.PAIR, look())
+    }
+
+    @Test
     fun `a code typed on a Persian keyboard is the same code`() {
         setup.connectPorts = setOf(40001)
         setup.pairingPorts = setOf(40002)
