@@ -61,7 +61,7 @@ class LanCarrier(
 
     @Synchronized
     fun listen(addresses: List<String>): List<String> {
-        for (address in stands.keys - addresses.toSet()) stands.remove(address)?.close()
+        for (address in stands.keys - addresses.toSet()) stands.remove(address)?.release()
         for (address in addresses) {
             if (stands[address]?.closed == false) continue
             val link = linkOf(address) ?: continue
@@ -146,6 +146,8 @@ class LanCarrier(
         /** Broadcasts leave from a port of their own, as Relay's do; [voice] only answers. */
         private val shouter: DatagramSocket
 
+        private val serving: List<Thread>
+
         init {
             try {
                 tunnel = DatagramSocket(InetSocketAddress(link.address, ports.tunnel)).also { held += it }
@@ -163,9 +165,11 @@ class LanCarrier(
                 close()
                 throw e
             }
-            serve("tunnel", ::carryTunnel)
-            serve("pairing", ::carryPairings)
-            serve("voice") { hear(voice) { this } }
+            serving = listOf(
+                serve("tunnel", ::carryTunnel),
+                serve("pairing", ::carryPairings),
+                serve("voice") { hear(voice) { this } },
+            )
         }
 
         /** Any of the three stopping means the address is going: give it all up, and be asked again. */
@@ -194,6 +198,15 @@ class LanCarrier(
             closed = true
             held.forEach { runCatching { it.close() } }
             flows.values.forEach { it.close() }
+        }
+
+        /**
+         * Linux keeps a port bound until the thread blocked on it has left, so
+         * closing alone does not free it. Never call this from those threads.
+         */
+        fun release() {
+            close()
+            serving.forEach { it.join(RELEASE_MS) }
         }
 
         private fun carryTunnel() {
@@ -302,6 +315,7 @@ class LanCarrier(
         private const val MAX_FLOWS_PER_PC = 16
         private const val MAX_PAIRINGS_PER_PC = 4
         private const val CONNECT_MS = 3_000
+        private const val RELEASE_MS = 1_000L
 
         /** Past the minute the person has to answer the prompt. */
         private const val PAIRING_MS = 90_000
