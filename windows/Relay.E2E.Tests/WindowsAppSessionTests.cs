@@ -397,6 +397,30 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await NothingIsLeft();
     }
 
+    [Fact]
+    [Trait("Category", "DnsExperiment")]
+    public async Task DnsExperiment()
+    {
+        if (Environment.GetEnvironmentVariable("RELAY_DNS_VARIANT") == "no-ipv6")
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(AppData).FullName, "preferences.json"), "{\"enableIpv6Tunnel\":false}");
+        for (var turn = 0; turn < 14; turn++)
+        {
+            await Connect();
+            var line = $"{DateTime.UtcNow:HH:mm:ss.fff} turn {turn}:";
+            for (var n = 0; n < 2; n++)
+            {
+                var asked = Stopwatch.StartNew();
+                string said;
+                try { said = string.Join(",", (await Dns.GetHostAddressesAsync($"probe{turn}-{n}-{Guid.NewGuid():N}.example.com", AddressFamily.InterNetwork)).Select(a => a.ToString())); }
+                catch (Exception e) { said = e.Message; }
+                line += $" {asked.Elapsed.TotalSeconds:F2}s {said};";
+            }
+            output.WriteLine(line);
+            await Disconnect();
+            await Task.Delay(500 * (turn % 3));
+        }
+    }
+
     // --- what the window does ------------------------------------------------
 
     /// <summary>PairAsync in MainWindow.Connecting.cs: the exchange, and the payload made from it.</summary>

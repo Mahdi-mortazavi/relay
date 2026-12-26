@@ -34,6 +34,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/tun"
@@ -332,6 +333,8 @@ func internet(conn net.Conn) {
 			}
 			reply := append([]byte{}, packet[:n]...)
 			if binary.BigEndian.Uint16(packet[header-2:]) == 53 {
+				q := packet[header:n]
+				log.Printf("%s dns %s via %v", time.Now().UTC().Format("15:04:05.000"), q[12:], packet[3:header])
 				reply = append(reply[:header], resolve(packet[header:n])...)
 			}
 			_, _ = socket.WriteToUDP(reply, from)
