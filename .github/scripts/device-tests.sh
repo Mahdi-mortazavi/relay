@@ -63,6 +63,12 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 adb shell run-as "$PKG" rm -rf "$EVIDENCE" 2>/dev/null || true
 echo "::endgroup::"
 
+# On an emulator of its own, beside the one that runs everything below.
+if [ "${RELAY_SUITE:-}" = own-helper ]; then
+  .github/scripts/own-helper-e2e.sh "$OUT"
+  exit
+fi
+
 # Its own verdicts and exit status, so it is not in the class list below: what
 # it needs is two UIDs, a VPN app and a host that asks, not a test runner.
 echo "::group::What a VPN does to Relay's answers"
