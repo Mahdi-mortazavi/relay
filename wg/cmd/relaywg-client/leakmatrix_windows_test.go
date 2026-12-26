@@ -216,6 +216,28 @@ func TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS(t *testing.T) {
 	}
 }
 
+// A kill switch that a dead tunnel left stays until Relay connects again, and to do
+// that Relay has to ask the phone, on a network that the same kill switch closed.
+func TestRelayCanAskThePhoneThroughAClosedNetwork(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	phone := lanNeighbour(t)
+	self, err := os.Executable() // in the place of Relay.App.exe
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer startProtectedTunnel(t, "RelayTestPair", "1.1.1.1", "-allow-discovery", "-discovery-app", self)()
+
+	// Nobody listens on either port, so what counts is who says no.
+	if err := dialTCP(phone + ":47655"); errors.Is(err, windows.WSAEACCES) {
+		t.Errorf("the filters stopped the pairing request: %v", err)
+	}
+	if err := dialTCP(phone + ":47656"); !errors.Is(err, windows.WSAEACCES) {
+		t.Errorf("another port on the closed network: %v, want it refused by the filters", err)
+	}
+}
+
 // lanNeighbour puts another machine on a network of its own beside the tunnel, and
 // returns its address once it answers. It is an adapter with a userspace stack
 // behind it: this machine's own addresses are loopback to WFP, and the runner's

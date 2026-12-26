@@ -193,6 +193,7 @@ jobs:
             'TestLeakProtectionInstallsUDPBlocks',                # including the UDP blocks no probe can observe
             'TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS', # exclusions open a CIDR, never DNS
             'TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS',     # printers and shares work; DNS still never escapes
+            'TestRelayCanAskThePhoneThroughAClosedNetwork',       # a kill switch can be replaced by connecting again
             'TestReconnectingIsTheSameNetworkToWindows',          # one network to Windows, not a new one every time
             'TestWfpStructSizesAndOffsetsMatchKernelABI',         # the filters Windows reads are the ones meant
             'TestPlanBypassRoutesForExcludedCidrs',               # an excluded range has a way out
@@ -588,6 +589,7 @@ jobs:
               CancellingAConnectionThatIsNotAnsweredStopsItNow
               ACancelledAttemptLeavesTheNextOneAlone
               AFailedConnectionDoesNotSpoilTheNext
+              APhoneWithoutANameIsLookedForOnTheCableToo
               BlockingTheLocalNetworkBlocksItAndNotThePhone
               APersistentKillSwitchOutlivesItsTunnelAndIsRemoved
               AnExcludedRangeStaysOutsideAndAKilledTunnelLeavesNoRoute

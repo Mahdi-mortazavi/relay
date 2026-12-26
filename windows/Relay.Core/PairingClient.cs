@@ -35,6 +35,12 @@ public sealed class PairingClient(
     {
         public bool Ok => Wg is not null && ErrorCode is null;
         /// <param name="detail">Where it stopped, for the log: one code covers several causes.</param>
+        /// <summary>
+        /// Whether the phone that answered is the one a long typed code was read from. Over
+        /// the cable this is all there is to go by (pairing-beacon.md, "Over a USB cable").
+        /// </summary>
+        public bool IsFrom((string Host, int Port) typedCode) => (Host, Port) == typedCode;
+
         public static Result Fail(string code, string? detail = null) => new(null, null, 0, code, detail);
     }
 

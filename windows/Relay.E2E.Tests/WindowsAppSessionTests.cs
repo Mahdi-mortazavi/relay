@@ -277,6 +277,18 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await NothingIsLeft();
     }
 
+    /// <summary>The long typed code names no phone, and it used to end at the network's failure.</summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task APhoneWithoutANameIsLookedForOnTheCableToo()
+    {
+        await Tell("mute");
+        await ((Task)Controller.ConnectAsync(await Pair() with { Name = null })).WaitAsync(TimeSpan.FromSeconds(120));
+        Assert.Equal("ERR_WG_NO_HANDSHAKE", (string)Controller.ErrorCode);
+        Assert.StartsWith("ERR_USB_", (string?)Controller.CableError); // there is no phone on this machine
+        await NothingIsLeft();
+    }
+
     [Fact]
     [Trait("Group", "sessions")]
     public async Task BlockingTheLocalNetworkBlocksItAndNotThePhone()
@@ -328,9 +340,9 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
     [Trait("Group", "sessions")]
     public async Task AnExcludedRangeStaysOutsideAndAKilledTunnelLeavesNoRoute()
     {
-        Save(new LeakExclusions { ExcludeCidrs = ["1.1.1.0/24"] });
+        Save(new LeakExclusions { ExcludeCidrs = ["1.0.0.0/24"] });
         await Connect();
-        Assert.True(await OwnInternet(), "the excluded range cannot be reached around the tunnel");
+        Assert.True(await OwnInternet("1.0.0.1"), "the excluded range cannot be reached around the tunnel");
         await Carries("198.51.100.7", 80, 1 << 16); // and the rest is in it
         await ResolvesThroughThePhone();
 
@@ -539,13 +551,13 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
     }
 
     /// <summary>A real web server, which the lab phone's internet does not pass for.</summary>
-    private static async Task<bool> OwnInternet()
+    private static async Task<bool> OwnInternet(string address = "1.1.1.1")
     {
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             using var client = new TcpClient(AddressFamily.InterNetwork);
-            await client.ConnectAsync("1.1.1.1", 80, limit.Token);
+            await client.ConnectAsync(address, 80, limit.Token);
             await client.GetStream().WriteAsync("HEAD / HTTP/1.0\r\n\r\n"u8.ToArray(), limit.Token);
             var line = await new StreamReader(client.GetStream()).ReadLineAsync(limit.Token);
             return line?.StartsWith("HTTP/") == true;

@@ -90,6 +90,10 @@ public sealed class CrossPlatformPairingTests
         Assert.True(result.Ok, $"pairing failed: {result.ErrorCode}");
         Assert.NotNull(result.Wg);
 
+        // Over a forward, as on a cable: how a PC that only has the long code knows
+        // that this is the phone it was typed from.
+        Assert.True(result.IsFrom((Device.Host, Device.Port)));
+
         // What came back has to be the tunnel the QR describes, or the two ways
         // in are two different products.
         var fromQr = QrPayloadCodec.Decode(Device.Qr).Payload!.Wg!;
