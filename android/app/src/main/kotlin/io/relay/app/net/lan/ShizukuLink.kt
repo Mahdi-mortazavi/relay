@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.Process
 import android.os.RemoteException
+import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -78,28 +81,28 @@ object ShizukuLink {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCodeCompat()
         val args = Shizuku.UserServiceArgs(ComponentName(context.packageName, LanHelper::class.java.name))
             .daemon(false)
-            .tag("lan")
+            // Its own for each session: a restart must not be handed the helper that is still ending.
+            .tag("lan-${SystemClock.elapsedRealtimeNanos()}")
             .processNameSuffix("lan")
             .version(version)
         val release = { Shizuku.unbindUserService(args, connection, true) }
-        return try {
+        var session: Session? = null
+        try {
             Shizuku.bindUserService(args, connection)
-            val helper = withTimeoutOrNull(START_MS) { bound.await() }
-            if (helper == null) {
-                release()
-                null
-            } else {
-                helper.open(endpointPort, doorPort, token)
-                Session(helper, gone, release)
-            }
+            val helper = withTimeoutOrNull(START_MS) { bound.await() } ?: return null
+            helper.open(endpointPort, doorPort, token)
+            session = Session(helper, gone, release)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: RemoteException) {
             Log.w(TAG, "the helper did not start", e)
-            null
         } catch (e: RuntimeException) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.w(TAG, "the helper did not start", e)
-            null
+        } finally {
+            // Too late, refused, or Stop was pressed while it was starting.
+            if (session == null) runCatching(release)
         }
+        return session
     }
 
     /** Shizuku introduces itself shortly after an app starts, and sharing can start from a tile. */
@@ -121,13 +124,16 @@ object ShizukuLink {
         private val gone: AtomicBoolean,
         private val release: () -> Unit,
     ) {
-        /** False once the helper's process has died, or [close] was called. */
+        /** False once the helper has died or lost the phone's best address, or [close] was called. */
         val alive: Boolean get() = !gone.get()
 
         /** One at a time and in order, so a goodbye is out before the sockets close. */
         private val calls = Executors.newSingleThreadExecutor { work ->
             Thread(work, "relay-lan-calls").apply { isDaemon = true }
         }
+
+        /** How many announcements in a row found the best address not held. Only [calls] touches it. */
+        private var misses = 0
 
         /** Whether the helper holds [address]. Tries for a moment: a session just ended may still hold the ports. */
         suspend fun standsOn(address: String): Boolean {
@@ -139,7 +145,7 @@ object ShizukuLink {
             return false
         }
 
-        /** Has the helper stand on these addresses and announce there. False when it is gone. */
+        /** Has the helper stand on these addresses, best first, and announce there. False when it is gone. */
         fun carry(beacons: Map<String, String>, leaving: Boolean): Boolean {
             if (!alive) return false
             val addresses = beacons.keys.toTypedArray()
@@ -147,8 +153,13 @@ object ShizukuLink {
             try {
                 calls.execute {
                     ask {
-                        helper.listen(addresses)
+                        val held = helper.listen(addresses)
                         helper.announce(addresses, texts, leaving)
+                        misses = if (addresses.isEmpty() || addresses[0] in held) 0 else misses + 1
+                        if (misses >= MAX_MISSES) {
+                            Log.w(TAG, "the helper cannot hold ${addresses[0]}")
+                            gone.set(true)
+                        }
                     }
                 }
             } catch (_: RejectedExecutionException) {
@@ -159,7 +170,8 @@ object ShizukuLink {
 
         fun pcBehind(flowPort: Int): String? = if (alive) ask { helper.pcBehind(flowPort) } else null
 
-        fun close() {
+        /** Lets go of the ports and ends the helper. With [wait], they are free on return. */
+        fun close(wait: Boolean = false) {
             runCatching {
                 calls.execute {
                     ask { helper.listen(emptyArray()) }
@@ -168,6 +180,7 @@ object ShizukuLink {
                 }
             }
             calls.shutdown()
+            if (wait) calls.awaitTermination(CLOSE_MS, TimeUnit.MILLISECONDS)
         }
 
         private fun <T> ask(question: () -> T): T? = try {
@@ -188,4 +201,6 @@ object ShizukuLink {
     private const val START_MS = 10_000L
     private const val LOOKS = 20
     private const val LOOK_MS = 100L
+    private const val MAX_MISSES = 5
+    private const val CLOSE_MS = 2_000L
 }

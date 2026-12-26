@@ -71,7 +71,7 @@ class LanCarrierTest {
     @Test
     fun `stands only on an address that is a link of this phone`() {
         assertEquals(listOf("127.0.0.2"), carrier.listen(listOf("127.0.0.2", "8.8.8.8")))
-        assertEquals("both UDP sockets that answer are pinned", 2, pinned)
+        assertEquals("every UDP socket that sends is pinned", 3, pinned)
     }
 
     @Test

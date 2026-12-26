@@ -53,19 +53,19 @@ class LanHelperSessionTest {
         Settings(compose.activity).lanHelper = wanted
         SharingService.start(compose.activity)
 
-        var written = false
+        var used: Boolean? = null
         val deadline = System.currentTimeMillis() + 180_000
         while (!done.exists() && System.currentTimeMillis() < deadline) {
             val state = ConnectionRepository.state.value
             if (state is ConnectionState.Error) throw AssertionError("sharing failed with ${state.code}")
             // The telemetry is a second behind the state, and says which it is.
-            if (!written && state is ConnectionState.Advertising) {
+            if (used == null && state is ConnectionState.Advertising) {
                 Thread.sleep(2_500)
                 val helper = ConnectionRepository.telemetry.value.lanHelper
                 ready.writeText("${state.payload.host} helper=$helper")
                 File(DeviceEvidence.directory, "lan-helper-log.txt")
                     .appendText(LocalLog.entries.value.joinToString("\n", postfix = "\n\n") { it.toString() })
-                written = true
+                used = helper
             }
             ConnectionRepository.clientGate.pending.value?.let {
                 DeviceEvidence.note("LAN helper $wanted: ${it.address} asked to pair; allowing")
@@ -73,6 +73,6 @@ class LanHelperSessionTest {
             }
             Thread.sleep(50)
         }
-        assertEquals("the helper runs exactly when it was asked for", wanted, ConnectionRepository.telemetry.value.lanHelper)
+        assertEquals("the helper runs exactly when it was asked for", wanted, used)
     }
 }

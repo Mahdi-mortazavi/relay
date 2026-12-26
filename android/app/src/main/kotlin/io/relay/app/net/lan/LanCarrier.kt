@@ -84,7 +84,7 @@ class LanCarrier(
             val stand = stands[address] ?: continue
             val bytes = beacon.toByteArray(Charsets.UTF_8)
             stand.beacon = bytes.takeUnless { leaving }
-            stand.say(bytes, InetSocketAddress(stand.link.broadcast, ports.discovery))
+            stand.shout(bytes)
         }
     }
 
@@ -143,12 +143,17 @@ class LanCarrier(
         private val door: ServerSocket
         private val voice: DatagramSocket
 
+        /** Broadcasts leave from a port of their own, as Relay's do; [voice] only answers. */
+        private val shouter: DatagramSocket
+
         init {
             try {
                 tunnel = DatagramSocket(InetSocketAddress(link.address, ports.tunnel)).also { held += it }
                 pin(tunnel, link)
                 voice = shared(InetSocketAddress(link.address, ports.discovery)).also { held += it }
                 pin(voice, link)
+                shouter = shared(InetSocketAddress(link.address, 0)).also { held += it }
+                pin(shouter, link)
                 // Not pinned: an accepted connection takes the mark of the packet
                 // that opened it, and that already leads back to the PC.
                 door = ServerSocket().also { held += it }
@@ -175,6 +180,11 @@ class LanCarrier(
         fun pcBehind(flowPort: Int): String? =
             flows.entries.firstOrNull { it.value.localPort == flowPort }
                 ?.let { (pc, _) -> (pc as InetSocketAddress).run { "${address.hostAddress}:$port" } }
+
+        fun shout(bytes: ByteArray) {
+            val to = InetSocketAddress(link.broadcast, ports.discovery)
+            runCatching { shouter.send(DatagramPacket(bytes, bytes.size, to)) }
+        }
 
         fun say(bytes: ByteArray, to: SocketAddress) {
             runCatching { voice.send(DatagramPacket(bytes, bytes.size, to)) }

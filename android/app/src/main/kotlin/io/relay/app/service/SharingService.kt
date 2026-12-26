@@ -518,25 +518,38 @@ class SharingService : Service() {
             null
         }
         val session = door?.let { ShizukuLink.open(this, endpointPort, it, token) }
-        if (session == null || !session.standsOn(host)) {
-            session?.close()
+        var carrying = false
+        try {
+            carrying = session?.standsOn(host) == true &&
+                ConnectionRepository.state.value is ConnectionState.Preparing
+            // Assigned in here, so that a Stop in the meantime closes it below.
+            if (carrying) lan = session
+        } finally {
+            if (!carrying) session?.close()
+        }
+        if (!carrying) {
             LocalLog.warn(
                 LocalLog.Area.LINK, "LAN helper not running; Relay answers the PC itself",
                 "shizuku" to ShizukuLink.state.value.name, "started" to (session != null).toString(),
             )
             return false
         }
-        lan = session
         LocalLog.info(LocalLog.Area.LINK, "LAN helper carries the PC's packets", "host" to host)
         return true
     }
 
     /** The helper went away mid-session: take its ports back and say where they are now. */
     private fun leaveTheHelper() {
-        LocalLog.warn(LocalLog.Area.LINK, "LAN helper is gone; Relay answers the PC itself")
-        lan = null
-        startPairingServer()
-        currentHost?.let(::rebind)
+        val gone = lan ?: return
+        // It may only have lost the address, and still hold the pairing port.
+        gone.close(wait = true)
+        synchronized(this) {
+            if (lan !== gone) return // Stopped meanwhile.
+            LocalLog.warn(LocalLog.Area.LINK, "LAN helper is gone; Relay answers the PC itself")
+            lan = null
+            startPairingServer()
+            currentHost?.let(::rebind)
+        }
     }
 
     private fun applyPowerUserSettings(forwarder: WgForwarder, host: String, force: Boolean = false) {
@@ -1133,6 +1146,7 @@ class SharingService : Service() {
         stopSelf()
     }
 
+    @Synchronized // With [leaveTheHelper], which must not start a server after this.
     private fun teardown() {
         hotspotWatcher?.cancel()
         hotspotWatcher = null

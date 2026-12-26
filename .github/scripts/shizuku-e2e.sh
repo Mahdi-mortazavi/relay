@@ -73,6 +73,9 @@ session() {
     sleep 1
   done
   echo "the phone: ${ready:-never got ready}"
+  # Its process dying mid-session, as when Shizuku is stopped. Relay looks every
+  # two seconds, and the PC has to find its own ports back.
+  if [ -n "${KILL_HELPER:-}" ]; then adb shell pkill -f "${PKG}:lan"; sleep 7; fi
   timeout 70 "$@" > "$said" 2>&1
   tr -d '\r' < "$said" | sed 's/^/the PC: /'
   adb shell ps -A -o USER,PID,NAME | grep "${PKG}:lan" | sed 's/^/helper process: /'
@@ -80,8 +83,9 @@ session() {
   wait "$runner"
   grep -q '^OK (' "${WORK}/device" || { cat "${WORK}/device"; fail "$label: the phone's half did not pass"; }
   grep -q "$want" "$said" || fail "$label: the PC should have ended in '$want'"
-  if [ "$want" = "ANSWERED THROUGH THE VPN" ] && ! vpn SEEN | grep -q '>203\.0\.113\.7:7007 '; then
-    fail "$label: what the PC sent did not enter the VPN"
+  if [ "$want" = "ANSWERED THROUGH THE VPN" ]; then
+    vpn SEEN | grep -q '>203\.0\.113\.7:7007 ' || fail "$label: what the PC sent did not enter the VPN"
+    grep -q '^beacon: .*"port":51822' "$said" || fail "$label: the helper did not answer the PC's probe"
   fi
   # daemon(false): it must not outlive the session it served.
   sleep 1
@@ -106,22 +110,25 @@ tether() {
   root ip link add usb9 type veth peer name pc9 || return 1
   adb shell "su 0 unshare -n sleep 900 </dev/null >/dev/null 2>&1 &"
   sleep 1
-  TETHER="$(root ps -A -o PID,ARGS | tr -d '\r' | awk '/sleep 900/ && !/unshare/ && !/awk/ {print $1; exit}')"
+  TETHER="$(root ps -A -o PID,ARGS | tr -d '\r' | awk '$2 == "sleep" && $3 == 900 {print $1; exit}')"
+  echo "the PC beyond the tether is process ${TETHER:-?}"
   [ -n "$TETHER" ] || return 1
   root ip link set pc9 netns "$TETHER" &&
-    root nsenter -t "$TETHER" -n ip addr add 192.168.77.2/24 dev pc9 &&
-    root nsenter -t "$TETHER" -n ip link set pc9 up &&
+    root nsenter "--net=/proc/${TETHER}/ns/net" ip addr add 192.168.77.2/24 dev pc9 &&
+    root nsenter "--net=/proc/${TETHER}/ns/net" ip link set pc9 up &&
     root ip link set usb9 up &&
     root ip addr add 192.168.77.1/24 brd 192.168.77.255 dev usb9 &&
     root ndc network interface add local usb9 &&
     root ndc network route add local usb9 192.168.77.0/24
 }
 untether() { root ip link del usb9; [ -n "$TETHER" ] && root kill "$TETHER"; }
-from_tether() { adb shell su 0 nsenter -t "$TETHER" -n "$LAB" pc 192.168.77.1; }
+from_tether() { adb shell su 0 nsenter "--net=/proc/${TETHER}/ns/net" "$LAB" pc 192.168.77.1; }
 
 echo "::group::Shizuku"
 start_server moe.shizuku.privileged.api "${WORK}/shizuku.apk"
 session "no VPN" false "NOTHING CAME BACK" "${WORK}/vpnlab" pc 127.0.0.1
+KILL_HELPER=1 session "no VPN, helper killed" true "NOTHING CAME BACK" "${WORK}/vpnlab" pc 127.0.0.1
+grep -q 'at port 51820' "${WORK}/pc" || fail "Relay did not take its ports back from a dead helper"
 must up UP --es shape full; sleep 2
 session "full tunnel" false "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
 session "full tunnel" true "$OK" "${WORK}/vpnlab" pc 127.0.0.1

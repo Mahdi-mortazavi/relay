@@ -1,6 +1,7 @@
 package io.relay.app.net.lan
 
 import android.content.Context
+import android.net.VpnService
 import android.os.Binder
 import android.os.Process
 import android.system.Os
@@ -82,13 +83,13 @@ class LanHelper(context: Context) : ILanHelper.Stub() {
      * needs, since that is not a network an app can name.
      */
     private fun pin(socket: DatagramSocket, link: LanCarrier.Link) {
-        val fd = DatagramSocket::class.java.getMethod("getFileDescriptor\$").invoke(socket) as FileDescriptor
-        val protected = runCatching {
-            Class.forName("android.net.NetworkUtils")
-                .getMethod("protectFromVpn", FileDescriptor::class.java)
-                .invoke(null, fd) == true
-        }.getOrDefault(false)
+        // The public way to netd's "protect this socket". It asks what the caller
+        // may do, not whether there is a VPN here, so an unstarted service will do.
+        val protected = runCatching { object : VpnService() {}.protect(socket) }
+            .onFailure { Log.w(TAG, "protect failed", it) }
+            .getOrDefault(false)
         if (!protected) Log.w(TAG, "Android would not mark the socket; only the interface is named")
+        val fd = DatagramSocket::class.java.getMethod("getFileDescriptor\$").invoke(socket) as FileDescriptor
         // The kernel wants the index in network byte order, and Android is little-endian.
         Os.setsockoptInt(fd, OsConstants.IPPROTO_IP, IP_UNICAST_IF, Integer.reverseBytes(link.interfaceIndex))
         Log.i(TAG, "standing on ${link.address.hostAddress}, interface ${link.interfaceIndex}, protected=$protected")
