@@ -1,117 +1,62 @@
-//go:build amd64 || arm64 || 386 || arm
-
 package main
 
 import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
 
-func TestPlanBypassRoutesForExcludedCidrs(t *testing.T) {
-	const tunLUID uint64 = 999
-	const wifiLUID uint64 = 10
-
-	rows := []routeRowSnapshot{
-		{
-			InterfaceLUID: wifiLUID,
-			Destination:   netip.MustParsePrefix("0.0.0.0/0"),
-			NextHop:       netip.MustParseAddr("192.168.1.1"),
-			Metric:        25,
-		},
-		{
-			InterfaceLUID: wifiLUID,
-			Destination:   netip.MustParsePrefix("192.168.1.0/24"),
-			NextHop:       netip.IPv4Unspecified(),
-			Metric:        25,
-		},
-		{
-			InterfaceLUID: wifiLUID,
-			Destination:   netip.MustParsePrefix("::/0"),
-			NextHop:       netip.MustParseAddr("fe80::1"),
-			Metric:        25,
-		},
-		{
-			InterfaceLUID: wifiLUID,
-			Destination:   netip.MustParsePrefix("10.20.0.0/16"),
-			NextHop:       netip.MustParseAddr("192.168.1.254"),
-			Metric:        35,
-		},
-	}
-
-	excludes := []netip.Prefix{
-		netip.MustParsePrefix("192.168.1.50/32"), // covered by on-link 192.168.1.0/24
-		netip.MustParsePrefix("203.0.113.0/24"),  // remote excluded CIDR -> needs physical gw
-		netip.MustParsePrefix("2001:db8::/32"),   // IPv6 excluded CIDR -> needs physical v6 gw
-	}
-
-	specs := planBypassRoutes(rows, tunLUID, excludes, true)
-	if len(specs) != 3 {
-		t.Fatalf("planned %d routes, want 3: %+v", len(specs), specs)
-	}
-
-	want := map[string]string{
-		"203.0.113.0/24": "192.168.1.1",
-		"2001:db8::/32":  "fe80::1",
-		"10.20.0.0/16":   "192.168.1.254",
-	}
-	for _, s := range specs {
-		if s.Metric != 1 {
-			t.Errorf("route %s metric = %d, want 1", s.Destination, s.Metric)
+func TestExcludedRangesAreLeftOutOfTheTunnelsRoutes(t *testing.T) {
+	prefixes := func(list ...string) (out []netip.Prefix) {
+		for _, p := range list {
+			out = append(out, netip.MustParsePrefix(p))
 		}
-		if w, ok := want[s.Destination.String()]; !ok || s.NextHop.String() != w {
-			t.Errorf("unexpected planned route %+v", s)
+		return out
+	}
+	hop := netip.IPv4Unspecified()
+	// What Windows would pick on this adapter: the longest match, then the metric.
+	metricFor := func(routes []*winipcfg.RouteData, address string) (uint32, bool) {
+		best, found := winipcfg.RouteData{}, false
+		for _, r := range routes {
+			if r.Destination.Contains(netip.MustParseAddr(address)) && (!found || r.Destination.Bits() > best.Destination.Bits()) {
+				best, found = *r, true
+			}
 		}
-		delete(want, s.Destination.String())
-	}
-	if len(want) != 0 {
-		t.Fatalf("missing planned routes: %v", want)
-	}
-}
-
-func TestBypassRoutesUseTheGatewayWindowsWouldUse(t *testing.T) {
-	const ethernet, wifi uint64 = 10, 20
-	row := func(luid uint64, dest, hop string, metric, ifMetric uint32) routeRowSnapshot {
-		return routeRowSnapshot{InterfaceLUID: luid, Destination: netip.MustParsePrefix(dest),
-			NextHop: netip.MustParseAddr(hop), Metric: metric, InterfaceMetric: ifMetric}
-	}
-	// Two default routes with the same offset, which is what DHCP gives both.
-	rows := []routeRowSnapshot{
-		row(wifi, "0.0.0.0/0", "192.168.1.1", 0, 45),
-		row(ethernet, "0.0.0.0/0", "10.0.0.1", 0, 25),
-	}
-	excluded := []netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")}
-
-	specs := planBypassRoutes(rows, 999, excluded, false)
-	if len(specs) != 1 || specs[0].InterfaceLUID != ethernet {
-		t.Fatalf("planned %+v, want one route via Ethernet", specs)
-	}
-}
-
-func TestARouteLeftOnAnotherNetworkIsReplaced(t *testing.T) {
-	const wifi uint64 = 10
-	excluded := netip.MustParsePrefix("203.0.113.0/24")
-	onLink := routeRowSnapshot{InterfaceLUID: wifi, Destination: netip.MustParsePrefix("192.168.1.0/24"), NextHop: netip.IPv4Unspecified()}
-	gateway := routeRowSnapshot{InterfaceLUID: wifi, Destination: netip.MustParsePrefix("0.0.0.0/0"), NextHop: netip.MustParseAddr("192.168.1.1")}
-	left := func(hop string) routeRowSnapshot {
-		return routeRowSnapshot{InterfaceLUID: wifi, Destination: excluded, NextHop: netip.MustParseAddr(hop), Metric: 1}
-	}
-	excludes := []netip.Prefix{excluded}
-
-	old := []routeRowSnapshot{onLink, gateway, left("10.20.30.1")}
-	if stale := staleBypassRoutes(old, 999, excludes); len(stale) != 1 {
-		t.Errorf("found %d stale routes, want the one via an unreachable gateway", len(stale))
-	}
-	if specs := planBypassRoutes(old, 999, excludes, false); len(specs) != 1 || specs[0].NextHop != gateway.NextHop {
-		t.Errorf("planned %+v, want a route via %s", specs, gateway.NextHop)
+		return best.Metric, found
 	}
 
-	current := []routeRowSnapshot{onLink, gateway, left("192.168.1.1")}
-	if stale := staleBypassRoutes(current, 999, excludes); len(stale) != 0 {
-		t.Errorf("a route that still works was called stale: %+v", stale)
+	if got := tunnelRoutesAround(prefixes("0.0.0.0/0"), nil, hop); len(got) != 1 || got[0].Metric != 0 {
+		t.Fatalf("with nothing excluded the tunnel got %+v, want its default route alone", got)
 	}
-	if specs := planBypassRoutes(current, 999, excludes, false); len(specs) != 0 {
-		t.Errorf("planned %+v for a route that is already there", specs)
+
+	// Two that touch, one inside another, one of a single address, and the resolver
+	// inside one of them.
+	got := tunnelRoutesAround(prefixes("0.0.0.0/0", "10.13.37.1/32"),
+		prefixes("10.0.0.0/8", "11.0.0.0/8", "10.20.0.0/16", "203.0.113.7/32"), hop)
+	for address, inside := range map[string]bool{
+		"10.0.0.0": false, "10.20.1.1": false, "11.255.255.255": false, "203.0.113.7": false,
+		"10.13.37.1": true, "9.255.255.255": true, "12.0.0.0": true, "0.0.0.0": true,
+		"203.0.113.6": true, "203.0.113.8": true, "255.255.255.255": true,
+	} {
+		metric, found := metricFor(got, address)
+		if !found || (metric == 0) != inside {
+			t.Errorf("%s: metric %d (found %v), want it in the tunnel: %v", address, metric, found, inside)
+		}
+	}
+
+	got = tunnelRoutesAround(prefixes("::/0"), prefixes("2001:db8::/32", "10.0.0.0/8"), netip.IPv6Unspecified())
+	for address, inside := range map[string]bool{"2001:db8::1": false, "2001:db7::1": true, "2001:db9::": true} {
+		if metric, _ := metricFor(got, address); (metric == 0) != inside {
+			t.Errorf("%s: metric %d, want it in the tunnel: %v", address, metric, inside)
+		}
+	}
+
+	// A tunnel that was never given everything has no last resort to fall back to.
+	got = tunnelRoutesAround(prefixes("198.51.100.0/24"), prefixes("198.51.100.128/25"), hop)
+	if len(got) != 1 || got[0].Destination != netip.MustParsePrefix("198.51.100.0/25") {
+		t.Errorf("got %+v, want 198.51.100.0/25 alone", got)
 	}
 }
 

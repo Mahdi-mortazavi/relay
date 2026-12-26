@@ -359,6 +359,26 @@ func TestTurningProtectionOffClearsAnEarlierLockdown(t *testing.T) {
 	}
 }
 
+// Without Windows' filter service nobody can look, and the app has to know that.
+func TestAnEarlierLockdownNobodyCouldLookForIsReported(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		clear error
+		says  string
+		fails bool
+	}{
+		{"removed", nil, "", false},
+		{"the service is off", fmt.Errorf("%w: 1753", errNoFilterEngine), lockdownUncheckedLine + "\n", false},
+		{"Windows refused", errors.New("access denied"), "", true},
+	} {
+		var said strings.Builder
+		err := clearEarlierLockdown(func() error { return c.clear }, &said)
+		if said.String() != c.says || (err != nil) != c.fails || errors.Is(err, errFiltersLeft) != c.fails {
+			t.Errorf("%s: said %q and returned %v", c.name, said.String(), err)
+		}
+	}
+}
+
 // Replacing a lockdown must not open one. A crash's filters came off before the new
 // ones went on, and in between everything left the machine unprotected.
 func TestReplacingAnEarlierLockdownLeavesNoGap(t *testing.T) {

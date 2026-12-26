@@ -76,6 +76,10 @@ const (
 	// come up; with -strict-leak-block=false, it warns and continues.
 	leakProtectionFailedLine = "LEAK-PROTECTION-FAILED"
 
+	// Printed when Windows' filter service is off, so nobody can tell whether an
+	// earlier kill switch is stored in it. It would be back with the service.
+	lockdownUncheckedLine = "LOCKDOWN-UNCHECKED"
+
 	// Prefix of the line the app sends when the phone turns up at a new address,
 	// e.g. "ENDPOINT 192.168.1.14:51820". See [roam].
 	endpointPrefix = "ENDPOINT "
@@ -328,27 +332,6 @@ func run(cfg runConfig) (failure error) {
 		}
 	}()
 
-	// A lockdown an earlier crash left behind only permits an adapter that is
-	// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
-	// the app would be told that nothing is left to clear.
-	clearEarlier := func() error {
-		err := clearPersistentKillSwitch()
-		if errors.Is(err, errNoFilterEngine) {
-			// Then no filter is in force either.
-			fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("clearing an earlier kill switch: %w: %w", errFiltersLeft, err)
-		}
-		return nil
-	}
-	if !persistent {
-		if err := clearEarlier(); err != nil {
-			return err
-		}
-	}
-
 	if cfg.blockLeaks {
 		stop, err := enableLeakProtection(leakOptions{
 			tunLUID:         uint64(luid),
@@ -368,11 +351,6 @@ func run(cfg runConfig) (failure error) {
 			if cfg.strictLeakBlock {
 				return fmt.Errorf("refusing to start without WFP leak protection: %w", err)
 			}
-			if persistent { // it would have replaced the earlier one, and did not
-				if err := clearEarlier(); err != nil {
-					return err
-				}
-			}
 		} else {
 			stopWfp = stop
 			if hasIPv6 {
@@ -383,8 +361,16 @@ func run(cfg runConfig) (failure error) {
 		}
 	}
 
-	cleanupBypassRoutes := installBypassRoutes(uint64(luid), cfg.excludePrefixes, cfg.allowLAN)
-	defer cleanupBypassRoutes()
+	// A lockdown an earlier crash left behind only permits an adapter that is
+	// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
+	// the app would be told that nothing is left to clear. After the new filters
+	// and not before, or the machine is open in between. New persistent ones have
+	// already replaced it.
+	if stopWfp == nil || !persistent {
+		if err := clearEarlierLockdown(clearPersistentKillSwitch, channel); err != nil {
+			return err
+		}
+	}
 
 	// Cut pre-existing foreign IPv4 TCP connections right away (before waiting
 	// up to 20s for handshake) so long-lived flows don't keep leaking out the
@@ -411,11 +397,11 @@ func run(cfg runConfig) (failure error) {
 		return fmt.Errorf("the tunnel did not come up: %w", err)
 	}
 
-	if err := configureAdapter(luid, prefix, cfg.dns, tunnelRoutes); err != nil {
+	if err := configureAdapter(luid, prefix, cfg.dns, tunnelRoutesAround(tunnelRoutes, cfg.excludePrefixes, netip.IPv4Unspecified())); err != nil {
 		return err
 	}
 	if hasIPv6 {
-		if err := configureAdapter6(luid, prefix6, cfg.dns6, routes6); err != nil {
+		if err := configureAdapter6(luid, prefix6, cfg.dns6, tunnelRoutesAround(routes6, cfg.excludePrefixes, netip.IPv6Unspecified())); err != nil {
 			return err
 		}
 	}
@@ -623,7 +609,7 @@ func adapterGUID(name string) *windows.GUID {
 	}
 }
 
-func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []netip.Prefix) error {
+func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []*winipcfg.RouteData) error {
 	if err := luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{prefix}); err != nil {
 		return fmt.Errorf("setting %s on the adapter: %w", prefix, err)
 	}
@@ -651,21 +637,13 @@ func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, route
 		}
 	}
 
-	data := make([]*winipcfg.RouteData, 0, len(routes))
-	for _, route := range routes {
-		data = append(data, &winipcfg.RouteData{
-			Destination: route,
-			NextHop:     netip.IPv4Unspecified(),
-			Metric:      0,
-		})
-	}
-	if err := luid.SetRoutesForFamily(windows.AF_INET, data); err != nil {
+	if err := luid.SetRoutesForFamily(windows.AF_INET, routes); err != nil {
 		return fmt.Errorf("setting routes: %w", err)
 	}
 	return nil
 }
 
-func configureAdapter6(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []netip.Prefix) error {
+func configureAdapter6(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []*winipcfg.RouteData) error {
 	if err := luid.SetIPAddressesForFamily(windows.AF_INET6, []netip.Prefix{prefix}); err != nil {
 		return fmt.Errorf("setting IPv6 %s on the adapter: %w", prefix, err)
 	}
@@ -693,15 +671,7 @@ func configureAdapter6(luid winipcfg.LUID, prefix netip.Prefix, dns string, rout
 		}
 	}
 
-	data := make([]*winipcfg.RouteData, 0, len(routes))
-	for _, route := range routes {
-		data = append(data, &winipcfg.RouteData{
-			Destination: route,
-			NextHop:     netip.IPv6Unspecified(),
-			Metric:      0,
-		})
-	}
-	if err := luid.SetRoutesForFamily(windows.AF_INET6, data); err != nil {
+	if err := luid.SetRoutesForFamily(windows.AF_INET6, routes); err != nil {
 		return fmt.Errorf("setting IPv6 routes: %w", err)
 	}
 	return nil
@@ -755,6 +725,24 @@ var errHungUp = errors.New("the app hung up before the tunnel was ready")
 // not 1, because a killed process exits with that, and it took no filters down
 // (WgTunnelSession.CleanFailureExitCode).
 const exitCleanFailure = 4
+
+// clearEarlierLockdown removes what an earlier session left, or tells the app that
+// nobody could look, so that it does not forget about it.
+func clearEarlierLockdown(clear func() error, app io.Writer) error {
+	err := clear()
+	if errors.Is(err, errNoFilterEngine) {
+		// Then no filter is in force either, and the tunnel can go on.
+		fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
+		if _, err := io.WriteString(app, lockdownUncheckedLine+"\n"); err != nil {
+			return fmt.Errorf("reporting an unchecked kill switch: %w", err)
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("clearing an earlier kill switch: %w: %w", errFiltersLeft, err)
+	}
+	return nil
+}
 
 // withResolverRoutes adds a host route for each resolver. Without it an excluded
 // prefix that contains the resolver sends its queries to the physical adapter,

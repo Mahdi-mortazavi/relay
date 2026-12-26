@@ -16,7 +16,7 @@ public sealed class PersistentLockdown(string markerPath, Func<bool> clear)
         ? markerPath
         : throw new ArgumentException("the marker needs a path", nameof(markerPath));
 
-    /// <summary>What the tunnel did, and whether it was stopped by force or was already dead.</summary>
+    /// <summary>What the tunnel did, and <see cref="WgTunnelSession.HelperDied"/>.</summary>
     public readonly record struct Outcome(WgTunnelSession.Result Result, bool HelperDied);
 
     public bool Armed => File.Exists(_markerPath);
@@ -32,9 +32,9 @@ public sealed class PersistentLockdown(string markerPath, Func<bool> clear)
         persist = persist && Arm();
         var outcome = connect(persist);
         // Without persistence the helper removes old filters before it reports
-        // ready. A failed attempt says nothing about filters that were already
+        // ready, or says that it could not. A failed attempt says nothing about filters that were already
         // there: a declined prompt means it never ran.
-        var gone = outcome.Result.Ok ? !persist : !alreadyArmed && !outcome.HelperDied;
+        var gone = !outcome.HelperDied && (outcome.Result.Ok ? !persist : !alreadyArmed);
         if (gone) Forget();
         return outcome.Result;
     }

@@ -151,6 +151,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public const string LeakProtectionFailedLine = "LEAK-PROTECTION-FAILED";
 
     /// <summary>
+    /// Printed by the client when Windows' filter service is off, so that it could not
+    /// look for an earlier kill switch. One that is stored there is back with the service.
+    /// </summary>
+    public const string LockdownUncheckedLine = "LOCKDOWN-UNCHECKED";
+
+    /// <summary>
     /// The helper's exit code when a kill switch may still be in Windows. Its
     /// other half is <c>exitFiltersLeft</c> in <c>wg/cmd/relaywg-client/main.go</c>.
     /// </summary>
@@ -221,12 +227,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 
     private IProcessHandle? _tunnel;
     private bool _persistKillSwitchActive;
+    private bool _lockdownUnchecked;
 
     public bool IsRunning => _tunnel is { HasExited: false };
 
     /// <summary>
     /// True when the last tunnel to stop was already dead, had to be killed or said
-    /// it failed to, so it never undid what outlives it. See <see cref="PersistentLockdown"/>.
+    /// it failed to, so it never undid what outlives it, or when a tunnel that came up
+    /// could not look for that. See <see cref="PersistentLockdown"/>.
     /// </summary>
     public bool HelperDied { get; private set; }
 
@@ -253,6 +261,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     {
         if (IsRunning) return Result.Fail("ERR_WG_ALREADY_RUNNING");
         HelperDied = false;
+        _lockdownUnchecked = false;
         if (cancel.IsCancellationRequested) return Result.Fail("ERR_WG_START_FAILED"); // no prompt for nothing
 
         string config;
@@ -451,7 +460,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         HelperDied = tunnel is null;
         if (tunnel is null) return Result.Success;
 
-        return Stop(tunnel, sendDisconnect) ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
+        var stopped = Stop(tunnel, sendDisconnect);
+        HelperDied |= _lockdownUnchecked;
+        return stopped ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
     }
 
     /// <summary>
@@ -493,7 +504,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     }
 
     /// <summary>Null when the tunnel came up; otherwise the error code to surface.</summary>
-    private static string? WaitForReady(IProcessHandle tunnel, out bool unprotected, CancellationToken cancel)
+    private string? WaitForReady(IProcessHandle tunnel, out bool unprotected, CancellationToken cancel)
     {
         unprotected = false;
         var deadline = DateTimeOffset.UtcNow + ReadyTimeout;
@@ -511,7 +522,16 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                 unprotected = true;
                 continue;
             }
-            if (trimmed == ReadyLine) return null;
+            if (trimmed == LockdownUncheckedLine)
+            {
+                _lockdownUnchecked = true;
+                continue;
+            }
+            if (trimmed == ReadyLine)
+            {
+                HelperDied = _lockdownUnchecked;
+                return null;
+            }
             if (trimmed == NoHandshakeLine) return "ERR_WG_NO_HANDSHAKE";
         }
         return "ERR_WG_START_FAILED";

@@ -96,6 +96,15 @@ public sealed class PersistentLockdownTests : IDisposable
         Assert.False(lockdown.Armed);
     }
 
+    /// <summary>With Windows' filter service off the client cannot look, and the filters come back with it.</summary>
+    [Fact]
+    public void AConnectionThatCouldNotLookForTheFiltersForgetsNothing()
+    {
+        var lockdown = LeftByACrash();
+        Assert.True(lockdown.Connect(false, _ => new(WgTunnelSession.Result.Success, true)).Ok);
+        Assert.True(lockdown.Armed);
+    }
+
     [Fact]
     public void AMarkerThatCannotBeWrittenMeansNothingPersists()
     {

@@ -34,10 +34,9 @@ taps Allow, or if it was marked "Always allow", which it proves with a key it ho
 discarded when sharing stops.
 
 **Nothing left behind on Windows.** The adapter and the filters end with the tunnel
-process. There are two exceptions. "Keep kill switch across crashes", off by default, is meant
-to stay ([ADR-0016](docs/adr/0016-kill-switch-across-crashes.md)). And if the tunnel
-process is killed, routes for addresses you excluded from the tunnel can stay until the
-next restart.
+process, even when it is killed. There is one exception: "Keep kill switch across crashes",
+off by default, is meant to stay ([ADR-0016](docs/adr/0016-kill-switch-across-crashes.md)).
+While it is still in force Relay cannot be uninstalled, because nothing else would remove it.
 
 ## Threat model, stated honestly
 

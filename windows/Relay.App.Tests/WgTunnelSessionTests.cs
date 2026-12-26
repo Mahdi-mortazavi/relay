@@ -108,6 +108,23 @@ public class WgTunnelSessionTests
         return process;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClientThatCouldNotLookForAnEarlierKillSwitchHasNotRemovedIt(bool unchecked_)
+    {
+        var process = new StubProcess();
+        if (unchecked_) process.Output.Enqueue("LOCKDOWN-UNCHECKED");
+        process.Output.Enqueue("READY");
+        var session = new WgTunnelSession(new StubHost(process));
+
+        Assert.True(session.Connect(Params(), "192.168.1.13", blockLeaks: false).Ok);
+        Assert.Equal(unchecked_, session.HelperDied);
+
+        Assert.True(session.Disconnect().Ok);
+        Assert.Equal(unchecked_, session.HelperDied);
+    }
+
     [Fact]
     public void RoamTellsTheChildThePhonesNewAddress()
     {

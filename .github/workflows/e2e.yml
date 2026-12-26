@@ -196,7 +196,7 @@ jobs:
             'TestRelayCanAskThePhoneThroughAClosedNetwork',       # a kill switch can be replaced by connecting again
             'TestReconnectingIsTheSameNetworkToWindows',          # one network to Windows, not a new one every time
             'TestWfpStructSizesAndOffsetsMatchKernelABI',         # the filters Windows reads are the ones meant
-            'TestPlanBypassRoutesForExcludedCidrs',               # an excluded range has a way out
+            'TestExcludedRangesAreLeftOutOfTheTunnelsRoutes',     # an excluded range has a way out
             'TestTheResolverStaysInTheTunnel',                    # even when it is in an excluded range
             'TestTurningProtectionOffClearsAnEarlierLockdown',    # a crash's kill switch does not outlive the choice
             'TestReplacingAnEarlierLockdownLeavesNoGap',          # nor does replacing it open the machine
