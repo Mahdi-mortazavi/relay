@@ -154,6 +154,12 @@ start_server moe.shizuku.privileged.api "${WORK}/shizuku.apk"
 session "no VPN" false "NOTHING CAME BACK" "${WORK}/vpnlab" pc 127.0.0.1
 KILL_HELPER=1 session "no VPN, helper killed" true "NOTHING CAME BACK" "${WORK}/vpnlab" pc 127.0.0.1
 grep -q 'at port 51820' "${WORK}/pc" || fail "Relay did not take its ports back from a dead helper"
+# These two VPNs let the PC's packets in, and take only the UDP answers.
+for shape in halves bypass; do
+  must up UP --es shape "$shape"; sleep 2
+  session "$shape" false "NO HANDSHAKE" "${WORK}/vpnlab" pc 127.0.0.1
+  must down DOWN; sleep 1
+done
 must up UP --es shape full; sleep 2
 session "full tunnel" false "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
 session "full tunnel" true "$OK" "${WORK}/vpnlab" pc 127.0.0.1
