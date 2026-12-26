@@ -64,7 +64,7 @@ class HelperSetup(private val phone: Phone) {
 
     fun type(text: String) {
         // A Persian keyboard has digits of its own.
-        typed = text.mapNotNull { (it - '0').takeIf { digit -> digit in 0..9 } }.joinToString("")
+        typed = text.mapNotNull { Character.digit(it, 10).takeIf { digit -> digit >= 0 } }.joinToString("")
     }
 
     /** The person asked once more, at ports that have failed. */
@@ -76,13 +76,13 @@ class HelperSetup(private val phone: Phone) {
         val pairing = pairingPorts - silent
         val code = typed
         // Kept only while the other port, announced a moment later, is still to come.
-        typed = null
+        if (connect.isNotEmpty() || pairing.isEmpty()) typed = null
         // A new screen has a new code, and nothing wrong has been said to it.
         if ((pairing - wrong).isNotEmpty()) wrong = emptySet()
         _step.value = when {
             !phone.developerOptions() -> Step.DEVELOPER
-            false -> Step.WIFI
-            connect.isEmpty() -> Step.SWITCHES
+            connect.isEmpty() && !phone.wifi() -> Step.WIFI
+            connect.isEmpty() || !phone.usbDebugging() -> Step.SWITCHES
             phone.paired() && start(connect) -> Step.READY
             phone.paired() && connect.none { tried[it] == LocalAdb.Result.NOT_PAIRED } -> Step.FAILED
             code != null && pairing.isNotEmpty() -> pair(pairing, code, connect)
@@ -93,12 +93,13 @@ class HelperSetup(private val phone: Phone) {
     }
 
     private suspend fun pair(ports: Set<Int>, code: String, connect: Set<Int>): Step {
-        if (code.length <= CODE_DIGITS) {
+        if (code.length == CODE_DIGITS) {
             _step.value = Step.WORKING
             for (port in ports) {
                 when (phone.pair(port, code)) {
                     LocalAdb.Result.DONE -> {
                         tried.clear()
+                        wrong = emptySet()
                         return if (start(connect)) Step.READY else Step.FAILED
                     }
                     LocalAdb.Result.WRONG_CODE -> wrong = wrong + port
@@ -114,10 +115,10 @@ class HelperSetup(private val phone: Phone) {
 
     /** Whether one of [ports] started it. Each is tried once. */
     private suspend fun start(ports: Set<Int>): Boolean {
-        for (port in ports) {
+        for (port in ports.filterNot(tried::containsKey)) {
             _step.value = Step.WORKING
             val said = phone.start(port)
-            if (said == LocalAdb.Result.DONE) return true
+            if (said == LocalAdb.Result.DONE && phone.starterAnswers()) return true
             tried[port] = if (said == LocalAdb.Result.NOT_PAIRED) said else LocalAdb.Result.FAILED
         }
         return false
