@@ -9,6 +9,12 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows: the first connection after a tunnel that had died could fail** with
+  `ERR_WG_START_FAILED`, when Windows took more than fifteen seconds to replace the
+  adapter. It is now tried once more.
+
 ## [2.13.1] — 2026-12-26
 
 ### Fixed

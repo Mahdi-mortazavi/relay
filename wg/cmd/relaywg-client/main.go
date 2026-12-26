@@ -306,7 +306,9 @@ func run(cfg runConfig) (failure error) {
 
 	// Always the same identity, or Windows takes every connection for a network it
 	// has never seen: "Relay 9", asked about and probed from scratch (#204).
-	adapter, err := tun.CreateTUNWithRequestedGUID(cfg.name, adapterGUID(cfg.name), mtu)
+	adapter, err := createAdapter(func() (tun.Device, error) {
+		return tun.CreateTUNWithRequestedGUID(cfg.name, adapterGUID(cfg.name), mtu)
+	})
 	if err != nil {
 		return fmt.Errorf("could not create the %q adapter (Administrator required): %w", cfg.name, err)
 	}
@@ -897,4 +899,17 @@ func replaceIpcEndpoint(ipcConfig, newEndpoint string) string {
 		out.WriteByte('\n')
 	}
 	return out.String()
+}
+
+// createAdapter tries a second time. WinTun gives Windows fifteen seconds to bring a new
+// adapter up. Just after a tunnel that was killed, Windows is still removing the adapter
+// it left, and that can take longer: the first connection after a crash then failed, and
+// the next one worked. Being refused is not that, and would only be refused again.
+func createAdapter(create func() (tun.Device, error)) (tun.Device, error) {
+	adapter, err := create()
+	if err == nil || errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return adapter, err
+	}
+	fmt.Fprintf(os.Stderr, "the adapter did not come up, trying once more: %v\n", err)
+	return create()
 }
