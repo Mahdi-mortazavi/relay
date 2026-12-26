@@ -62,12 +62,15 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
 
+    /** Which way of sharing the permission prompts on screen are leading to. */
+    private var startHow: () -> Unit = { viewModel.startSharing() }
+
     /** The rest of the way to sharing once local-network access has been dealt with. */
     private fun requestStart(askNotifications: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
             askNotifications(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            viewModel.startSharing()
+            startHow()
         }
     }
 
@@ -108,26 +111,7 @@ class MainActivity : ComponentActivity() {
 
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { viewModel.startSharing() } // start regardless; the notification just may not show
-
-                    val wifiDirectPermission = rememberLauncherForActivityResult(
-                        ActivityResultContracts.RequestPermission(),
-                    ) { granted ->
-                        if (granted) viewModel.startWifiDirect()
-                    }
-
-                    val startWifiDirectWithPerm = {
-                        val perm = if (Build.VERSION.SDK_INT >= 33) {
-                            Manifest.permission.NEARBY_WIFI_DEVICES
-                        } else {
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        }
-                        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
-                            viewModel.startWifiDirect()
-                        } else {
-                            wifiDirectPermission.launch(perm)
-                        }
-                    }
+                    ) { startHow() } // start regardless; the notification just may not show
 
                     // Android 17 blocks local-network traffic for an app that targets
                     // API 37 until the person allows it, and does so silently: the
@@ -138,11 +122,35 @@ class MainActivity : ComponentActivity() {
                     val localNetworkPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { requestStart { notificationPermission.launch(it) } }
-                    val startSharing = {
+                    val start = { how: () -> Unit ->
+                        startHow = how
                         if (needsLocalNetworkPermission()) {
                             localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                         } else {
                             requestStart { notificationPermission.launch(it) }
+                        }
+                    }
+                    val startSharing = { start { viewModel.startSharing() } }
+
+                    val wifiDirectPermission = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        if (granted) {
+                            start { viewModel.startWifiDirect() }
+                        } else {
+                            Toast.makeText(this@MainActivity, R.string.wifi_direct_denied, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    val startWifiDirectWithPerm = {
+                        val perm = if (Build.VERSION.SDK_INT >= 33) {
+                            Manifest.permission.NEARBY_WIFI_DEVICES
+                        } else {
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        }
+                        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
+                            start { viewModel.startWifiDirect() }
+                        } else {
+                            wifiDirectPermission.launch(perm)
                         }
                     }
 
@@ -280,7 +288,7 @@ class MainActivity : ComponentActivity() {
                         onRemoveInboundForward = viewModel::removeInboundForwardRule,
                         adbBridgeEnabled = adbBridgeEnabled,
                         onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
-                        onStartAdbBridge = viewModel::startAdbBridge,
+                        onStartAdbBridge = { start { viewModel.startAdbBridge() } },
                         onStartWifiDirect = startWifiDirectWithPerm,
                     )
                 }

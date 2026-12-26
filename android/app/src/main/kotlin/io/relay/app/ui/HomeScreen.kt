@@ -209,7 +209,7 @@ fun HomeScreen(
             // the warning of the same name would only say it twice.
             WarningBanners(warnings - WarningCode.BATTERY_UNRESTRICTED_DENIED, onDismissWarning, onOpenVpnSettings)
 
-            if (preFlight != null && (preFlight.finding == VpnPreFlight.Finding.LOCKDOWN_BLOCKING_LAN || preFlight.finding == VpnPreFlight.Finding.STRICT_VPN_NO_PROXY)) {
+            if (preFlight != null && (preFlight.finding == VpnPreFlight.Finding.LOCKDOWN_BLOCKING_LAN || preFlight.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN)) {
                 PreFlightBanner(
                     report = preFlight,
                     onOpenVpnSettings = onOpenVpnSettings,
@@ -563,7 +563,9 @@ private fun PreFlightBanner(
         ) {
             Box(Modifier.size(8.dp).background(glass.warning, CircleShape))
             Text(
-                stringResource(R.string.preflight_lockdown_title),
+                stringResource(
+                    if (isLockdown) R.string.preflight_lockdown_title else R.string.preflight_outside_vpn_title,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = glass.textPrimary,
             )
@@ -571,7 +573,7 @@ private fun PreFlightBanner(
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(
-                if (isLockdown) R.string.preflight_lockdown_body else R.string.preflight_strict_vpn_body,
+                if (isLockdown) R.string.preflight_lockdown_body else R.string.preflight_outside_vpn_body,
             ),
             style = MaterialTheme.typography.bodySmall,
             color = glass.textSecondary,
@@ -579,7 +581,10 @@ private fun PreFlightBanner(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SubtleButton(text = stringResource(R.string.warning_lockdown_action), onClick = onOpenVpnSettings)
-            SubtleButton(text = stringResource(R.string.transport_adb_button), onClick = onStartAdbBridge)
+            // The cable gets past the lockdown. It does not put the PC behind the VPN.
+            if (isLockdown) {
+                SubtleButton(text = stringResource(R.string.transport_adb_button), onClick = onStartAdbBridge)
+            }
         }
     }
 }
@@ -1030,9 +1035,10 @@ private fun ConnectedPanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = glass.textSecondary,
                 )
+                val pending = stringResource(R.string.monitor_peer_pending)
                 telemetry.peers.forEach { peer ->
                     Text(
-                        text = "${peer.publicKey.take(10)}… (${peer.endpoint.ifEmpty { "pending" }}) · ↓${formatBytes(peer.txBytes)} ↑${formatBytes(peer.rxBytes)}",
+                        text = "${peer.publicKey.take(10)}… (${peer.endpoint.ifEmpty { pending }}) · ↓${formatBytes(peer.txBytes)} ↑${formatBytes(peer.rxBytes)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = glass.textTertiary,
@@ -1792,6 +1798,10 @@ private fun PowerUserControls(
                 PresetChip("9.9.9.9", customDns == "9.9.9.9") { onSetCustomDns("9.9.9.9") }
                 PresetChip("8.8.8.8", customDns == "8.8.8.8") { onSetCustomDns("8.8.8.8") }
             }
+            if (!Settings.isValidDns(customDns)) {
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.power_dns_invalid), style = MaterialTheme.typography.labelSmall, color = glass.error)
+            }
         }
 
         Column {
@@ -1824,6 +1834,10 @@ private fun PowerUserControls(
                     field()
                 },
             )
+            if (!Settings.isValidDohUrl(dohUrl)) {
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(R.string.power_doh_invalid), style = MaterialTheme.typography.labelSmall, color = glass.error)
+            }
         }
 
         // Carrier tether TTL, ICMP relay, and ADB bridge toggles
@@ -1916,8 +1930,8 @@ private fun PowerUserControls(
             Text(
                 stringResource(
                     R.string.power_accel_status,
-                    if (accelCapabilities.suAvailable) "yes" else "no",
-                    if (accelCapabilities.kernelWireguardAvailable) "yes" else "no",
+                    stringResource(if (accelCapabilities.suAvailable) R.string.power_yes else R.string.power_no),
+                    stringResource(if (accelCapabilities.kernelWireguardAvailable) R.string.power_yes else R.string.power_no),
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,

@@ -204,7 +204,7 @@
     <!-- Multi-peer, fallback transports, pre-flight VPN & power-user controls -->
     <string name="connected_devices_count">%1$d دستگاه متصل</string>
     <string name="connected_quota_used">سهمیه: %1$s / %2$s</string>
-    <string name="connected_quota_exceeded">سهمیه جلسه پر شد — اتصال‌های جدید متوقف شدند</string>
+    <string name="connected_quota_exceeded">سهمیهٔ جلسه پر شد و رله دیگر ترافیکی عبور نمی‌دهد</string>
     <string name="monitor_toggle_show">نمایشگر زندهٔ اتصال‌ها</string>
     <string name="monitor_toggle_hide">پنهان‌کردن نمایشگر زنده</string>
     <string name="monitor_peers_heading">دستگاه‌های متصل</string>
@@ -212,11 +212,11 @@
     <string name="monitor_empty">در حال حاضر جریان فعالی نیست.</string>
     <string name="preflight_lockdown_title">قفل سخت‌گیرانهٔ VPN فعال است</string>
     <string name="preflight_lockdown_body">گزینهٔ «Block connections without VPN» روشن است و پاسخ‌های شبکهٔ محلی را مسدود می‌کند. آن را در تنظیمات VPN خاموش کنید یا از پل USB ADB استفاده کنید.</string>
-    <string name="preflight_strict_vpn_body">یک VPN ترافیک رله را می‌گیرد و پروکسی محلی پیدا نشد. دسترسی LAN را در VPN روشن کنید، رله را مستثنا کنید یا از پل USB ADB استفاده کنید.</string>
+    <string name="preflight_outside_vpn_body">VPN روشن است، ولی رله بیرون از آن است و هیچ پروکسی VPN روی این گوشی جواب نداد. رایانه اتصال معمولی گوشی را می‌گیرد. پروکسی محلی را در برنامهٔ VPN روشن کنید، یا بگذارید VPN رله را هم پوشش دهد و دسترسی LAN آن را روشن کنید.</string>
     <string name="transport_adb_button">پل USB ADB</string>
     <string name="transport_wifi_direct_button">Wi-Fi Direct</string>
     <string name="adb_bridge_title">پل انتقال USB ADB</string>
-    <string name="adb_bridge_hint">این دستور را با USB debugging روی رایانه اجرا کنید (قفل VPN و ایزوله‌سازی AP را دور می‌زند):</string>
+    <string name="adb_bridge_hint">با روشن بودن USB debugging این دستور را روی رایانه اجرا کنید. این مسیر از وای‌فای استفاده نمی‌کند:</string>
     <string name="adb_bridge_toggle">آماده نگه‌داشتن پل TCP ADB</string>
     <string name="wifi_direct_credentials">Wi-Fi Direct: %1$s · گذرواژه: %2$s · نشانی: %3$s</string>
     <string name="advanced_section_power">کنترل‌های حرفه‌ای</string>
@@ -224,15 +224,22 @@
     <string name="power_doh_label">DNS از روی HTTPS (DoH)</string>
     <string name="power_doh_off">خاموش</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
-    <string name="power_tether_ttl">تنظیم TTL=65 برای دورزدن محدودیت تتر اپراتور</string>
+    <string name="power_tether_ttl">ارسال ترافیک رایانه با TTL برابر ۶۵</string>
     <string name="power_icmp_relay">رلهٔ ICMP بدون دسترسی ریشه (ping/traceroute)</string>
     <string name="power_up_limit">محدودیت ارسال کیلوبایت/ثانیه (۰ = نامحدود)</string>
     <string name="power_down_limit">محدودیت دریافت کیلوبایت/ثانیه (۰ = نامحدود)</string>
     <string name="power_quota_mb">سهمیه جلسه مگابایت (۰ = نامحدود)</string>
     <string name="power_forwards_label">انتقال پورت ورودی از LAN به رایانه</string>
-    <string name="power_forwards_hint">قالب: tcp:8080-&gt;10.13.37.2:8080</string>
+    <string name="power_forwards_hint">قالب: tcp:8080-&gt;10.13.37.2:8080. رایانهٔ اول 10.13.37.2 است و بعدی 10.13.37.3. پورت فقط روی همان نشانی‌ای باز می‌شود که رله روی آن به اشتراک گذاشته است.</string>
     <string name="power_forwards_add">افزودن</string>
-    <string name="power_forwards_invalid">قالب درست: proto:port-&gt;10.13.37.x:port (مثل tcp:8080-&gt;10.13.37.2:8080)</string>
+    <string name="power_forwards_invalid">قالب درست: proto:port-&gt;10.13.37.x:port با پورت گوشی ۱۰۲۴ یا بالاتر (مثل tcp:8080-&gt;10.13.37.2:8080)</string>
+    <string name="preflight_outside_vpn_title">رایانه از VPN رد نمی‌شود</string>
+    <string name="monitor_peer_pending">هنوز وصل نشده</string>
+    <string name="wifi_direct_denied">Wi-Fi Direct به این مجوز نیاز دارد. می‌توانید آن را در تنظیمات اندروید برای رله بدهید.</string>
+    <string name="power_dns_invalid">باید یک نشانی مثل 1.1.1.1 باشد. تا آن موقع رله از 1.1.1.1 استفاده می‌کند.</string>
+    <string name="power_doh_invalid">باید یک نشانی کامل https:// باشد. تا آن موقع DNS رمز نمی‌شود.</string>
+    <string name="power_yes">بله</string>
+    <string name="power_no">خیر</string>
     <string name="power_accel_label">تشخیص دسترسی ریشه و هسته</string>
     <string name="power_accel_status">su: %1$s · کرنل WG: %2$s</string>
 </resources>
