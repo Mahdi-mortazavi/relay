@@ -66,7 +66,7 @@ public class CodeEntryParityTests
     public void Short_mode_is_what_the_panel_opens_in()
     {
         var source = File.ReadAllText(Path.Combine(
-            SharedContracts.RepoRoot, "windows", "Relay.App", "MainWindow.xaml.cs"));
+            SharedContracts.RepoRoot, "windows", "Relay.App", "MainWindow.Pairing.cs"));
 
         var enterCode = Regex.Match(
             source,
