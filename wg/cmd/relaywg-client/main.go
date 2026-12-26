@@ -213,6 +213,11 @@ func run(cfg runConfig) (failure error) {
 	if err != nil {
 		return err
 	}
+	if parentGone && cfg.pipe != "" {
+		// By hand, the end of stdin ends the configuration. The app ends it with a
+		// line, so this is Cancel, and what was read may be half of one.
+		return errors.New("the app hung up before the configuration ended")
+	}
 
 	prefix, err := netip.ParsePrefix(cfg.address)
 	if err != nil {
@@ -414,7 +419,16 @@ func run(cfg runConfig) (failure error) {
 
 	fmt.Fprintf(os.Stderr, "tunnel up on %s via %q\n", prefix, cfg.name)
 
-	if !waitForHandshake(dev, handshakeTimeout) {
+	// Listened to from here on, so that Cancel does not have to wait for a phone
+	// that is not answering. With the configuration read to its end there is
+	// nobody to listen to, and a nil channel never says anything.
+	var commands chan string
+	if !parentGone {
+		commands = make(chan string)
+		go readCommands(reader, commands)
+	}
+
+	if !waitForHandshake(dev, handshakeTimeout, commands) {
 		fmt.Fprintln(os.Stderr, "no handshake: the peer never answered")
 		io.WriteString(channel, noHandshakeLine+"\n")
 		return errors.New("the peer never completed a handshake")
@@ -460,7 +474,7 @@ func run(cfg runConfig) (failure error) {
 		go emitTunnelStats(dev, channel, stopBg)
 	}
 
-	intentionalStop := waitForShutdown(reader, parentGone, gone, func(line string) {
+	intentionalStop := waitForShutdown(commands, gone, func(line string) {
 		endpoint, ok := strings.CutPrefix(line, endpointPrefix)
 		if !ok {
 			return
@@ -516,8 +530,9 @@ func peerEndpointAddr(config string) netip.Addr {
 	return netip.Addr{}
 }
 
-// waitForHandshake reports whether the peer answered within [within].
-func waitForHandshake(dev *device.Device, within time.Duration) bool {
+// waitForHandshake reports whether the peer answered within [within], and stops
+// waiting when the app hangs up. The app says nothing else before READY.
+func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan string) bool {
 	deadline := time.Now().Add(within)
 	for {
 		if lastHandshakeUnix(dev) > 0 {
@@ -526,7 +541,13 @@ func waitForHandshake(dev *device.Device, within time.Duration) bool {
 		if time.Now().After(deadline) {
 			return false
 		}
-		time.Sleep(handshakePoll)
+		select {
+		case line, open := <-commands:
+			if !open || line == disconnectCommand {
+				return false
+			}
+		case <-time.After(handshakePoll):
+		}
 	}
 }
 
@@ -807,57 +828,40 @@ func readConfig(stdin *bufio.Reader) (config string, parentGone bool, err error)
 	return builder.String(), parentGone, nil
 }
 
+// readCommands passes on what the app says, and closes [commands] when it hangs up.
+func readCommands(channel *bufio.Reader, commands chan<- string) {
+	defer close(commands)
+	scanner := bufio.NewScanner(channel)
+	for scanner.Scan() {
+		commands <- strings.TrimSpace(scanner.Text())
+	}
+}
+
 // waitForShutdown returns true if the shutdown was requested intentionally
 // (explicit DISCONNECT command, console interrupt, or normal non-hold peer loss),
 // and false if the parent pipe broke unexpectedly (crash/kill).
 func waitForShutdown(
-	channel *bufio.Reader,
-	parentAlreadyGone bool,
+	commands <-chan string,
 	peerGone <-chan struct{},
 	onLine func(string),
 ) bool {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
-	if parentAlreadyGone {
+	for {
 		select {
 		case <-signals:
 			return true
 		case <-peerGone:
 			return true
-		}
-	}
-
-	closed := make(chan struct{})
-	disconnected := make(chan struct{})
-	go func() {
-		defer close(closed)
-		scanner := bufio.NewScanner(channel)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
+		case line, open := <-commands:
+			if !open {
+				return false
+			}
 			if line == disconnectCommand {
-				close(disconnected)
-				return
+				return true
 			}
 			onLine(line)
-		}
-	}()
-
-	select {
-	case <-signals:
-		return true
-	case <-disconnected:
-		return true
-	case <-peerGone:
-		return true
-	case <-closed:
-		// The app sends DISCONNECT and closes straight after, so both can be
-		// ready by now and select picks either one.
-		select {
-		case <-disconnected:
-			return true
-		default:
-			return false
 		}
 	}
 }

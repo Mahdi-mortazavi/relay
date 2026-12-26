@@ -46,8 +46,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// <summary>Counts opens and closes, so an open that finishes after a close is dropped.</summary>
     private int _cableTurn;
 
-    /// <summary>Counts disconnects, so an attempt can tell that it was cancelled.</summary>
-    private int _disconnects;
+    /// <summary>Cancelled by a disconnect, so the attempt it belongs to stops waiting for the phone.</summary>
+    private CancellationTokenSource _attempt = new();
     private readonly object _gate = new();
     private readonly object _sessionLock = new(); // serializes all _session IO
     private CancellationTokenSource? _supervisor;
@@ -251,7 +251,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// <summary>Rollback with verification (AC1.4); state reflects the outcome truthfully.</summary>
     public async Task DisconnectAsync()
     {
-        Interlocked.Increment(ref _disconnects);
+        Volatile.Read(ref _attempt).Cancel();
         try
         {
             await StopSessionAsync();
@@ -353,8 +353,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (!Dispatch("start", payload)) return;
         CableError = null;
-        var disconnects = Volatile.Read(ref _disconnects);
-        bool Cancelled() => Volatile.Read(ref _disconnects) != disconnects;
+        var attempt = new CancellationTokenSource();
+        Volatile.Write(ref _attempt, attempt);
+        bool Cancelled() => attempt.IsCancellationRequested;
 
         var overCable = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
             || payload.Host == "127.0.0.1";
@@ -382,7 +383,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         var starting = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            started = await TunnelConnectLocked(payload.Wg, payload.Host, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
+            started = await TunnelConnectLocked(payload.Wg, payload.Host, attempt.Token, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
 
             // The keys are good and the network is what failed, so the same keys go
             // over the cable: the phone does not have to ask again.
@@ -396,7 +397,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                     payload = payload with { Host = "127.0.0.1", Transport = QrPayload.TransportAdb };
                     lock (_gate) { if (StateName == "Preparing") Payload = payload; }
                     SetTryingCable(true);
-                    started = await TunnelConnectLocked(payload.Wg!, payload.Host, link.TunnelEndpoint);
+                    started = await TunnelConnectLocked(payload.Wg!, payload.Host, attempt.Token, link.TunnelEndpoint);
                 }
             }
         }
@@ -660,6 +661,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     private Task<WgTunnelSession.Result> TunnelConnectLocked(
         WgParams wg,
         string host,
+        CancellationToken cancel,
         string? wgTcpBridgeEndpoint = null) =>
         Task.Run(() =>
         {
@@ -694,7 +696,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                         hold,
                         exclusions with { PersistKillSwitch = persist },
                         wgTcpBridgeEndpoint,
-                        emitStats: true);
+                        emitStats: true,
+                        cancel);
                     return new(result, _tunnel.HelperDied);
                 });
             }

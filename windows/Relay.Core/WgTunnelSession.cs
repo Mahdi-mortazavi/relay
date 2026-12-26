@@ -231,6 +231,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// everything it changes goes away with it (unless persistent kill switch is
     /// explicitly enabled in <paramref name="exclusions"/>), so a failure at any
     /// point needs no registry rollback.
+    ///
+    /// This waits for the phone, for up to twenty seconds. <paramref name="cancel"/>
+    /// ends the wait: the client hears its pipe close and takes everything down.
     /// </summary>
     public Result Connect(
         WgParams wg,
@@ -239,10 +242,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         bool holdOnLoss = false,
         LeakExclusions? exclusions = null,
         string? wgTcpBridgeEndpoint = null,
-        bool emitStats = false)
+        bool emitStats = false,
+        CancellationToken cancel = default)
     {
         if (IsRunning) return Result.Fail("ERR_WG_ALREADY_RUNNING");
         HelperDied = false;
+        if (cancel.IsCancellationRequested) return Result.Fail("ERR_WG_START_FAILED"); // no prompt for nothing
 
         string config;
         try
@@ -275,6 +280,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             return Result.Fail("ERR_WG_START_FAILED", ex);
         }
 
+        using var hangUp = cancel.Register(tunnel.CloseInput);
         try
         {
             foreach (var line in config.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -285,14 +291,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         }
         catch (Exception)
         {
-            Stop(tunnel, persistKillSwitch);
+            Stop(tunnel, persistKillSwitch, toldToStop: cancel.IsCancellationRequested);
             return Result.Fail("ERR_WG_START_FAILED");
         }
 
-        var failure = WaitForReady(tunnel, out var unprotected);
+        var failure = WaitForReady(tunnel, out var unprotected, cancel);
         if (failure is not null)
         {
-            Stop(tunnel, persistKillSwitch);
+            Stop(tunnel, persistKillSwitch, toldToStop: cancel.IsCancellationRequested);
             return Result.Fail(failure);
         }
 
@@ -438,16 +444,18 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// Closing stdin is the ordinary way out; when persistent kill switch is
     /// active, DISCONNECT is sent first so intentional teardown disarms WFP rules.
     /// </summary>
-    private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
+    /// <param name="toldToStop">Its input is closed already, so having exited is not having died.</param>
+    private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand, bool toldToStop = false)
     {
         try
         {
-            HelperDied = tunnel.HasExited;
+            HelperDied = !toldToStop && tunnel.HasExited;
             if (!HelperDied)
             {
+                var heard = true;
                 if (sendDisconnectCommand)
                 {
-                    try { tunnel.WriteLine(DisconnectCommand); } catch { }
+                    try { tunnel.WriteLine(DisconnectCommand); } catch { heard = false; }
                 }
                 tunnel.CloseInput();
                 if (!tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
@@ -458,7 +466,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                 }
                 else
                 {
-                    HelperDied = tunnel.ExitCode == FiltersLeftExitCode;
+                    // One that got as far as READY and never heard DISCONNECT leaves in
+                    // good order, and leaves the persistent kill switch behind.
+                    HelperDied = tunnel.ExitCode == FiltersLeftExitCode || (!heard && tunnel.ExitCode == 0);
                 }
             }
             return true;
@@ -474,7 +484,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     }
 
     /// <summary>Null when the tunnel came up; otherwise the error code to surface.</summary>
-    private static string? WaitForReady(IProcessHandle tunnel, out bool unprotected)
+    private static string? WaitForReady(IProcessHandle tunnel, out bool unprotected, CancellationToken cancel)
     {
         unprotected = false;
         var deadline = DateTimeOffset.UtcNow + ReadyTimeout;
@@ -482,7 +492,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         {
             // Null means the child's stdout ended: it exited without ever being
             // ready, which is what a refused adapter looks like from here.
-            var line = tunnel.ReadLine();
+            string? line;
+            try { line = tunnel.ReadLine(); }
+            catch (Exception) when (cancel.IsCancellationRequested) { line = null; } // closed under the read
             if (line is null) return unprotected ? "ERR_WG_LEAK_PROTECTION" : "ERR_WG_START_FAILED";
             var trimmed = line.Trim();
             if (trimmed == LeakProtectionFailedLine)

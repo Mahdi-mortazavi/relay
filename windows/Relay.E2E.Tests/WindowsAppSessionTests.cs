@@ -37,6 +37,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         ?? throw new InvalidOperationException("RELAY_PUBLISHED_APP is not set");
     private static readonly string AppData = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Relay");
+    private static readonly string Marker = Path.Combine(AppData, "persistent-killswitch.armed");
     private static readonly Assembly App = LoadApp();
 
     /// <summary>The app's own controller, the one its window drives.</summary>
@@ -94,6 +95,9 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             foreach (var client in Process.GetProcessesByName("relaywg-client")) client.Kill();
             Run(Path.Combine(AppContext.BaseDirectory, "relaywg-client.exe"), "-clear-killswitch");
             _phone.Kill();
+            // The app looks for a phone on a cable when the network fails, and adb leaves
+            // its server running. That holds this program's output open after it has ended.
+            foreach (var adb in Process.GetProcessesByName("adb")) adb.Kill();
         }
     }
 
@@ -157,14 +161,24 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await NothingIsLeft();
     }
 
-    [Fact]
+    [Theory]
     [Trait("Group", "sessions")]
-    public async Task CancellingAConnectionThatIsNotAnsweredStopsItNow()
+    [InlineData(false, false)]
+    [InlineData(true, false)] // as soon as there is something to cancel
+    [InlineData(false, true)]
+    public async Task CancellingAConnectionThatIsNotAnsweredStopsItNow(bool atOnce, bool persistentKillSwitch)
     {
+        if (persistentKillSwitch)
+        {
+            SetSwitch("KillSwitch", true);
+            Save(new LeakExclusions { PersistKillSwitch = true });
+        }
         await Tell("mute");
         var payload = await Pair();
         var connecting = (Task)Controller.ConnectAsync(payload);
-        await Eventually("the tunnel is being set up", 30, () => Task.FromResult(Filters().Contains("Relay: ")));
+        await Eventually("the tunnel is being set up", 30, () => Task.FromResult(atOnce
+            ? Process.GetProcessesByName("relaywg-client").Length > 0
+            : Filters().Contains("Relay: ")));
 
         var cancel = Stopwatch.StartNew();
         await ((Task)Controller.DisconnectAsync()).WaitAsync(TimeSpan.FromSeconds(60));
@@ -172,6 +186,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         output.WriteLine($"cancelled in {cancel.Elapsed.TotalSeconds:F1} s");
         Assert.Equal("Idle", (string)Controller.StateName);
         Assert.Null((string?)Controller.ErrorCode);
+        Assert.False(File.Exists(Marker));
         await NothingIsLeft();
         // Left alone, the attempt gives up by itself after twenty seconds.
         Assert.True(cancel.Elapsed < TimeSpan.FromSeconds(8), $"Cancel took {cancel.Elapsed.TotalSeconds:F1} s");
@@ -220,21 +235,20 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
     {
         SetSwitch("KillSwitch", true);
         Save(new LeakExclusions { PersistKillSwitch = true });
-        var marker = Path.Combine(AppData, "persistent-killswitch.armed");
 
         // Disconnect takes it down.
         await Connect();
         await Carries("198.51.100.7", 80, 1 << 16);
-        Assert.True(File.Exists(marker));
+        Assert.True(File.Exists(Marker));
         await Disconnect();
-        Assert.False(File.Exists(marker));
+        Assert.False(File.Exists(Marker));
         await NothingIsLeft();
 
         // A tunnel that dies does not, and Disconnect still does.
         await Connect();
         await KillTheTunnel();
         await Disconnect();
-        Assert.False(File.Exists(marker));
+        Assert.False(File.Exists(Marker));
         await NothingIsLeft();
 
         // Neither does an app that dies with it, and the next launch does.
@@ -243,7 +257,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         var next = NextLaunch();
         Assert.True((bool)next.RecoverIfCrashed());
         Assert.Equal("Idle", (string)next.StateName);
-        Assert.False(File.Exists(marker));
+        Assert.False(File.Exists(Marker));
         Controller.DismissError();
         await NothingIsLeft();
     }

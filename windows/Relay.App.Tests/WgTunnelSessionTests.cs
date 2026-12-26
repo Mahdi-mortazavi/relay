@@ -27,7 +27,7 @@ public class WgTunnelSessionTests
         Dns = "1.1.1.1",
     };
 
-    private sealed class StubProcess : WgTunnelSession.IProcessHandle
+    private class StubProcess : WgTunnelSession.IProcessHandle
     {
         public readonly List<string> Written = [];
         public Queue<string?> Output = new();
@@ -39,9 +39,9 @@ public class WgTunnelSessionTests
 
         public bool HasExited => _exited;
         public int ExitCode { get; init; }
-        public void WriteLine(string line) => Written.Add(line);
-        public string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
-        public void CloseInput()
+        public virtual void WriteLine(string line) => Written.Add(line);
+        public virtual string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
+        public virtual void CloseInput()
         {
             InputClosed = true;
             if (ExitsOnClose) _exited = true;
@@ -49,6 +49,32 @@ public class WgTunnelSessionTests
         public bool WaitForExit(TimeSpan timeout) => _exited;
         public void Kill() { Killed = true; _exited = true; }
         public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>Says nothing until its input is closed, and then fails the read, as a pipe does.</summary>
+    private sealed class SilentProcess : StubProcess
+    {
+        public readonly ManualResetEventSlim Asked = new();
+        private readonly ManualResetEventSlim _closed = new();
+
+        public override void WriteLine(string line)
+        {
+            if (InputClosed) throw new ObjectDisposedException("pipe");
+            base.WriteLine(line);
+        }
+
+        public override string? ReadLine()
+        {
+            Asked.Set();
+            _closed.Wait();
+            throw new ObjectDisposedException("pipe");
+        }
+
+        public override void CloseInput()
+        {
+            base.CloseInput();
+            _closed.Set();
+        }
     }
 
     private sealed class StubHost(StubProcess process) : WgTunnelSession.IProcessHost
@@ -293,6 +319,55 @@ public class WgTunnelSessionTests
 
         // Teardown runs on paths that are already unwinding from a failure.
         Assert.True(session.Disconnect().Ok);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // it was quicker to leave than this was to look
+    public async Task CancellingHangsUpOnAChildThatIsStillWaitingForThePhone(bool leavesAtOnce)
+    {
+        var process = new SilentProcess { ExitsOnClose = leavesAtOnce };
+        var session = new WgTunnelSession(new StubHost(process));
+        using var cancel = new CancellationTokenSource();
+        var connecting = Task.Run(() => session.Connect(Params(), "192.168.43.1", cancel: cancel.Token));
+        Assert.True(process.Asked.Wait(TimeSpan.FromSeconds(10)));
+
+        cancel.Cancel();
+
+        Assert.False((await connecting.WaitAsync(TimeSpan.FromSeconds(10))).Ok);
+        Assert.False(session.IsRunning);
+        Assert.True(process.Disposed);
+        // It was told to stop and it did, so it took its filters with it. One that
+        // had to be killed did not.
+        Assert.Equal(!leavesAtOnce, session.HelperDied);
+    }
+
+    [Theory]
+    [InlineData(1, false)] // still waiting for the phone: it fails, and takes the filters down
+    [InlineData(0, true)]  // it was READY already: a closed pipe is a crash to it, and they stay
+    public async Task CancellingRemembersAKillSwitchThatOutlivedTheChild(int exitCode, bool left)
+    {
+        var process = new SilentProcess { ExitCode = exitCode };
+        var session = new WgTunnelSession(new StubHost(process));
+        using var cancel = new CancellationTokenSource();
+        var connecting = Task.Run(() => session.Connect(Params(), "192.168.43.1", holdOnLoss: true,
+            exclusions: new LeakExclusions { PersistKillSwitch = true }, cancel: cancel.Token));
+        Assert.True(process.Asked.Wait(TimeSpan.FromSeconds(10)));
+
+        cancel.Cancel();
+
+        Assert.False((await connecting.WaitAsync(TimeSpan.FromSeconds(10))).Ok);
+        Assert.Equal(left, session.HelperDied);
+    }
+
+    [Fact]
+    public void AnAttemptCancelledBeforeItStartedRaisesNoPrompt()
+    {
+        var host = new StubHost(ReadyProcess());
+
+        Assert.False(new WgTunnelSession(host).Connect(Params(), "192.168.43.1", cancel: new CancellationToken(true)).Ok);
+
+        Assert.Equal(0, host.Starts);
     }
 
     [Fact]
