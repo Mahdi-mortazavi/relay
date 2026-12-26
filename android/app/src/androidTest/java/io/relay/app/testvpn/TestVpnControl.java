@@ -13,7 +13,7 @@ import android.os.IBinder;
  * The switch for {@link TestVpn}:
  * {@code am broadcast -n io.relay.app.test/io.relay.app.testvpn.TestVpnControl -a UP}.
  *
- * UP and DOWN run the tunnel, SEEN lists what entered it, CLEAR forgets that,
+ * UP ({@code --es shape full|halves|bypass}) and DOWN run the tunnel, SEEN lists what entered it, CLEAR forgets that,
  * LOCKDOWN and UNLOCK set "Block connections without VPN" (device owner only).
  */
 public final class TestVpnControl extends BroadcastReceiver {
@@ -24,7 +24,7 @@ public final class TestVpnControl extends BroadcastReceiver {
             String action = String.valueOf(intent.getAction());
             switch (action) {
                 case "UP":
-                    up(context.getApplicationContext());
+                    up(context.getApplicationContext(), intent.getStringExtra("shape"));
                     break;
                 case "DOWN":
                     TestVpn.down();
@@ -54,7 +54,7 @@ public final class TestVpnControl extends BroadcastReceiver {
         }
     }
 
-    private void up(Context app) {
+    private void up(Context app, String shape) {
         if (VpnService.prepare(app) != null) {
             setResultData("error: no VPN consent; run appops set <pkg> ACTIVATE_VPN allow");
             return;
@@ -64,7 +64,7 @@ public final class TestVpnControl extends BroadcastReceiver {
             @Override
             public void onServiceConnected(ComponentName name, IBinder binder) {
                 try {
-                    result.setResultData(((TestVpn.Local) binder).service().up() ? "up" : "error: not established");
+                    result.setResultData(((TestVpn.Local) binder).service().up(shape) ? "up" : "error: not established");
                 } catch (Exception e) {
                     result.setResultData("error: " + e);
                 }

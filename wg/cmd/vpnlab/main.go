@@ -3,7 +3,7 @@
 // Command vpnlab answers one question on a real Android image: when a VPN app
 // full-tunnels Relay, which way out does a reply take, and what changes it?
 //
-//	vpnlab listen <port> <mode> <interface>   on the device, as Relay's UID
+//	vpnlab listen <port> <mode> <interface> <index>   on the device, as Relay's UID
 //	vpnlab ask udp|tcp <address>              on the host, playing the PC
 package main
 
@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -23,15 +24,16 @@ import (
 const ipUnicastIf = 50
 
 func main() {
-	if len(os.Args) == 5 && os.Args[1] == "listen" {
-		listen(os.Args[2], os.Args[3], os.Args[4])
+	if len(os.Args) == 6 && os.Args[1] == "listen" {
+		index, _ := strconv.Atoi(os.Args[5])
+		listen(os.Args[2], os.Args[3], os.Args[4], index)
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "ask" {
 		ask(os.Args[2], os.Args[3])
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage: vpnlab listen <port> <mode> <interface> | vpnlab ask udp|tcp <address>")
+	fmt.Fprintln(os.Stderr, "usage: vpnlab listen <port> <mode> <interface> <index> | vpnlab ask udp|tcp <address>")
 	os.Exit(2)
 }
 
@@ -57,15 +59,8 @@ func ask(network, address string) {
 	fmt.Println("NO REPLY:", err)
 }
 
-func listen(port, mode, name string) {
-	link, err := net.InterfaceByName(name)
-	index := 0
-	if err == nil {
-		index = link.Index
-	} else {
-		fmt.Println("interface:", err)
-	}
-
+// index is passed in: Android refuses an app the netlink call that looks it up.
+func listen(port, mode, name string, index int) {
 	config := net.ListenConfig{Control: func(_, _ string, raw syscall.RawConn) error {
 		return raw.Control(func(fd uintptr) {
 			var err error

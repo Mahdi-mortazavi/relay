@@ -40,7 +40,7 @@ public final class TestVpn extends VpnService {
     /** How the system starts an always-on VPN. */
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        up();
+        up(FULL);
         return START_NOT_STICKY;
     }
 
@@ -50,16 +50,28 @@ public final class TestVpn extends VpnService {
         super.onRevoke();
     }
 
-    boolean up() {
+    /** One default route, which is what makes Android isolate the apps inside. */
+    static final String FULL = "full";
+    /** The same capture as two halves, which Android does not count as a default route. */
+    static final String HALVES = "halves";
+    /** A default route, and apps are allowed to bind around it. */
+    static final String BYPASS = "bypass";
+
+    boolean up(String shape) {
         synchronized (SEEN) {
             if (tun != null) return true;
-            tun = new Builder()
+            Builder builder = new Builder()
                     .setSession("relay-test-vpn")
                     .addAddress("10.111.0.2", 24)
-                    .addRoute("0.0.0.0", 0)
                     .setMtu(1500)
-                    .setBlocking(true)
-                    .establish();
+                    .setBlocking(true);
+            if (HALVES.equals(shape)) {
+                builder.addRoute("0.0.0.0", 1).addRoute("128.0.0.0", 1);
+            } else {
+                builder.addRoute("0.0.0.0", 0);
+            }
+            if (BYPASS.equals(shape)) builder.allowBypass();
+            tun = builder.establish();
             if (tun == null) return false;
             ParcelFileDescriptor opened = tun;
             new Thread(() -> read(opened), "test-vpn").start();
