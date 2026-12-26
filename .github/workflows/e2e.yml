@@ -6,10 +6,11 @@
 # real APK and the real installer, and push real bytes through the real SOCKS5
 # server.
 #
-# Three jobs:
+# The jobs that need explaining:
 #   android-device  the golden user journey on a real Android image
 #   cross-platform  the Windows-side client against a live phone, over adb
 #   windows-app     the real installer: install, launch, restore, uninstall
+#   windows-sessions  the published app connecting, carrying traffic and letting go
 name: E2E
 
 on:
@@ -485,10 +486,12 @@ jobs:
           path: e2e-out/**
           if-no-files-found: warn
 
-  windows-app:
-    name: Windows app (installer → launch → uninstall)
+  # The published app with the tunnel client beside it, built once for the jobs
+  # below, and the phone that the session tests connect it to.
+  windows-publish:
+    name: Windows app (publish)
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -548,6 +551,117 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Pop-Location; Write-Error 'building the client failed' }
           Pop-Location
           Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" "$out\wintun.dll" -Force
+
+      - name: Build the lab phone
+        shell: pwsh
+        run: |
+          $phone = "$env:GITHUB_WORKSPACE\publish-x64\labphone"
+          go -C wg build -o "$phone\labphone.exe" ./cmd/labphone
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item "$env:GITHUB_WORKSPACE\publish-x64\wintun.dll" $phone
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-publish
+          path: publish-x64/**
+          retention-days: 1
+          if-no-files-found: error
+
+  # Whole sessions of the published app against the phone's own endpoint, with the
+  # default route and the leak filters on. The groups are apart because two of them
+  # wait three minutes for the client to call the phone gone.
+  windows-sessions:
+    name: Windows app sessions (${{ matrix.group }})
+    runs-on: windows-latest
+    needs: windows-publish
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: sessions
+            tests: >-
+              ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing
+              ReconnectingStraightAwayWorksEveryTime
+              CancellingAConnectionThatIsNotAnsweredStopsItNow
+              AFailedConnectionDoesNotSpoilTheNext
+              BlockingTheLocalNetworkBlocksItAndNotThePhone
+              APersistentKillSwitchOutlivesItsTunnelAndIsRemoved
+              TheSettingsOf212StillWork
+          - group: phone-dies
+            tests: APhoneThatDiesGivesTheInternetBackAndCanBeUsedAgain
+          - group: kill-switch
+            tests: TheKillSwitchHoldsTrafficUntilThePhoneIsBack
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-publish
+          path: published
+
+      - name: Run the sessions
+        # The runner is off the internet for most of this. The limit ends the step
+        # and the next one gives the network back, whatever happened here.
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          RELAY_PUBLISHED_APP: ${{ github.workspace }}\published
+          RELAY_LAB_PHONE: ${{ github.workspace }}\published\labphone\labphone.exe
+        run: |
+          New-Item -ItemType Directory -Force e2e-out | Out-Null
+          $output = dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release `
+            --filter "Category=WindowsAppSession&Group=${{ matrix.group }}" --logger "console;verbosity=detailed" 2>&1 |
+            Tee-Object -FilePath e2e-out/sessions.log | ForEach-Object { Write-Host $_; $_ }
+          if ($LASTEXITCODE -ne 0) { Write-Error 'a session of the published app failed'; exit 1 }
+          foreach ($name in '${{ matrix.tests }}'.Split(' ')) {
+            if (-not ($output | Select-String -SimpleMatch "Passed Relay.E2E.Tests.WindowsAppSessionTests.$name" -Quiet)) {
+              Write-Error "$name did not run - this job proves nothing without it"; exit 1
+            }
+          }
+
+      - name: Give the network back
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process relaywg-client, labphone -ErrorAction SilentlyContinue | Stop-Process -Force
+          & published\relaywg-client.exe -clear-killswitch
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-windows-sessions-${{ matrix.group }}
+          path: e2e-out/**
+          if-no-files-found: warn
+
+  windows-app:
+    name: Windows app (installer → launch → uninstall)
+    runs-on: windows-latest
+    needs: windows-publish
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-publish
+          path: publish-x64
+
+      # Not part of the app, so not part of its installer.
+      - name: Take the lab phone out
+        shell: pwsh
+        run: Remove-Item -Recurse publish-x64\labphone
 
       # The app and its tunnel client together. Launching the app proves neither.
       - name: The app starts its tunnel
