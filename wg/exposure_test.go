@@ -316,15 +316,29 @@ func TestAUDPForwardServesABoundedNumberOfSenders(t *testing.T) {
 		defer c.Close()
 		senders[i] = c
 	}
-	for round := 0; round < 5; round++ { // loopback may drop a burst
-		for _, c := range senders {
-			_, _ = c.Write([]byte("x"))
-		}
-		time.Sleep(100 * time.Millisecond)
+	served := func() int {
+		device.flows.mu.Lock()
+		defer device.flows.mu.Unlock()
+		return len(device.flows.active) // the snapshot stops at a hundred
 	}
-	device.flows.mu.Lock()
-	n := len(device.flows.active) // the snapshot stops at a hundred
-	device.flows.mu.Unlock()
+	// In small groups: one burst of them all overflows the socket's buffer, and
+	// a busy machine then loses the same last senders every time.
+	everyoneSends := func() {
+		for i, c := range senders {
+			_, _ = c.Write([]byte("x"))
+			if i%32 == 31 {
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+	}
+	for deadline := time.Now().Add(10 * time.Second); served() < maxForwardUDPPeers && time.Now().Before(deadline); {
+		everyoneSends()
+	}
+	for round := 0; round < 3; round++ { // full now: the rest must stay out
+		everyoneSends()
+	}
+	time.Sleep(100 * time.Millisecond)
+	n := served()
 	if n != maxForwardUDPPeers {
 		t.Fatalf("%d senders are being served, want %d", n, maxForwardUDPPeers)
 	}

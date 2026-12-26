@@ -140,6 +140,8 @@ round() {
     printf '[%s] %-20s %-10s %s\n' "$1" "$mode" "$verdict" "${option:+(setsockopt: $option)}"
     if [ "$verdict" != "$want" ]; then
       echo "::error::VPN '$1', $mode: expected $want, got $verdict"
+      echo "  the PC's side: $(tr '\n' ' ' <<< "$host")"
+      echo "  the phone's side: $(tr '\n' ' ' <<< "$device")"
       FAILED=1
     fi
     port=$((port + 1))
