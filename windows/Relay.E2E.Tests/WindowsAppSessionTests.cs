@@ -164,9 +164,9 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             foreach (var family in new[] { "ipv4", "ipv6" })
                 Assert.Contains("Ok.", Run("netsh", $"interface {family} set interface {way} metric={metric} store=active"));
         }
-        Prefer("1");
         try
         {
+            Prefer("1");
             await Connect();
             for (var turn = 0; turn < 3; turn++) await ResolvesThroughThePhone();
             await Carries("198.51.100.7", 80, 1 << 16); // and the default route is still the tunnel's

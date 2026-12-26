@@ -335,7 +335,7 @@ public class WgTunnelSessionTests
     [InlineData(true)] // it was quicker to leave than this was to look
     public async Task CancellingHangsUpOnAChildThatIsStillWaitingForThePhone(bool leavesAtOnce)
     {
-        var process = new SilentProcess { ExitsOnClose = leavesAtOnce, ExitCode = WgTunnelSession.HungUpExitCode };
+        var process = new SilentProcess { ExitsOnClose = leavesAtOnce, ExitCode = WgTunnelSession.CleanFailureExitCode };
         var session = new WgTunnelSession(new StubHost(process));
         using var cancel = new CancellationTokenSource();
         var connecting = Task.Run(() => session.Connect(Params(), "192.168.43.1", cancel: cancel.Token));
@@ -352,7 +352,7 @@ public class WgTunnelSessionTests
     }
 
     [Theory]
-    [InlineData(WgTunnelSession.HungUpExitCode, false)] // it heard, and took the filters down
+    [InlineData(WgTunnelSession.CleanFailureExitCode, false)] // it heard, and took the filters down
     [InlineData(0, true)] // it was READY already: a closed pipe is a crash to it, and they stay
     [InlineData(1, true)] // killed from Task Manager at that moment
     [InlineData(WgTunnelSession.FiltersLeftExitCode, true)]
@@ -557,8 +557,9 @@ public class WgTunnelSessionTests
 
     [Theory]
     [InlineData(0, false)]
-    [InlineData(1, false)] // an ordinary failure says nothing about the filters
-    [InlineData(3, true)] // exitFiltersLeft in wg/cmd/relaywg-client/main.go
+    [InlineData(WgTunnelSession.CleanFailureExitCode, false)]
+    [InlineData(1, true)] // killed: it never said that they are gone
+    [InlineData(WgTunnelSession.FiltersLeftExitCode, true)]
     public void AHelperThatCouldNotRemoveItsFiltersIsNotTakenForACleanStop(int exitCode, bool left)
     {
         var process = new StubProcess { Output = new([WgTunnelSession.ReadyLine]), ExitCode = exitCode };

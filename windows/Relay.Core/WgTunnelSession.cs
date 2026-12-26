@@ -157,10 +157,10 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public const int FiltersLeftExitCode = 3;
 
     /// <summary>
-    /// The helper's exit code when it was cancelled before READY and removed what it had
-    /// made. Its other half is <c>exitHungUp</c> in <c>wg/cmd/relaywg-client/main.go</c>.
+    /// The helper's exit code when it failed or was cancelled, and removed what it had made.
+    /// Its other half is <c>exitCleanFailure</c> in <c>wg/cmd/relaywg-client/main.go</c>.
     /// </summary>
-    public const int HungUpExitCode = 4;
+    public const int CleanFailureExitCode = 4;
 
     /// <summary>
     /// The kill switch (#165): the client keeps the tunnel, and with it the
@@ -297,14 +297,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         }
         catch (Exception)
         {
-            Stop(tunnel, persistKillSwitch, toldToStop: cancel.IsCancellationRequested);
+            Stop(tunnel, persistKillSwitch);
             return Result.Fail("ERR_WG_START_FAILED");
         }
 
         var failure = WaitForReady(tunnel, out var unprotected, cancel);
         if (failure is not null)
         {
-            Stop(tunnel, persistKillSwitch, toldToStop: cancel.IsCancellationRequested);
+            Stop(tunnel, persistKillSwitch);
             return Result.Fail(failure);
         }
 
@@ -458,34 +458,27 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// Closing stdin is the ordinary way out; when persistent kill switch is
     /// active, DISCONNECT is sent first so intentional teardown disarms WFP rules.
     /// </summary>
-    /// <param name="toldToStop">Cancelled before READY: its input is closed already, and its exit code says how it left.</param>
-    private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand, bool toldToStop = false)
+    private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
     {
         try
         {
-            HelperDied = !toldToStop && tunnel.HasExited;
-            if (!HelperDied)
+            HelperDied = true; // until it says otherwise
+            var heard = true;
+            if (sendDisconnectCommand)
             {
-                var heard = true;
-                if (sendDisconnectCommand)
-                {
-                    try { tunnel.WriteLine(DisconnectCommand); } catch { heard = false; }
-                }
-                tunnel.CloseInput();
-                if (!tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
-                {
-                    HelperDied = true;
-                    tunnel.Kill();
-                    if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
-                }
-                else
-                {
-                    // One that got as far as READY and never heard DISCONNECT leaves in
-                    // good order, and leaves the persistent kill switch behind.
-                    HelperDied = toldToStop
-                        ? tunnel.ExitCode != HungUpExitCode
-                        : tunnel.ExitCode == FiltersLeftExitCode || (!heard && tunnel.ExitCode == 0);
-                }
+                try { tunnel.WriteLine(DisconnectCommand); } catch { heard = false; }
+            }
+            tunnel.CloseInput();
+            if (tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
+            {
+                // One that got as far as READY and never heard DISCONNECT leaves in good
+                // order, and leaves the persistent kill switch behind.
+                HelperDied = tunnel.ExitCode != CleanFailureExitCode && !(tunnel.ExitCode == 0 && heard);
+            }
+            else
+            {
+                tunnel.Kill();
+                if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
             }
             return true;
         }

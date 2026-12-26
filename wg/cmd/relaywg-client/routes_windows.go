@@ -31,8 +31,8 @@ type bypassRouteSpec struct {
 }
 
 // installBypassRoutes adds explicit physical-gateway routes for -exclude-cidrs
-// (and preserves non-tunnel LAN gateway routes under -allow-lan) so WinTun's
-// metric-5 default route does not capture split-tunneled traffic.
+// (and preserves non-tunnel LAN gateway routes under -allow-lan) so the
+// tunnel's default route does not capture split-tunneled traffic.
 func installBypassRoutes(
 	tunLUID uint64,
 	excludePrefixes []netip.Prefix,

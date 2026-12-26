@@ -200,10 +200,7 @@ func main() {
 		if errors.Is(err, errFiltersLeft) {
 			os.Exit(exitFiltersLeft)
 		}
-		if errors.Is(err, errHungUp) {
-			os.Exit(exitHungUp)
-		}
-		os.Exit(1)
+		os.Exit(exitCleanFailure)
 	}
 }
 
@@ -751,12 +748,13 @@ var errFiltersLeft = errors.New("the kill switch could not be removed")
 
 const exitFiltersLeft = 3
 
-// errHungUp is Cancel: the app closed its pipe before READY. Its exit code is its own
-// because a killed process also exits with 1, and that one took no filters down
-// (WgTunnelSession.HungUpExitCode).
+// errHungUp is Cancel: the app closed its pipe before READY.
 var errHungUp = errors.New("the app hung up before the tunnel was ready")
 
-const exitHungUp = 4
+// exitCleanFailure is every failure that left nothing of this process in Windows. It is
+// not 1, because a killed process exits with that, and it took no filters down
+// (WgTunnelSession.CleanFailureExitCode).
+const exitCleanFailure = 4
 
 // withResolverRoutes adds a host route for each resolver. Without it an excluded
 // prefix that contains the resolver sends its queries to the physical adapter,
