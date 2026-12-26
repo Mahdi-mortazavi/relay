@@ -40,6 +40,8 @@ public sealed partial class MainWindow : Window
     /// <summary>Where a helper on the phone takes the tunnel (ADR-0013, "Ports").</summary>
     private const int HelperTunnelPort = 51822;
 
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _helpTimer;
+
     private FrameworkElement? _visiblePanel;
     private string? _errorAction;
     private bool _pulsing;
@@ -61,6 +63,10 @@ public sealed partial class MainWindow : Window
         // Discovery runs on its own socket thread; everything it touches here
         // is UI, so it is marshalled rather than handled where it arrives.
         _discovery.DevicesChanged += _ => DispatcherQueue.TryEnqueue(OnDevicesChanged);
+        _helpTimer = DispatcherQueue.CreateTimer();
+        _helpTimer.Interval = TimeSpan.FromSeconds(5);
+        _helpTimer.Tick += (_, _) => HelpBlockedPhone();
+        _helpTimer.Start();
         Root.ActualThemeChanged += (_, _) => Render();
         AttachPressFeedback();
         AttachKeyboard();

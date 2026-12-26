@@ -4,7 +4,12 @@ import io.relay.app.net.lan.HelperMain
 import io.relay.app.net.lan.HelperProvider
 import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.OwnHelper.Consent
+import io.relay.app.net.lan.ILanHelper
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.int
@@ -12,9 +17,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
 
 /**
  * What a PC on the cable is told when it wants to start Relay's helper (ADR-0017).
@@ -100,6 +109,36 @@ class OwnHelperTest {
         OwnHelper.answer(question, false)
         answer.await()
         Unit
+    }
+
+    @Test
+    fun `a helper is taken only while Relay calls for one`() = runBlocking {
+        val helper = object : ILanHelper.Default() {
+            var ended = false
+            override fun destroy() {
+                ended = true
+            }
+        }
+        assertFalse("nobody called", OwnHelper.arrived(helper))
+        assertNull("no starter", OwnHelper.call())
+
+        ServerSocket(OwnHelper.STARTER_PORT, 5, InetAddress.getByName("127.0.0.1")).use {
+            assertNull("something else has the port", OwnHelper.call(patienceMs = 50))
+            assertFalse("too late", OwnHelper.arrived(helper))
+
+            val called = async(Dispatchers.IO) { OwnHelper.call() }
+            withTimeout(5_000) { while (!OwnHelper.arrived(helper)) delay(5) }
+            assertSame(helper, called.await())
+            assertFalse("only one", OwnHelper.arrived(helper))
+            assertFalse(helper.ended)
+
+            // Sharing stops at the moment it comes: whoever called is gone, and it must not stay.
+            val stopped = async(start = CoroutineStart.UNDISPATCHED) { OwnHelper.call() }
+            stopped.cancel()
+            assertTrue(OwnHelper.arrived(helper))
+            stopped.join()
+            assertTrue("a helper stayed that nobody has", helper.ended)
+        }
     }
 
     @Test

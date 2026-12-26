@@ -27,6 +27,9 @@ object HelperMain {
     private const val STARTER_NAME = "relay-helper-starter"
     private const val LISTEN = "nc -l -s 127.0.0.1 -p ${OwnHelper.STARTER_PORT}"
 
+    /** The starter's first word: it has a session of its own, and outlives whoever started it. */
+    private const val HERE = "here"
+
     /** `run` ends with these when the person has turned the helper off, and when Relay did not call it. */
     private const val TURNED_OFF = 3
     private const val NOT_CALLED = 4
@@ -40,6 +43,8 @@ object HelperMain {
      * would start it, even after "Force stop".
      */
     private val STARTER = """
+        echo $HERE
+        exec >/dev/null
         while [ -f "$1" ]; do
           timeout 60 $LISTEN </dev/null
           case $? in
@@ -88,11 +93,12 @@ object HelperMain {
         ask("pkill", "-f", STARTER_NAME)
         ask("pkill", "-f", LISTEN)
         val nowhere = File("/dev/null")
-        ProcessBuilder("setsid", "sh", "-c", STARTER, STARTER_NAME, apk)
+        val starter = ProcessBuilder("setsid", "sh", "-c", STARTER, STARTER_NAME, apk)
             .directory(File("/"))
-            .redirectInput(nowhere).redirectOutput(nowhere).redirectError(nowhere)
+            .redirectInput(nowhere).redirectError(nowhere)
             .start()
-        return 0
+        // Until then it belongs to adb's session, and the end of this process ends it too.
+        return if (starter.inputStream.bufferedReader().readLine() == HERE) 0 else refuse("the starter did not start")
     }
 
     private fun run(): Int {

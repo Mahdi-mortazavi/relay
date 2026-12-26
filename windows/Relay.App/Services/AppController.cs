@@ -114,9 +114,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// <summary>
     /// Has the phone on the cable start Relay's own helper, when a VPN there keeps this
     /// PC out of the network (ADR-0017). It may ask the person, for up to a minute.
-    /// Returns where the phone can now be reached on the network, or null.
+    /// Returns where the helper stands, and whether this PC reaches it there; null without one.
     /// </summary>
-    public async Task<(string Host, int Port)?> StartHelperAsync(string serial, string? host = null)
+    public async Task<(string Host, int Port, bool Reachable)?> StartHelperAsync(string serial, string? host = null)
     {
         await _helperTurn.WaitAsync();
         try
@@ -127,9 +127,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 : $"The phone's helper stands at {said.Host}:{said.Port}");
             if (said.Host is null) return null;
             // It may stand on a network this PC is not on.
-            if (await Task.Run(() => Answers(said.Host, AdbCable.PhonePairingPort))) return (said.Host, said.Port);
-            LocalLog.Add("This PC cannot reach it on the network; staying on the cable");
-            return null;
+            var reachable = await Task.Run(() => Answers(said.Host, AdbCable.PhonePairingPort));
+            if (!reachable) LocalLog.Add("This PC cannot reach it on the network; staying on the cable");
+            return (said.Host, said.Port, reachable);
         }
         finally
         {

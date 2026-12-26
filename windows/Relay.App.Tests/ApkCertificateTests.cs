@@ -56,7 +56,10 @@ public class ApkCertificateTests
     public void AFileThatIsCutOrIsNoApkIsNot()
     {
         var apk = Apk((V2, [Ours]));
-        for (var cut = 1; cut <= apk.Length; cut++) Assert.False(ApkCertificate.IsOnly(apk.AsSpan(apk.Length - cut)[..(cut - 1)], Sha));
+        // From the end, and from the front up to where the block begins.
+        for (var length = 0; length < apk.Length; length++) Assert.False(ApkCertificate.IsOnly(apk.AsSpan(0, length), Sha));
+        for (var start = "file data"u8.Length + 1; start <= apk.Length; start++) Assert.False(ApkCertificate.IsOnly(apk.AsSpan(start), Sha));
+        Assert.True(ApkCertificate.IsOnly(apk.AsSpan("file data"u8.Length), Sha));
         Assert.False(ApkCertificate.IsOnly([], Sha));
         Assert.False(ApkCertificate.IsOnly(new byte[4096], Sha));
         Assert.False(ApkCertificate.IsOnly(Enumerable.Repeat((byte)0xff, 4096).ToArray(), Sha));

@@ -7,6 +7,7 @@ import android.os.RemoteException
 import android.util.Log
 import io.relay.app.net.PairingServer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,14 +125,19 @@ object OwnHelper {
      * introduce itself. Null when no starter is there, which costs one refused connection
      * on loopback, and when something else holds the port and nobody comes.
      */
-    suspend fun call(): ILanHelper? {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun call(patienceMs: Long = START_MS): ILanHelper? {
         val slot = CompletableDeferred<ILanHelper>()
         synchronized(this) { expected = slot }
+        var came: ILanHelper? = null
         try {
-            return if (touch()) withTimeoutOrNull(START_MS) { slot.await() } else null
+            if (touch()) came = withTimeoutOrNull(patienceMs) { slot.await() }
+            return came
         } finally {
             // One that comes later is turned away.
             synchronized(this) { if (expected === slot) expected = null }
+            // One that came as this gave up was told to stay, and nobody else has it.
+            if (came == null && slot.isCompleted) end(slot.getCompleted())
         }
     }
 

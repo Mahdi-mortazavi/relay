@@ -1,9 +1,16 @@
 package io.relay.app.e2e
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.relay.app.MainActivity
+import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.net.lan.OwnHelper
 import io.relay.app.service.ConnectionRepository
@@ -91,8 +98,13 @@ class LanHelperSessionTest {
             OwnHelper.question.value?.let {
                 assertEquals("a question nobody should be asked", "own-ask", helper)
                 DeviceEvidence.note("${it.pc} asked to start Relay's helper; allowing")
+                // On the screen, as the person sees it.
+                compose.waitForIdle()
+                compose.onNodeWithText(compose.activity.getString(R.string.helper_ask_title)).assertIsDisplayed()
                 DeviceEvidence.screenshot("helper-question")
-                OwnHelper.answer(it, allowed = true)
+                // The battery card behind it has an "Allow" of its own.
+                compose.onNode(hasText(compose.activity.getString(R.string.approve_allow)) and hasAnyAncestor(isDialog())).performClick()
+                compose.waitForIdle()
             }
             Thread.sleep(50)
         }

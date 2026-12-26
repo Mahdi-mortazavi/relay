@@ -616,7 +616,14 @@ class SharingService : Service() {
         if (helperFailedAt != 0L && SystemClock.elapsedRealtime() - helperFailedAt < HELPER_RETRY_MS) return
         val host = currentHost ?: return
         val keys = wgKeys ?: return
-        val came = callOwnHelper() ?: return
+        val calledAt = SystemClock.elapsedRealtime()
+        val came = callOwnHelper()
+        if (came == null) {
+            // No starter is a refusal at once. A wait for nothing is something else on its port.
+            val now = SystemClock.elapsedRealtime()
+            if (now - calledAt > HELPER_REFUSED_MS) helperFailedAt = now
+            return
+        }
         val carried = standOnTheLan(host, keys.endpointPort, came)
         helperFailedAt = if (carried) 0L else SystemClock.elapsedRealtime()
         synchronized(this) {
@@ -838,6 +845,8 @@ class SharingService : Service() {
                     continue
                 }
                 if (lan?.alive == false) leaveTheHelper()
+                // On Wi-Fi Direct too: a VPN drops what comes in there just the same.
+                tendOwnHelper(waiting = state is ConnectionState.Advertising)
                 if (wifiDirectTransport) {
                     // The group has its own address, and Android can take the group
                     // away (Wi-Fi off, another app). Judged only once the address has
@@ -854,8 +863,6 @@ class SharingService : Service() {
                     }
                     continue
                 }
-                tendOwnHelper(waiting = state is ConnectionState.Advertising)
-
                 val host = LocalAddress.findAdvertisableIpv4()
                 if (host != null) {
                     // A *better* way out can appear mid-session, which is exactly
@@ -1117,6 +1124,7 @@ class SharingService : Service() {
         /** Half a minute without a VPN, so one that is reconnecting does not cost the helper. */
         private const val HELPER_IDLE_LOOKS = 15
         private const val HELPER_RETRY_MS = 30_000L
+        private const val HELPER_REFUSED_MS = 1_000L
 
         fun start(context: Context) {
             context.startForegroundService(
