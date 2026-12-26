@@ -6,7 +6,6 @@ import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.WarningCode
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnLockdown
@@ -60,8 +59,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val telemetry: StateFlow<ConnectionRepository.LiveTelemetry> = ConnectionRepository.telemetry
     val preFlight: StateFlow<VpnPreFlight.Report?> = ConnectionRepository.preFlight
     val logs: StateFlow<List<LocalLog.Entry>> = LocalLog.entries
-
-    val accelCapabilities: AccelHelper.Capabilities by lazy { AccelHelper.probe() }
 
     private val _customDns = MutableStateFlow(settings.customDns)
     val customDns: StateFlow<String> = _customDns.asStateFlow()

@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import android.text.format.DateUtils
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
 import io.relay.app.net.lan.ShizukuLink
@@ -84,7 +84,6 @@ internal fun AdvancedSection(
     trustedDevices: List<TrustedDevice>,
     onRemoveTrusted: (String) -> Unit,
     onClearTrusted: () -> Unit,
-    accelCapabilities: AccelHelper.Capabilities = AccelHelper.Capabilities(false, false),
     customDns: String = "1.1.1.1",
     onSetCustomDns: (String) -> Unit = {},
     dohUrl: String = "",
@@ -346,7 +345,6 @@ internal fun AdvancedSection(
                     onSetLanHelper = onSetLanHelper,
                     shizuku = shizuku,
                     telemetry = telemetry,
-                    accelCapabilities = accelCapabilities,
                 )
 
                 // Appearance
@@ -537,7 +535,6 @@ private fun PowerUserControls(
     onSetLanHelper: (Boolean) -> Unit,
     shizuku: ShizukuLink.State,
     telemetry: ConnectionRepository.LiveTelemetry,
-    accelCapabilities: AccelHelper.Capabilities,
 ) {
     val glass = LocalGlass.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -568,11 +565,14 @@ private fun PowerUserControls(
         Column {
             Text(stringResource(R.string.power_doh_label), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 PresetChip(stringResource(R.string.power_doh_off), dohUrl.isBlank()) { onSetDohUrl("") }
-                PresetChip("CF", dohUrl == Settings.DOH_CLOUDFLARE) { onSetDohUrl(Settings.DOH_CLOUDFLARE) }
-                PresetChip("Google", dohUrl == Settings.DOH_GOOGLE) { onSetDohUrl(Settings.DOH_GOOGLE) }
-                PresetChip("Quad9", dohUrl == Settings.DOH_QUAD9) { onSetDohUrl(Settings.DOH_QUAD9) }
+                PresetChip(stringResource(R.string.power_doh_cloudflare), dohUrl == Settings.DOH_CLOUDFLARE) { onSetDohUrl(Settings.DOH_CLOUDFLARE) }
+                PresetChip(stringResource(R.string.power_doh_google), dohUrl == Settings.DOH_GOOGLE) { onSetDohUrl(Settings.DOH_GOOGLE) }
+                PresetChip(stringResource(R.string.power_doh_quad9), dohUrl == Settings.DOH_QUAD9) { onSetDohUrl(Settings.DOH_QUAD9) }
             }
             Spacer(Modifier.height(6.dp))
             BasicTextField(
@@ -694,22 +694,6 @@ private fun PowerUserControls(
                     }
                 }
             }
-        }
-
-        // Root / Kernel diagnostics
-        Column {
-            Text(stringResource(R.string.power_accel_label), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                stringResource(
-                    R.string.power_accel_status,
-                    stringResource(if (accelCapabilities.suAvailable) R.string.power_yes else R.string.power_no),
-                    stringResource(if (accelCapabilities.kernelWireguardAvailable) R.string.power_yes else R.string.power_no),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = glass.textTertiary,
-            )
         }
     }
 }

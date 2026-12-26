@@ -48,7 +48,6 @@ import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
 import io.relay.app.net.UsbLink
@@ -118,7 +117,6 @@ fun HomeScreen(
     currentRoute: RouteChoice.Route? = null,
     telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
     preFlight: VpnPreFlight.Report? = null,
-    accelCapabilities: AccelHelper.Capabilities = AccelHelper.Capabilities(false, false),
     customDns: String = "1.1.1.1",
     onSetCustomDns: (String) -> Unit = {},
     dohUrl: String = "",
@@ -242,7 +240,6 @@ fun HomeScreen(
                 proxyScan, onScanForProxy, onUseFoundProxy,
                 automaticRoute, onSetAutomaticRoute, currentRoute,
                 trustedDevices, onRemoveTrusted, onClearTrusted,
-                accelCapabilities,
                 customDns, onSetCustomDns,
                 dohUrl, onSetDohUrl,
                 tetherTtl65, onSetTetherTtl65,

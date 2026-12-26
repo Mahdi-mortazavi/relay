@@ -236,6 +236,9 @@
     <string name="power_dns_label">سرور DNS داخل تونل</string>
     <string name="power_doh_label">DNS از روی HTTPS (DoH)</string>
     <string name="power_doh_off">خاموش</string>
+    <string name="power_doh_cloudflare">کلودفلر</string>
+    <string name="power_doh_google">گوگل</string>
+    <string name="power_doh_quad9">Quad9</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
     <string name="power_tether_ttl">ارسال ترافیک رایانه با TTL برابر ۶۵</string>
     <string name="power_icmp_relay">رلهٔ ICMP بدون دسترسی ریشه (ping/traceroute)</string>
@@ -251,8 +254,4 @@
     <string name="wifi_direct_denied">Wi-Fi Direct به این مجوز نیاز دارد. می‌توانید آن را در تنظیمات اندروید برای رله بدهید.</string>
     <string name="power_dns_invalid">باید یک نشانی مثل 1.1.1.1 باشد. تا آن موقع رله از 1.1.1.1 استفاده می‌کند.</string>
     <string name="power_doh_invalid">باید یک نشانی کامل https:// باشد. تا آن موقع DNS رمز نمی‌شود.</string>
-    <string name="power_yes">بله</string>
-    <string name="power_no">خیر</string>
-    <string name="power_accel_label">تشخیص دسترسی ریشه و هسته</string>
-    <string name="power_accel_status">su: %1$s · کرنل WG: %2$s</string>
 </resources>

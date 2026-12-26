@@ -675,3 +675,15 @@ button do not reach it. The item lives in a WinUI `MenuFlyout` on an
 `H.NotifyIcon`, and a synthesised right-click on the Windows 11 notification
 overflow does not open it; clicking by coordinate hit the neighbouring app's
 icon instead. Same blocker as the window's own controls, one row up.
+
+### 2.13.1 with real VPN apps — reported by a tester (2026-12-26)
+
+One tester, on their own phone and PC. They gave no phone model and no VPN names, so
+this says no more than they did:
+
+- The tunnel came up with and without a VPN on the phone.
+- Of about 10 to 12 VPN apps, 5 or 6 never led to the Allow prompt in the ordinary
+  way. Each of those connected once Shizuku was on.
+- About once in ten tries the phone closed the VPN app itself. The tester puts it
+  down to memory, with the VPN, Relay and Shizuku running together. Nobody has
+  measured it.

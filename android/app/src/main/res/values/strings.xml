@@ -239,6 +239,9 @@
     <string name="power_dns_label">In-tunnel DNS server</string>
     <string name="power_doh_label">DNS-over-HTTPS (DoH)</string>
     <string name="power_doh_off">Off</string>
+    <string name="power_doh_cloudflare">Cloudflare</string>
+    <string name="power_doh_google">Google</string>
+    <string name="power_doh_quad9">Quad9</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
     <string name="power_tether_ttl">Send the PC\'s traffic with TTL 65</string>
     <string name="power_icmp_relay">Unprivileged ICMP echo relay (ping/traceroute)</string>
@@ -254,8 +257,4 @@
     <string name="wifi_direct_denied">Wi-Fi Direct needs that permission. You can allow it in Android\'s settings for Relay.</string>
     <string name="power_dns_invalid">That needs to be an address like 1.1.1.1. Until then Relay uses 1.1.1.1.</string>
     <string name="power_doh_invalid">That needs to be a full https:// address. Until then DNS is not encrypted.</string>
-    <string name="power_yes">yes</string>
-    <string name="power_no">no</string>
-    <string name="power_accel_label">Root / kernel diagnostics</string>
-    <string name="power_accel_status">su: %1$s · kernel WG: %2$s</string>
 </resources>

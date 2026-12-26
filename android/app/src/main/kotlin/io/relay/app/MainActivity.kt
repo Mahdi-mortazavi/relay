@@ -274,7 +274,6 @@ class MainActivity : ComponentActivity() {
                         onOpenVpnSettings = viewModel::openVpnSettings,
                         telemetry = telemetry,
                         preFlight = preFlight,
-                        accelCapabilities = viewModel.accelCapabilities,
                         customDns = customDns,
                         onSetCustomDns = viewModel::setCustomDns,
                         dohUrl = dohUrl,
