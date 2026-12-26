@@ -71,7 +71,7 @@ Both apps model: `Idle → Preparing → Advertising → Connected → Error` wi
 
 ## Safety invariants (non-negotiable)
 
-1. **Nothing outlives the app.** Relay changes no system-wide setting: the Windows tunnel adapter and its filters vanish with their process, so a crash cannot strand the PC. The one exception is asked for by name, and is off by default: a kill switch kept across crashes ([ADR-0016](adr/0016-kill-switch-across-crashes.md)). Android mirrors the same discipline for its service state.
+1. **Nothing outlives the app.** Relay changes no system-wide setting: the Windows tunnel adapter and its filters vanish with their process, so a crash cannot strand the PC. One exception is asked for by name, and is off by default: a kill switch kept across crashes ([ADR-0016](adr/0016-kill-switch-across-crashes.md)). The other is a known gap: after a killed helper, routes for excluded addresses can stay until a restart. Android mirrors the same discipline for its service state.
 2. **Local-only, zero telemetry.** The apps make no network connections other than relaying the user's own traffic and checking GitHub for a newer version. DNS over HTTPS is a third, for someone who turns it on ([ADR-0015](adr/0015-optional-doors.md)).
 3. **Neutral framing.** Relay is a general-purpose connection-sharing utility (see CONTRIBUTING.md).
 

@@ -52,7 +52,7 @@ If you enabled `persistKillSwitch: true` + Kill switch and terminated Relay exte
 - Running from an elevated Administrator terminal:
 
 ```powershell
-"$env:LOCALAPPDATA\Programs\Relay\relaywg-client.exe" -clear-killswitch
+& "$env:LOCALAPPDATA\Programs\Relay\relaywg-client.exe" -clear-killswitch
 ```
 
 *(Adjust path if Relay is installed in another directory.)*

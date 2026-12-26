@@ -34,8 +34,10 @@ taps Allow, or if it was marked "Always allow", which it proves with a key it ho
 discarded when sharing stops.
 
 **Nothing left behind on Windows.** The adapter and the filters end with the tunnel
-process. The exception is "Keep kill switch across crashes", off by default
-([ADR-0016](docs/adr/0016-kill-switch-across-crashes.md)).
+process. There are two exceptions. "Keep kill switch across crashes", off by default, is meant
+to stay ([ADR-0016](docs/adr/0016-kill-switch-across-crashes.md)). And if the tunnel
+process is killed, routes for addresses you excluded from the tunnel can stay until the
+next restart.
 
 ## Threat model, stated honestly
 

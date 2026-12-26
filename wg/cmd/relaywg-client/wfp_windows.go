@@ -307,7 +307,7 @@ func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 // enableLeakProtection installs atomic, high-weight WFP lockdown filters inside
 // Relay's own 0xFFFF-weight sublayer, and returns a shutdown function that tears
 // down the installed filters.
-func enableLeakProtection(opts leakOptions) (func(), error) {
+func enableLeakProtection(opts leakOptions) (func() error, error) {
 	if opts.tunLUID == 0 {
 		return nil, errors.New("tunnel LUID is zero")
 	}
@@ -467,13 +467,14 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 
 	runtime.KeepAlive(pins)
 
-	shutdown := func() {
-		if opts.persistent {
-			_ = runWfpTransaction(engine, func() error {
-				return deletePersistentObjectsInTx(engine)
-			})
+	shutdown := func() error {
+		defer procFwpmEngineClose0.Call(engine)
+		if !opts.persistent {
+			return nil // they end with the session
 		}
-		procFwpmEngineClose0.Call(engine)
+		return runWfpTransaction(engine, func() error {
+			return deletePersistentObjectsInTx(engine)
+		})
 	}
 	return shutdown, nil
 }

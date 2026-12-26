@@ -38,6 +38,7 @@ public class WgTunnelSessionTests
         private bool _exited;
 
         public bool HasExited => _exited;
+        public int ExitCode { get; init; }
         public void WriteLine(string line) => Written.Add(line);
         public string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
         public void CloseInput()
@@ -453,6 +454,19 @@ public class WgTunnelSessionTests
         // Nothing left to stop: whatever it installed, it did not remove.
         Assert.True(session.Disconnect().Ok);
         Assert.True(session.HelperDied);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)] // an ordinary failure says nothing about the filters
+    [InlineData(3, true)] // exitFiltersLeft in wg/cmd/relaywg-client/main.go
+    public void AHelperThatCouldNotRemoveItsFiltersIsNotTakenForACleanStop(int exitCode, bool left)
+    {
+        var process = new StubProcess { Output = new([WgTunnelSession.ReadyLine]), ExitCode = exitCode };
+        var session = new WgTunnelSession(new StubHost(process));
+        Assert.True(session.Connect(Params(), "192.168.1.13").Ok);
+        Assert.True(session.Disconnect().Ok);
+        Assert.Equal(left, session.HelperDied);
     }
 
     private static readonly System.Text.Json.JsonElement Addressing =

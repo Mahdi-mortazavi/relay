@@ -194,11 +194,14 @@ func main() {
 
 	if err := run(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
+		if errors.Is(err, errFiltersLeft) {
+			os.Exit(exitFiltersLeft)
+		}
 		os.Exit(1)
 	}
 }
 
-func run(cfg runConfig) error {
+func run(cfg runConfig) (failure error) {
 	channel, err := openChannel(cfg.pipe)
 	if err != nil {
 		return err
@@ -307,23 +310,34 @@ func run(cfg runConfig) error {
 	// before assigning IPs/routes or bringing WireGuard up, so no packet or DNS
 	// query can race out physical NICs during interface bring-up.
 	persistent := cfg.blockLeaks && cfg.holdOnLoss && cfg.persistKillSwitch
-	var stopWfp func()
+	var stopWfp func() error
 	disarmOnExit := true
 	defer func() {
 		if stopWfp != nil && (!persistent || disarmOnExit) {
-			stopWfp()
+			if err := stopWfp(); err != nil {
+				failure = errors.Join(failure, fmt.Errorf("%w: %w", errFiltersLeft, err))
+			}
 		}
 	}()
 
-	if !persistent {
-		// A lockdown an earlier crash left behind only permits an adapter that is
-		// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
-		// READY would tell the app that nothing is left to clear.
-		if err := clearPersistentKillSwitch(); errors.Is(err, errNoFilterEngine) {
+	// A lockdown an earlier crash left behind only permits an adapter that is
+	// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
+	// the app would be told that nothing is left to clear.
+	clearEarlier := func() error {
+		err := clearPersistentKillSwitch()
+		if errors.Is(err, errNoFilterEngine) {
 			// Then no filter is in force either.
 			fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
-		} else if err != nil {
-			return fmt.Errorf("clearing an earlier kill switch: %w", err)
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("clearing an earlier kill switch: %w: %w", errFiltersLeft, err)
+		}
+		return nil
+	}
+	if !persistent {
+		if err := clearEarlier(); err != nil {
+			return err
 		}
 	}
 
@@ -345,6 +359,11 @@ func run(cfg runConfig) error {
 			}
 			if cfg.strictLeakBlock {
 				return fmt.Errorf("refusing to start without WFP leak protection: %w", err)
+			}
+			if persistent { // it would have replaced the earlier one, and did not
+				if err := clearEarlier(); err != nil {
+					return err
+				}
 			}
 		} else {
 			stopWfp = stop
@@ -693,6 +712,13 @@ func emitTunnelStats(dev *device.Device, channel io.Writer, done <-chan struct{}
 
 // errNoFilterEngine is Windows' filtering service not answering at all.
 var errNoFilterEngine = errors.New("the Windows filter engine is not available")
+
+// errFiltersLeft is a kill switch that may still be in Windows. The app learns it
+// from the exit code and keeps the marker that makes it try again
+// (WgTunnelSession.FiltersLeftExitCode).
+var errFiltersLeft = errors.New("the kill switch could not be removed")
+
+const exitFiltersLeft = 3
 
 // withResolverRoutes adds a host route for each resolver. Without it an excluded
 // prefix that contains the resolver sends its queries to the physical adapter,

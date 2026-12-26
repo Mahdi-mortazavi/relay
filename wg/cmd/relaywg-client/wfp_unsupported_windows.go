@@ -25,7 +25,7 @@ func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 	return nil, errors.New("CIDR exclusions are not supported on this architecture")
 }
 
-func enableLeakProtection(_ leakOptions) (func(), error) {
+func enableLeakProtection(_ leakOptions) (func() error, error) {
 	return nil, errors.New("leak protection is not implemented on this architecture")
 }
 

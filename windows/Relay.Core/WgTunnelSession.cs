@@ -72,6 +72,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         void Kill();
 
         bool HasExited { get; }
+
+        /// <summary>Only meaningful once it has exited.</summary>
+        int ExitCode { get; }
     }
 
     /// <summary>Thrown when the person answered No to the elevation prompt.</summary>
@@ -148,6 +151,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public const string LeakProtectionFailedLine = "LEAK-PROTECTION-FAILED";
 
     /// <summary>
+    /// The helper's exit code when a kill switch may still be in Windows. Its
+    /// other half is <c>exitFiltersLeft</c> in <c>wg/cmd/relaywg-client/main.go</c>.
+    /// </summary>
+    public const int FiltersLeftExitCode = 3;
+
+    /// <summary>
     /// The kill switch (#165): the client keeps the tunnel, and with it the
     /// machine's default route, when the phone stops answering, so nothing
     /// leaves by the Wi-Fi adapter instead. Must match the client's flag.
@@ -210,8 +219,8 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public bool IsRunning => _tunnel is { HasExited: false };
 
     /// <summary>
-    /// True when the last tunnel to stop was already dead or had to be killed, so
-    /// it never undid what outlives it. See <see cref="PersistentLockdown"/>.
+    /// True when the last tunnel to stop was already dead, had to be killed or said
+    /// it failed to, so it never undid what outlives it. See <see cref="PersistentLockdown"/>.
     /// </summary>
     public bool HelperDied { get; private set; }
 
@@ -446,6 +455,10 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                     HelperDied = true;
                     tunnel.Kill();
                     if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
+                }
+                else
+                {
+                    HelperDied = tunnel.ExitCode == FiltersLeftExitCode;
                 }
             }
             return true;
@@ -751,6 +764,8 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         }
 
         public bool HasExited => _process.HasExited;
+
+        public int ExitCode => _process.ExitCode;
 
         public void WriteLine(string line) => _writer.WriteLine(line);
 
