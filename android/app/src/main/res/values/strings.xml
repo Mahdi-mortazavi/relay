@@ -229,7 +229,7 @@
     <string name="approve_from_cable">the USB cable, or an app on this phone</string>
     <string name="helper_ask_title">Let your PC past the VPN?</string>
     <string name="helper_ask_a_pc">a PC</string>
-    <string name="helper_ask_body">Your VPN blocks %1$s on Wi‑Fi. Over this USB cable, the PC can start Relay\'s helper on this phone. The helper only carries the PC\'s connection. Once it runs you can unplug the cable. Relay asks only once, and you can change your answer in Advanced.</string>
+    <string name="helper_ask_body">Your VPN seems to keep %1$s out. Over this USB cable, the PC can start Relay\'s helper on this phone. The helper only carries the PC\'s connection. Once it runs you can unplug the cable. Relay asks only once, and you can change your answer in Advanced.</string>
     <string name="own_helper_toggle">Let a PC start Relay\'s helper over USB</string>
     <string name="own_helper_hint">For a VPN that blocks your PC. After each restart of the phone, plug it into the PC once with USB debugging on and connect. Then you can unplug the cable. If the PC loses the connection when you unplug, set USB to “No data transfer” on the phone and plug it in once more.</string>
     <string name="own_helper_active">In use: Relay\'s helper is carrying your PC\'s connection. You can unplug the cable.</string>
