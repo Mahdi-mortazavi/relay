@@ -62,14 +62,16 @@ press_start() {
 # Android's own switch, and the question it asks about the network.
 wireless_on() {
   adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
-  for _ in 1 2 3; do
-    need tap 'Wireless debugging' 90 --scroll
-    ui see 'Use wireless debugging|Off|Allow' 8 2>/dev/null && break
+  # A tap can be lost, and Android 14 has asked about the network already on the first screen.
+  for _ in 1 2 3 4; do
+    ui see 'Use wireless debugging|Off|Allow' 3 2>/dev/null || need tap 'Wireless debugging' 90 --scroll
+    sleep 1
+    ui tap 'Use wireless debugging|Off|Allow' 8 2>/dev/null
+    ui tap 'Allow' 5 2>/dev/null
+    sleep 2
+    [ "$(wireless)" = 1 ] && return
   done
-  # Android 14 has asked about the network already on the screen before this one.
-  need tap 'Use wireless debugging|Off|Allow' 20
-  ui tap 'Allow' 8 2>/dev/null
-  sleep 2
+  fail "wireless debugging did not turn on"; finish
 }
 # "Build number" is the last row of a screen whose "Up time" changes every second, and
 # uiautomator waits for a screen that stands still. So this one is tapped by its place.
@@ -145,7 +147,6 @@ adb shell am start -n "${PKG}/.MainActivity" >/dev/null
 need see 'In developer options, turn on USB debugging, then Wireless debugging\..*' 20
 adb exec-out screencap -p > "${OUT}/step-switches.png"
 wireless_on
-[ "$(wireless)" = 1 ] || fail "wireless debugging did not turn on"
 need tap "$CODE_SCREEN" 20 --scroll
 CODE="$(ui see '\d{6}' 20)" || { fail "Android showed no code"; finish; }
 # Another code first: Relay has to say so, and the right one has to work after it.
