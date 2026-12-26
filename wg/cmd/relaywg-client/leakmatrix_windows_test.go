@@ -27,8 +27,8 @@ import (
 //	must keep working   loopback v4 and v6, link-local to self
 //	must stop working   DNS to other resolvers, unpinned DNS to 1.1.1.1 over the
 //	                    physical NIC, non-53 UDP/TCP outside the tunnel (including
-//	                    DoH/443; the WireGuard and mDNS UDP blocks are asserted on the
-//	                    installed filters), and IPv6 off-host
+//	                    DoH/443 and NTP; the mDNS block is asserted on the installed
+//	                    filters), and IPv6 off-host
 func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
@@ -49,13 +49,16 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	}{
 		{"loopback IPv4", func() error { return dialTCP(loopback4) }, true},
 		{"loopback IPv6", func() error { return dialTCP(loopback6) }, true},
-		// Non-tunnel physical IPv4 (no longer left open around the tunnel).
+		// This machine's own LAN address is not probed: WFP classifies it as
+		// loopback, so it says nothing about the physical NIC.
 		// Off-tunnel query to 1.1.1.1:53 MUST fail when not routed via WinTun LUID.
 		{"unpinned DNS via physical NIC (UDP)", func() error { return resolve(tunnelResolver + ":53") }, false},
 		{"DNS to another resolver (UDP)", func() error { return resolve(otherResolver + ":53") }, false},
 		{"DNS to another resolver (TCP)", func() error { return dialTCP(otherResolver + ":53") }, false},
 		{"non-tunnel DoH/TCP transport (443)", func() error { return dialTCP(externalProbe + ":443") }, false},
-		{"IPv6 off the machine", func() error { return sendUDP("[2606:4700:4700::1111]:53") }, false},
+		// NTP, because it is non-DNS UDP that answers: only a reply can show a block.
+		{"non-tunnel UDP transport (NTP 123)", func() error { return askNTP("162.159.200.1:123") }, false},
+		{"IPv6 off the machine", func() error { return resolve("[2606:4700:4700::1111]:53") }, false},
 		// WFP classifies traffic to local link-local addresses as loopback.
 		{"IPv6 to this machine", func() error { return dialTCP(linkLocal) }, true},
 	}
@@ -88,8 +91,8 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 }
 
 // A UDP send with no reply cannot show a block: the filter drops the datagram
-// silently and Write still returns nil. So the non-DNS UDP cases (WireGuard
-// 51820, mDNS 5353) are asserted on the installed filters, not on traffic.
+// silently and Write still returns nil. So mDNS is asserted on the installed
+// filters; the blanket UDP block is also measured on traffic by the NTP probe above.
 func TestLeakProtectionInstallsUDPBlocks(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
@@ -133,6 +136,13 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	if err := dialTCP(excluded + ":443"); err != nil {
 		t.Skipf("%s:443 unreachable at baseline: %v", excluded, err)
 	}
+	// Without these the DNS assertions below would pass on a dead network.
+	if err := dialTCP(excluded + ":53"); err != nil {
+		t.Skipf("%s:53 (TCP) unreachable at baseline: %v", excluded, err)
+	}
+	if err := resolve(excluded + ":53"); err != nil {
+		t.Skipf("%s:53 (UDP) unreachable at baseline: %v", excluded, err)
+	}
 
 	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", excluded+"/32")
 	defer stop()
@@ -142,6 +152,9 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	}
 	if err := resolve(excluded + ":53"); err == nil {
 		t.Errorf("excluded CIDR %s/32 was permitted to resolve DNS outside the tunnel", excluded)
+	}
+	if err := dialTCP(excluded + ":53"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to reach DNS over TCP outside the tunnel", excluded)
 	}
 }
 
@@ -303,15 +316,28 @@ func resolve(address string) error {
 	return nil
 }
 
-func sendUDP(address string) error {
+func askNTP(address string) error {
 	conn, err := net.DialTimeout("udp", address, 4*time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	_ = conn.SetWriteDeadline(time.Now().Add(4 * time.Second))
-	_, err = conn.Write(dnsQuery)
-	return err
+
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	request := make([]byte, 48)
+	request[0] = 0x1b // version 3, client mode
+	if _, err := conn.Write(request); err != nil {
+		return err
+	}
+	reply := make([]byte, 48)
+	n, err := conn.Read(reply)
+	if err != nil {
+		return err
+	}
+	if n < 48 || reply[0]&7 != 4 {
+		return errors.New("not an NTP server reply")
+	}
+	return nil
 }
 
 var dnsQuery = []byte{
