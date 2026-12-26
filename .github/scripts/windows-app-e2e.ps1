@@ -169,6 +169,25 @@ if (Test-Path $exe) {
 
 $uninstaller = Join-Path $installDir 'unins000.exe'
 if (Test-Path $uninstaller) {
+    # A kill switch that a crash left, and a person who declines the prompt to remove
+    # it. The runner is elevated and never shows that prompt, so a client that fails
+    # stands in for it. Without Relay nothing on the PC could undo the filters.
+    $marker = Join-Path $logDir 'persistent-killswitch.armed'
+    $client = Join-Path $installDir 'relaywg-client.exe'
+    New-Item -ItemType Directory -Force $logDir | Out-Null
+    Set-Content $marker 'left by a crash'
+    Move-Item $client "$client.real"
+    Copy-Item "$env:SystemRoot\System32\where.exe" $client
+    Start-Process -FilePath $uninstaller `
+        -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+    Start-Sleep -Seconds 10
+    if ((Test-Path $exe) -and (Test-Path $marker)) {
+        Record 'uninstall.keeps-app-while-locked' 'PASS' 'Relay stayed, and so did what it remembers'
+    } else {
+        Record 'uninstall.keeps-app-while-locked' 'FAIL' 'Relay was removed while its kill switch was still in Windows'
+    }
+    if (Test-Path "$client.real") { Move-Item "$client.real" $client -Force }
+
     Start-Process -FilePath $uninstaller `
         -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
     # Inno's uninstaller relaunches itself from a temp copy, so -Wait can return

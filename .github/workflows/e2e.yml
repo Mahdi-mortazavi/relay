@@ -198,6 +198,7 @@ jobs:
             'TestPlanBypassRoutesForExcludedCidrs',               # an excluded range has a way out
             'TestTheResolverStaysInTheTunnel',                    # even when it is in an excluded range
             'TestTurningProtectionOffClearsAnEarlierLockdown',    # a crash's kill switch does not outlive the choice
+            'TestReplacingAnEarlierLockdownLeavesNoGap',          # nor does replacing it open the machine
             'TestALineReachesTheAppWhileTheClientWaitsForACommand' # PEER-LOST is not held back by the pending read
           )
           # The endpoint's own reliability shapes run in the CI workflow; these
@@ -589,6 +590,7 @@ jobs:
               AFailedConnectionDoesNotSpoilTheNext
               BlockingTheLocalNetworkBlocksItAndNotThePhone
               APersistentKillSwitchOutlivesItsTunnelAndIsRemoved
+              AnExcludedRangeStaysOutsideAndAKilledTunnelLeavesNoRoute
               TheSettingsOf212StillWork
           - group: phone-dies
             tests: APhoneThatDiesGivesTheInternetBackAndCanBeUsedAgain

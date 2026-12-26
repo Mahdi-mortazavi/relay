@@ -323,6 +323,23 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await NothingIsLeft();
     }
 
+    /// <summary>An excluded range goes around the tunnel, and a killed tunnel leaves no way there behind.</summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task AnExcludedRangeStaysOutsideAndAKilledTunnelLeavesNoRoute()
+    {
+        Save(new LeakExclusions { ExcludeCidrs = ["1.1.1.0/24"] });
+        await Connect();
+        Assert.True(await OwnInternet(), "the excluded range cannot be reached around the tunnel");
+        await Carries("198.51.100.7", 80, 1 << 16); // and the rest is in it
+        await ResolvesThroughThePhone();
+
+        Process.GetProcessesByName("relaywg-client").Single().Kill();
+        await Eventually("the app notices that its tunnel died", 20,
+            () => Task.FromResult((string)Controller.StateName == "Error"));
+        await NothingIsLeft();
+    }
+
     /// <summary>What 2.12.0 leaves on disk and in the registry, one of them after a crash in Fast Mode.</summary>
     [Fact]
     [Trait("Group", "sessions")]
