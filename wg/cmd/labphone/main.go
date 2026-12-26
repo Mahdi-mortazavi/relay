@@ -54,7 +54,8 @@ const (
 )
 
 type phone struct {
-	internet string // the SOCKS5 address of the internet made here
+	internet string       // the SOCKS5 address of the internet made here
+	port     atomic.Int32 // the endpoint's, on this machine
 	mute     atomic.Bool
 	mu       sync.Mutex
 	answer   []byte // what a pairing request gets; nil when not sharing
@@ -62,6 +63,9 @@ type phone struct {
 
 func main() {
 	log.SetFlags(0)
+	// The endpoint logs to stdout, which is where the test reads its answers.
+	answers := os.Stdout
+	os.Stdout = os.Stderr
 	stack, err := joinNetwork()
 	if err != nil {
 		log.Fatal(err)
@@ -90,12 +94,12 @@ func main() {
 	}
 	go p.carry(radio)
 
-	fmt.Println("OK")
+	fmt.Fprintln(answers, "OK")
 	for commands := bufio.NewScanner(os.Stdin); commands.Scan(); {
 		switch commands.Text() {
 		case "share": // new keys each time, as on the phone
 			if err := p.share(); err != nil {
-				fmt.Println("FAILED:", err)
+				fmt.Fprintln(answers, "FAILED:", err)
 				continue
 			}
 		case "unshare":
@@ -107,14 +111,11 @@ func main() {
 			p.mute.Store(true)
 		case "unmute":
 			p.mute.Store(false)
-		case "received":
-			fmt.Println(relaywg.BytesReceived())
-			continue
 		default:
-			fmt.Println("FAILED: unknown command")
+			fmt.Fprintln(answers, "FAILED: unknown command")
 			continue
 		}
-		fmt.Println("OK")
+		fmt.Fprintln(answers, "OK")
 	}
 }
 
@@ -171,9 +172,18 @@ func (p *phone) share() error {
 		return err
 	}
 	clientPublic := hex.EncodeToString(client.PublicKey().Bytes())
+	// Any free port: Windows keeps ranges for itself that can hold the phone's, and
+	// they differ from one start to the next.
+	free, err := net.ListenUDP("udp4", nil)
+	if err != nil {
+		return err
+	}
+	port := free.LocalAddr().(*net.UDPAddr).Port
+	free.Close()
+	p.port.Store(int32(port))
 	if err := relaywg.StartEndpointVia(fmt.Sprintf(
 		"private_key=%x\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\n",
-		server.Bytes(), tunnelPort, clientPublic), p.internet); err != nil {
+		server.Bytes(), port, clientPublic), p.internet); err != nil {
 		return err
 	}
 	if err := relaywg.AddPeer(clientPublic, "10.13.37.2/32,fd13:37::2/128"); err != nil {
@@ -217,7 +227,6 @@ func (p *phone) pair(conn net.Conn) {
 // carry takes the tunnel's datagrams between the phone's address and the endpoint,
 // which listens on this machine's own sockets.
 func (p *phone) carry(radio net.PacketConn) {
-	endpoint := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: tunnelPort}
 	lines := map[string]net.Conn{}
 	packet := make([]byte, 1<<16)
 	for {
@@ -228,13 +237,15 @@ func (p *phone) carry(radio net.PacketConn) {
 		if p.mute.Load() {
 			continue
 		}
-		line := lines[from.String()]
+		port := int(p.port.Load())
+		key := fmt.Sprint(from, port)
+		line := lines[key]
 		if line == nil {
-			if line, err = net.DialUDP("udp4", nil, endpoint); err != nil {
+			if line, err = net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port}); err != nil {
 				log.Println(err)
 				continue
 			}
-			lines[from.String()] = line
+			lines[key] = line
 			go func() {
 				reply := make([]byte, 1<<16)
 				for {

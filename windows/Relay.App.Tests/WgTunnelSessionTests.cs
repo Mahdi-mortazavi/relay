@@ -77,6 +77,15 @@ public class WgTunnelSessionTests
         }
     }
 
+    private sealed class ReadyThenCancelled(CancellationTokenSource cancel) : StubProcess
+    {
+        public override string? ReadLine()
+        {
+            cancel.Cancel();
+            return WgTunnelSession.ReadyLine;
+        }
+    }
+
     private sealed class StubHost(StubProcess process) : WgTunnelSession.IProcessHost
     {
         public string? Arguments;
@@ -326,7 +335,7 @@ public class WgTunnelSessionTests
     [InlineData(true)] // it was quicker to leave than this was to look
     public async Task CancellingHangsUpOnAChildThatIsStillWaitingForThePhone(bool leavesAtOnce)
     {
-        var process = new SilentProcess { ExitsOnClose = leavesAtOnce };
+        var process = new SilentProcess { ExitsOnClose = leavesAtOnce, ExitCode = WgTunnelSession.HungUpExitCode };
         var session = new WgTunnelSession(new StubHost(process));
         using var cancel = new CancellationTokenSource();
         var connecting = Task.Run(() => session.Connect(Params(), "192.168.43.1", cancel: cancel.Token));
@@ -343,8 +352,10 @@ public class WgTunnelSessionTests
     }
 
     [Theory]
-    [InlineData(1, false)] // still waiting for the phone: it fails, and takes the filters down
-    [InlineData(0, true)]  // it was READY already: a closed pipe is a crash to it, and they stay
+    [InlineData(WgTunnelSession.HungUpExitCode, false)] // it heard, and took the filters down
+    [InlineData(0, true)] // it was READY already: a closed pipe is a crash to it, and they stay
+    [InlineData(1, true)] // killed from Task Manager at that moment
+    [InlineData(WgTunnelSession.FiltersLeftExitCode, true)]
     public async Task CancellingRemembersAKillSwitchThatOutlivedTheChild(int exitCode, bool left)
     {
         var process = new SilentProcess { ExitCode = exitCode };
@@ -358,6 +369,19 @@ public class WgTunnelSessionTests
 
         Assert.False((await connecting.WaitAsync(TimeSpan.FromSeconds(10))).Ok);
         Assert.Equal(left, session.HelperDied);
+    }
+
+    [Fact]
+    public void ACancelThatCrossesReadyLeavesNoTunnelBehind()
+    {
+        using var cancel = new CancellationTokenSource();
+        var process = new ReadyThenCancelled(cancel);
+        var session = new WgTunnelSession(new StubHost(process));
+
+        Assert.False(session.Connect(Params(), "192.168.43.1", cancel: cancel.Token).Ok);
+
+        Assert.False(session.IsRunning);
+        Assert.True(process.Disposed);
     }
 
     [Fact]

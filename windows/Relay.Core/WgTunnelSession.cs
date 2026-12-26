@@ -157,6 +157,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public const int FiltersLeftExitCode = 3;
 
     /// <summary>
+    /// The helper's exit code when it was cancelled before READY and removed what it had
+    /// made. Its other half is <c>exitHungUp</c> in <c>wg/cmd/relaywg-client/main.go</c>.
+    /// </summary>
+    public const int HungUpExitCode = 4;
+
+    /// <summary>
     /// The kill switch (#165): the client keeps the tunnel, and with it the
     /// machine's default route, when the phone stops answering, so nothing
     /// leaves by the Wi-Fi adapter instead. Must match the client's flag.
@@ -307,6 +313,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         LeakProtectionUnavailable = unprotected;
         PeerLost = false;
         LatestTunnelStats = null;
+        // A disconnect cancels and then looks for a running tunnel. With this look after
+        // the tunnel is set, one of the two always sees the other.
+        Interlocked.MemoryBarrier();
+        if (cancel.IsCancellationRequested)
+        {
+            Disconnect();
+            return Result.Fail("ERR_WG_START_FAILED");
+        }
         if (holdOnLoss || emitStats) WatchOutput(tunnel);
         return Result.Success;
     }
@@ -444,7 +458,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// Closing stdin is the ordinary way out; when persistent kill switch is
     /// active, DISCONNECT is sent first so intentional teardown disarms WFP rules.
     /// </summary>
-    /// <param name="toldToStop">Its input is closed already, so having exited is not having died.</param>
+    /// <param name="toldToStop">Cancelled before READY: its input is closed already, and its exit code says how it left.</param>
     private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand, bool toldToStop = false)
     {
         try
@@ -468,7 +482,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                 {
                     // One that got as far as READY and never heard DISCONNECT leaves in
                     // good order, and leaves the persistent kill switch behind.
-                    HelperDied = tunnel.ExitCode == FiltersLeftExitCode || (!heard && tunnel.ExitCode == 0);
+                    HelperDied = toldToStop
+                        ? tunnel.ExitCode != HungUpExitCode
+                        : tunnel.ExitCode == FiltersLeftExitCode || (!heard && tunnel.ExitCode == 0);
                 }
             }
             return true;

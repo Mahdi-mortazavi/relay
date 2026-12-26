@@ -197,6 +197,9 @@ func main() {
 		if errors.Is(err, errFiltersLeft) {
 			os.Exit(exitFiltersLeft)
 		}
+		if errors.Is(err, errHungUp) {
+			os.Exit(exitHungUp)
+		}
 		os.Exit(1)
 	}
 }
@@ -216,7 +219,7 @@ func run(cfg runConfig) (failure error) {
 	if parentGone && cfg.pipe != "" {
 		// By hand, the end of stdin ends the configuration. The app ends it with a
 		// line, so this is Cancel, and what was read may be half of one.
-		return errors.New("the app hung up before the configuration ended")
+		return errHungUp
 	}
 
 	prefix, err := netip.ParsePrefix(cfg.address)
@@ -428,7 +431,11 @@ func run(cfg runConfig) (failure error) {
 		go readCommands(reader, commands)
 	}
 
-	if !waitForHandshake(dev, handshakeTimeout, commands) {
+	answered, hungUp := waitForHandshake(dev, handshakeTimeout, commands)
+	if hungUp {
+		return errHungUp
+	}
+	if !answered {
 		fmt.Fprintln(os.Stderr, "no handshake: the peer never answered")
 		io.WriteString(channel, noHandshakeLine+"\n")
 		return errors.New("the peer never completed a handshake")
@@ -532,19 +539,19 @@ func peerEndpointAddr(config string) netip.Addr {
 
 // waitForHandshake reports whether the peer answered within [within], and stops
 // waiting when the app hangs up. The app says nothing else before READY.
-func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan string) bool {
+func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan string) (answered, hungUp bool) {
 	deadline := time.Now().Add(within)
 	for {
 		if lastHandshakeUnix(dev) > 0 {
-			return true
+			return true, false
 		}
 		if time.Now().After(deadline) {
-			return false
+			return false, false
 		}
 		select {
 		case line, open := <-commands:
 			if !open || line == disconnectCommand {
-				return false
+				return false, true
 			}
 		case <-time.After(handshakePoll):
 		}
@@ -740,6 +747,13 @@ var errNoFilterEngine = errors.New("the Windows filter engine is not available")
 var errFiltersLeft = errors.New("the kill switch could not be removed")
 
 const exitFiltersLeft = 3
+
+// errHungUp is Cancel: the app closed its pipe before READY. Its exit code is its own
+// because a killed process also exits with 1, and that one took no filters down
+// (WgTunnelSession.HungUpExitCode).
+var errHungUp = errors.New("the app hung up before the tunnel was ready")
+
+const exitHungUp = 4
 
 // withResolverRoutes adds a host route for each resolver. Without it an excluded
 // prefix that contains the resolver sends its queries to the physical adapter,

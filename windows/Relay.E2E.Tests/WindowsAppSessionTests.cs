@@ -52,6 +52,11 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         // Where the app looks for them: beside the running program, which is this test.
         foreach (var file in new[] { "relaywg-client.exe", "wintun.dll" })
             File.Copy(Path.Combine(Folder, file), Path.Combine(AppContext.BaseDirectory, file), overwrite: true);
+        // This project has a Relay.Core of its own, and .NET loads one. The job puts the
+        // published one in its place; this is so that nobody has to take that on trust.
+        if (!File.ReadAllBytes(typeof(WgTunnelSession).Assembly.Location)
+                .AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Folder, "Relay.Core.dll"))))
+            throw new InvalidOperationException("this is not the published Relay.Core");
         return Assembly.LoadFrom(Path.Combine(Folder, "Relay.App.dll"));
     }
 
@@ -179,10 +184,12 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await Eventually("the tunnel is being set up", 30, () => Task.FromResult(atOnce
             ? Process.GetProcessesByName("relaywg-client").Length > 0
             : Filters().Contains("Relay: ")));
+        if (!atOnce) Assert.Equal(persistentKillSwitch, File.Exists(Marker));
 
         var cancel = Stopwatch.StartNew();
         await ((Task)Controller.DisconnectAsync()).WaitAsync(TimeSpan.FromSeconds(60));
         await connecting.WaitAsync(TimeSpan.FromSeconds(60));
+        cancel.Stop();
         output.WriteLine($"cancelled in {cancel.Elapsed.TotalSeconds:F1} s");
         Assert.Equal("Idle", (string)Controller.StateName);
         Assert.Null((string?)Controller.ErrorCode);
@@ -193,6 +200,34 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
 
         await Tell("unmute");
         await Connect();
+        await Carries("198.51.100.7", 80, 1 << 16);
+        await Disconnect();
+        await NothingIsLeft();
+    }
+
+    /// <summary>
+    /// The network has failed and the attempt is looking for a cable, which takes adb some
+    /// seconds, when the person cancels and connects again.
+    /// </summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task ACancelledAttemptLeavesTheNextOneAlone()
+    {
+        await Tell("mute");
+        var first = (Task)Controller.ConnectAsync(await Pair());
+        await Eventually("the tunnel is tried", 30,
+            () => Task.FromResult(Process.GetProcessesByName("relaywg-client").Length > 0));
+        await Eventually("the network has failed", 40,
+            () => Task.FromResult(Process.GetProcessesByName("relaywg-client").Length == 0));
+        Assert.False(first.IsCompleted, "the attempt was over before it could be cancelled");
+        await Disconnect();
+        await Tell("unmute");
+        await Connect();
+        Assert.False(first.IsCompleted, "the first attempt ended too early to do any harm");
+
+        await first.WaitAsync(TimeSpan.FromSeconds(60));
+        await Task.Delay(TimeSpan.FromSeconds(6)); // the app looks at its tunnel every five
+        Assert.Equal("Connected", (string)Controller.StateName);
         await Carries("198.51.100.7", 80, 1 << 16);
         await Disconnect();
         await NothingIsLeft();
@@ -277,9 +312,13 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             $$"""{"Original":{"Enabled":false,"Server":null,"Override":null,"AutoConfigUrl":null},"AppliedServer":"{{applied}}"}""");
         using (var settings = Registry.CurrentUser.CreateSubKey(Settings))
         {
+            // None of them what a new user has.
+            settings.SetValue("BlockLeaks", 0);
+            settings.SetValue("KillSwitch", 1);
+            settings.SetValue("AutoUpdate", 0);
+            foreach (var (name, on) in new[] { ("LeakProtection", false), ("KillSwitch", true), ("AutoUpdate", false) })
+                Assert.Equal(on, (bool)Service(name).GetMethod("IsEnabled")!.Invoke(null, null)!);
             settings.SetValue("BlockLeaks", 1);
-            settings.SetValue("KillSwitch", 0);
-            settings.SetValue("AutoUpdate", 1);
         }
         using var proxy = Registry.CurrentUser.CreateSubKey(ProxySettings);
         proxy.SetValue("ProxyEnable", 1);
@@ -303,6 +342,8 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
 
         await Connect();
         Assert.Contains("Relay: block all non-tunnel traffic", Filters());
+        Assert.Contains((IReadOnlyList<(string Name, string Value)>)Controller.SessionFacts(),
+            f => f.Name == "Guards" && f.Value.StartsWith("leak protection on, kill switch on"));
         Assert.True(await Reaches(PhoneAddress, 80), "2.12 had no switch that closes the local network");
         await Carries("198.51.100.7", 80, 1 << 16);
         await Disconnect();
@@ -316,7 +357,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await Connect();
         // Out of reach for a moment, and the session goes on.
         await Tell("mute");
-        Assert.False(await Reaches("198.51.100.7", 80), "traffic did not go through the phone");
+        Assert.False(await OwnInternet(), "traffic went around the tunnel");
         await Tell("unmute");
         await Eventually("the same session carries traffic again", 60, () => Reaches("198.51.100.7", 80));
         Assert.Equal("Connected", (string)Controller.StateName);

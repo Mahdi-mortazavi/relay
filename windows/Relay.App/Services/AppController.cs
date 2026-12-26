@@ -413,10 +413,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (Cancelled())
         {
-            // Disconnect owns the state from here. It may have looked before there
-            // was a tunnel to stop.
-            try { await TunnelDisconnectLocked(); } catch { }
-            await CloseCableAsync();
+            // Disconnect owns the state, the tunnel and the cable from here. Another
+            // attempt may be up by now, and stopping "the tunnel" would stop that one.
             return;
         }
         if (!started.Ok)

@@ -584,6 +584,7 @@ jobs:
               ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing
               ReconnectingStraightAwayWorksEveryTime
               CancellingAConnectionThatIsNotAnsweredStopsItNow
+              ACancelledAttemptLeavesTheNextOneAlone
               AFailedConnectionDoesNotSpoilTheNext
               BlockingTheLocalNetworkBlocksItAndNotThePhone
               APersistentKillSwitchOutlivesItsTunnelAndIsRemoved
@@ -615,7 +616,10 @@ jobs:
           RELAY_LAB_PHONE: ${{ github.workspace }}\published\labphone\labphone.exe
         run: |
           New-Item -ItemType Directory -Force e2e-out | Out-Null
-          $output = dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release `
+          dotnet build windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item published\Relay.Core.dll windows\Relay.E2E.Tests\bin\Release\net8.0 -Force
+          $output = dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release --no-build `
             --filter "Category=WindowsAppSession&Group=${{ matrix.group }}" --logger "console;verbosity=detailed" 2>&1 |
             Tee-Object -FilePath e2e-out/sessions.log | ForEach-Object { Write-Host $_; $_ }
           if ($LASTEXITCODE -ne 0) { Write-Error 'a session of the published app failed'; exit 1 }

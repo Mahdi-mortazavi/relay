@@ -135,7 +135,8 @@ phone ships, on a second adapter with a network stack of its own, because Window
 treats a machine's own addresses as loopback and would let them past the filters.
 What it forwards goes to an internet made in the same program. So this does not
 show the phone's sockets, its radio or a real network, and the runner is elevated,
-so the elevation prompt answers itself.
+so the elevation prompt answers itself. "The next launch" is a second controller in
+the same process, over the same files and registry; no app is killed and started.
 
 ### Honest limits of the automated lab
 
