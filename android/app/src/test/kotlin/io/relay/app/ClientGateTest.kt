@@ -72,6 +72,26 @@ class ClientGateTest {
     }
 
     @Test
+    fun `an answer about loopback is not kept for the next request`() = runTest {
+        // The PC on a cable and every app on the phone share this address.
+        val gate = ClientGate()
+        for (address in listOf("127.0.0.1", "::1")) {
+            val cable = async { gate.authorize(address) }
+            waitForPrompt(gate, address)
+            gate.resolve(address, allowed = true)
+            assertTrue(cable.await())
+
+            val somethingElse = async { gate.authorize(address) }
+            waitForPrompt(gate, address)
+            gate.resolve(address, allowed = false)
+            assertFalse(somethingElse.await())
+
+            gate.admit(address) // a trusted PC on the cable proves its key each time
+            assertFalse(gate.isKnown(address))
+        }
+    }
+
+    @Test
     fun `a denied address is refused without asking again`() = runTest {
         val gate = ClientGate()
         val first = async { gate.authorize("10.0.0.9") }

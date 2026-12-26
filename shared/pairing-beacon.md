@@ -525,6 +525,10 @@ persisted: stopping and starting sharing asks again. This is deliberate — a
 remembered decision on a network you have since left is a decision made on the
 wrong network, and an address is something anyone can hold for a moment.
 
+A **loopback** address (`127.0.0.0/8`, `::1`) is not remembered at all, not even
+for the session. A PC on an `adb forward` cable arrives from it, and so does
+every app on the phone, so each request from there asks again.
+
 The one thing that *is* persisted is a [trusted computer](#trusted-computers)'s
 key, which a person put there on purpose and which, unlike an address or a name,
 cannot be presented by someone who merely copied it: it takes the private key.

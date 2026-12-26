@@ -122,7 +122,7 @@ class ClientGate(
             // came back ERR_PAIRING_DENIED in 0.03s with no dialog. The only
             // way out was restarting sharing, which is what toggling a VPN
             // happens to do -- which is why this was reported as a VPN bug.
-            if (answered) decisions[address] = decision
+            if (answered) keep(address, decision)
             decision == Decision.ALLOWED
         }
     }
@@ -140,7 +140,7 @@ class ClientGate(
         if (allowed && remember) {
             pending?.provenKey?.let(TrustProof::decode)?.let { onRemember(it, pending.name) }
         }
-        decisions[address] = decision
+        keep(address, decision)
         waiters.remove(address)?.complete(decision)
         if (_pending.value?.address == address) _pending.value = null
     }
@@ -152,7 +152,16 @@ class ClientGate(
      * the person had tapped Allow.
      */
     fun admit(address: String) {
-        decisions[address] = Decision.ALLOWED
+        keep(address, Decision.ALLOWED)
+    }
+
+    /**
+     * Remembers an answer for the session, unless the address is loopback: that is
+     * the PC on an `adb forward` cable and also every app on this phone, and an
+     * answer about one must not hand a key to the other.
+     */
+    private fun keep(address: String, decision: Decision) {
+        if (!address.startsWith("127.") && address != "::1") decisions[address] = decision
     }
 
     /** True when [address] has already been decided, either way. */
