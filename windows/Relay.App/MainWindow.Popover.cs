@@ -274,7 +274,8 @@ public sealed partial class MainWindow
 
     private void HideToTray()
     {
-        StopScanning();
+        // A request already on its way goes on; its screen has to be there on return.
+        if (_mode != InputMode.Pairing) StopScanning();
         _shown = false;
         UpdateProbing();
         AppWindow.Hide();

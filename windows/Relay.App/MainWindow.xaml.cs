@@ -497,6 +497,9 @@ public sealed partial class MainWindow : Window
         _localError = null;
         _mode = InputMode.None;
         AbandonAttempt();
+        // While the phone is asking there is no session yet, so the disconnect
+        // changes no state and nothing else would take the busy screen down.
+        Render();
         await _controller.DisconnectAsync();
     }
 

@@ -415,6 +415,33 @@ public class WgTunnelSessionTests
     }
 
     [Fact]
+    public void ARejectedConfigurationSaysNothingAboutTheLastHelper()
+    {
+        var session = new WgTunnelSession(new StubHost(ReadyProcess()));
+        Assert.True(session.Disconnect().Ok);
+        Assert.True(session.HelperDied);
+
+        Assert.Equal("ERR_QR_INVALID", session.Connect(Params() with { ServerPublicKey = "x" }, "192.168.1.13").ErrorCode);
+        Assert.False(session.HelperDied);
+    }
+
+    [Fact]
+    public void OnlyThisPersonAndAdministratorsCanOpenThePipeTheKeyGoesThrough()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var pipe = ElevatedTunnelHost.CreatePipe("relay-test-" + Guid.NewGuid().ToString("N"));
+
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var allowed = new List<string>();
+        foreach (System.Security.AccessControl.AuthorizationRule rule in System.IO.Pipes.PipesAclExtensions
+            .GetAccessControl(pipe).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+        {
+            allowed.Add(rule.IdentityReference.Value);
+        }
+        Assert.Equal(new[] { me.User!.Value, "S-1-5-32-544" }.Order(), allowed.Order());
+    }
+
+    [Fact]
     public void AHelperThatDiedByItselfIsNotTakenForACleanStop()
     {
         var process = ReadyProcess();

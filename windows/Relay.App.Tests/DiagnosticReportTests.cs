@@ -57,9 +57,12 @@ public class DiagnosticReportTests
         var entries = Enumerable.Range(0, 2000)
             .Select(i => Entry(i, $"line-{i}-{new string('x', 20)}"))
             .ToList();
-        var report = DiagnosticReport.Build("Error: ERR_SOMETHING", entries);
+        var report = DiagnosticReport.Build("Error: ERR_SOMETHING", entries, facts: [("Phone", "answers inside the tunnel")]);
         var url = DiagnosticReport.IssueUrl(report);
 
+        // The state of both ends is above the log and says what the log is about.
+        Assert.Contains(Uri.EscapeDataString("ERR_SOMETHING"), url);
+        Assert.Contains(Uri.EscapeDataString("answers inside the tunnel"), url);
         Assert.Contains(Uri.EscapeDataString("line-1999"), url);
         Assert.DoesNotContain(Uri.EscapeDataString("line-0-"), url);
         Assert.Contains(Uri.EscapeDataString("earlier lines trimmed"), url);

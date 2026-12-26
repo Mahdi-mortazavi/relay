@@ -181,6 +181,10 @@ public sealed partial class MainWindow
         // The fallback code carries an address and port. Since ADR-0009 the
         // address is enough: ask there, and the keys come back over the exchange.
         // Not at the code's port, which is the tunnel's and answers no TCP.
+        // The last character connects by itself, and Enter can follow it.
+        if (_connecting) return;
+        _connecting = true;
+        var attempt = _attempt;
         _localError = null;
         var host = decoded.Value.Host;
         _lastAttempt = async () =>
@@ -188,7 +192,14 @@ public sealed partial class MainWindow
             var again = await PairAsync(host, PairingDefaultPort, null);
             if (again is not null) await _controller.ConnectAsync(again);
         };
-        await _lastAttempt();
+        try
+        {
+            await _lastAttempt();
+        }
+        finally
+        {
+            if (attempt == _attempt) _connecting = false;
+        }
     }
 
     private async void OnConnectAdbClick(object sender, RoutedEventArgs e)

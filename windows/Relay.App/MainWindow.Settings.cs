@@ -173,6 +173,9 @@ public sealed partial class MainWindow
         var (ok, saved, warnings) = LeakExclusions.Save(draft, log: LocalLog.Add);
         if (!ok)
         {
+            var typed = AdvancedExcludeCidrsBox.Text;
+            SyncExclusionsControls(); // The switches go back to what is in force.
+            AdvancedExcludeCidrsBox.Text = typed;
             AdvancedExclusionsStatusText.Text = Strings.Get("AdvancedExclusionsSaveFailed");
             return;
         }
@@ -232,12 +235,9 @@ public sealed partial class MainWindow
     private void SavePreferencesFromUi()
     {
         var rawDns = (AdvancedCustomDnsBox.Text ?? string.Empty).Trim();
-        if (rawDns.Length > 0 &&
-            (!System.Net.IPAddress.TryParse(rawDns, out var parsedDns) ||
-             parsedDns.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
+        if (rawDns.Length > 0 && !StrictIp.IsV4(rawDns))
         {
-            AdvancedPrefsStatusText.Text = Strings.Get("AdvancedPrefsDnsInvalid");
-            AdvancedPrefsStatusText.Visibility = Visibility.Visible;
+            PreferencesNotSaved("AdvancedPrefsDnsInvalid", rawDns);
             return;
         }
 
@@ -249,8 +249,7 @@ public sealed partial class MainWindow
         var (ok, saved, _) = ClientPreferences.Save(draft, log: LocalLog.Add);
         if (!ok)
         {
-            AdvancedPrefsStatusText.Text = Strings.Get("AdvancedPrefsSaveFailed");
-            AdvancedPrefsStatusText.Visibility = Visibility.Visible;
+            PreferencesNotSaved("AdvancedPrefsSaveFailed", rawDns);
             return;
         }
 
@@ -270,6 +269,15 @@ public sealed partial class MainWindow
             : Strings.Get("AdvancedPrefsSaved");
         AdvancedPrefsStatusText.Visibility = Visibility.Visible;
         LocalLog.Add($"Saved client preferences (ipv6={saved.EnableIpv6Tunnel}, dnsOverride={saved.CustomDnsOverride ?? "none"})");
+    }
+
+    /// <summary>Says why, and puts the switch back to what is in force. What was typed stays.</summary>
+    private void PreferencesNotSaved(string reason, string typedDns)
+    {
+        SyncPreferencesControls();
+        AdvancedCustomDnsBox.Text = typedDns;
+        AdvancedPrefsStatusText.Text = Strings.Get(reason);
+        AdvancedPrefsStatusText.Visibility = Visibility.Visible;
     }
 
     private void OnStartupToggled(object sender, RoutedEventArgs e)
@@ -305,10 +313,18 @@ public sealed partial class MainWindow
         var facts = await Task.Run(_controller.SessionFacts);
         var report = DiagnosticReport.Build(StateSummary(), entries, AppVersion.Current, facts);
 
-        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
-        package.SetText(report);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        LocalLog.Add("Diagnostic report copied to the clipboard");
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(report);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            LocalLog.Add("Diagnostic report copied to the clipboard");
+        }
+        catch (Exception ex)
+        {
+            // Another program can hold the clipboard. Escaping, this would end the app.
+            LocalLog.Add($"Could not copy the report to the clipboard: {ex.Message}");
+        }
 
         await Windows.System.Launcher.LaunchUriAsync(new Uri(DiagnosticReport.IssueUrl(report)));
     }

@@ -382,7 +382,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedLeakToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedLeakToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedLeakLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnLeakBlockToggled" />
                 </Grid>
@@ -399,7 +400,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedKillSwitchToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedKillSwitchToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedKillSwitchLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnKillSwitchToggled" />
                 </Grid>
@@ -415,7 +417,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedBlockLanToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedBlockLanToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedBlockLanLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnBlockLanToggled" />
                 </Grid>
@@ -428,7 +431,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedAllowDiscoveryToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedAllowDiscoveryToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedAllowDiscoveryLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnAllowDiscoveryToggled" />
                 </Grid>
@@ -441,7 +445,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedPersistKillSwitchToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedPersistKillSwitchToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedPersistKillSwitchLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnPersistKillSwitchToggled" />
                 </Grid>
@@ -449,6 +454,7 @@
                     <TextBlock x:Name="AdvancedExcludeCidrsLabel" Style="{StaticResource CaptionText}"
                                TextWrapping="Wrap" Margin="0,4,0,0" />
                     <TextBox x:Name="AdvancedExcludeCidrsBox"
+                             AutomationProperties.LabeledBy="{Binding ElementName=AdvancedExcludeCidrsLabel}"
                              PlaceholderText="192.168.1.50/32"
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
@@ -467,7 +473,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="AdvancedExclusionsStatusText" Style="{StaticResource CaptionText}"
+                        <TextBlock x:Name="AdvancedExclusionsStatusText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource CaptionText}"
                                    Grid.Column="0" VerticalAlignment="Center"
                                    TextWrapping="Wrap" />
                         <Button x:Name="AdvancedSaveExclusionsButton" Grid.Column="1"
@@ -488,7 +494,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedIpv6Toggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedIpv6Toggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedIpv6Label}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnIpv6Toggled" />
                 </Grid>
@@ -501,6 +508,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox x:Name="AdvancedCustomDnsBox"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=AdvancedCustomDnsLabel}"
                                  Grid.Column="0"
                                  PlaceholderText="1.1.1.1"
                                  FlowDirection="LeftToRight"
@@ -517,7 +525,7 @@
                                 FontSize="{StaticResource SizeFootnote}"
                                 Click="OnSavePrefsClick" />
                     </Grid>
-                    <TextBlock x:Name="AdvancedPrefsStatusText" Style="{StaticResource CaptionText}"
+                    <TextBlock x:Name="AdvancedPrefsStatusText" AutomationProperties.LiveSetting="Polite" Style="{StaticResource CaptionText}"
                                TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>
                 <!-- Automatic updates (#173). On by default; off means Relay never
@@ -531,7 +539,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedAutoUpdateToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedAutoUpdateToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedAutoUpdateLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnAutoUpdateToggled" />
                 </Grid>
@@ -547,7 +556,8 @@
                                Grid.Column="0" VerticalAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,0,12,0" />
-                    <ToggleSwitch x:Name="AdvancedStartupToggle" Grid.Column="1" HorizontalAlignment="Right"
+                    <ToggleSwitch x:Name="AdvancedStartupToggle"
+                                  AutomationProperties.LabeledBy="{Binding ElementName=AdvancedStartupLabel}" Grid.Column="1" HorizontalAlignment="Right"
                                   MinWidth="0" Margin="0,-6,0,-6"
                                   Toggled="OnStartupToggled" />
                 </Grid>

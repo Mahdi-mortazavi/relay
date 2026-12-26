@@ -148,6 +148,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             else
             {
                 LocalLog.Add("Could not clear persistent kill-switch filters from a previous crash");
+                // This PC has no internet and only Disconnect gives it back.
+                Fail("ERR_WG_LOCKDOWN_LEFT");
             }
         }
 
@@ -665,6 +667,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 var hold = KillSwitch.IsEnabled();
                 var exclusions = LeakExclusions.LoadOrDefault(log: LocalLog.Add);
                 var prefs = ClientPreferences.LoadOrDefault(warn: LocalLog.Add);
+                if (prefs.CustomDnsOverride == host)
+                {
+                    // Its route into the tunnel would take the tunnel's own packets too.
+                    LocalLog.Add($"The custom DNS ({host}) is the phone itself; using the phone's DNS setting instead");
+                    prefs = prefs with { CustomDnsOverride = null };
+                }
                 var effectiveWg = prefs.ApplyTo(wg);
                 if (!string.IsNullOrWhiteSpace(prefs.CustomDnsOverride))
                 {

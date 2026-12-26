@@ -233,6 +233,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         bool emitStats = false)
     {
         if (IsRunning) return Result.Fail("ERR_WG_ALREADY_RUNNING");
+        HelperDied = false;
 
         string config;
         try
@@ -244,7 +245,6 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             return Result.Fail("ERR_QR_INVALID");
         }
 
-        HelperDied = false;
         var cleanExclusions = exclusions?.Sanitize();
         var persistKillSwitch = blockLeaks && holdOnLoss && (cleanExclusions?.PersistKillSwitch ?? false);
 
@@ -614,12 +614,7 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         // One instance, and the elevated child is the only thing that will ever
         // connect. In only means "the app writes"; the client's readiness comes
         // back the other way, so this is duplex.
-        var pipe = new System.IO.Pipes.NamedPipeServerStream(
-            name,
-            System.IO.Pipes.PipeDirection.InOut,
-            maxNumberOfServerInstances: 1,
-            System.IO.Pipes.PipeTransmissionMode.Byte,
-            System.IO.Pipes.PipeOptions.Asynchronous);
+        var pipe = CreatePipe(name);
 
         Process process;
         try
@@ -680,6 +675,36 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         }
 
         return new Handle(process, pipe);
+    }
+
+    /// <summary>
+    /// The pipe the client's private key goes through. Windows' default lets every
+    /// account on the machine read it, and pipe names can be listed. Administrators
+    /// are let in because the elevation prompt can be answered with another account.
+    /// </summary>
+    public static System.IO.Pipes.NamedPipeServerStream CreatePipe(string name)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var security = new System.IO.Pipes.PipeSecurity();
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        foreach (var who in new[]
+        {
+            me.User!,
+            new(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null),
+        })
+        {
+            security.AddAccessRule(new(who, System.IO.Pipes.PipeAccessRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Allow));
+        }
+        return System.IO.Pipes.NamedPipeServerStreamAcl.Create(
+            name,
+            System.IO.Pipes.PipeDirection.InOut,
+            maxNumberOfServerInstances: 1,
+            System.IO.Pipes.PipeTransmissionMode.Byte,
+            System.IO.Pipes.PipeOptions.Asynchronous,
+            inBufferSize: 0,
+            outBufferSize: 0,
+            security);
     }
 
     /// <summary>
