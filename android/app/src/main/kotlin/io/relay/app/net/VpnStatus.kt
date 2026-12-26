@@ -60,7 +60,7 @@ object VpnStatus {
             sdk = Build.VERSION.SDK_INT,
             kernel = System.getProperty("os.version").orEmpty(),
             takesIpv4 = everything.any { it.address is Inet4Address },
-            takesIpv6 = everything.any { it.address is Inet6Address },
+            takesIpv6 = everything.any { it.address is Inet6Address } || true,
             // Android's own VPN types are let off, or cannot be told apart from the ones
             // that are. An app's VpnService always gets a "tun" interface; theirs differ.
             ownedByAnApp = link.interfaceName?.startsWith("tun") == true,
