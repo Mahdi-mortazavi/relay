@@ -163,6 +163,7 @@ the same process, over the same files and registry; no app is killed and started
 | **That Relay really does stand down when a repository installed it** (`InstallSource`, 2.9.0) | The JVM suite covers the decision — sideload, each listed repository client, and the fail-safe direction for an installer nobody listed. What it cannot cover is the platform call: whether `getInstallSourceInfo` returns what this expects on a real device, and therefore whether the check is actually skipped | **UNVERIFIED — and it is asserted to a third party.** The IzzyOnDroid request in [`docs/store/`](store/izzyondroid-request.md) tells them the copy they serve never fetches a binary. One command settles it, and it does not need F-Droid installed: `adb install -i org.fdroid.fdroid -r Relay-android-arm64-v8a.apk`, launch, and the activity log must read `Updates are the installer's job, not ours installer=org.fdroid.fdroid`. Reinstall without `-i` afterwards and the update banner must come back |
 | **That the proxy scan finds a real VPN's port on a real phone** (`ProxyScan`, 2.8.8) | The JVM suite drives the probe against fake servers over real loopback sockets — granted, refused, auth-demanding, accepts-and-never-answers, nothing listening — so the protocol and the refusals are covered. What CI has no copy of is a phone with a VPN client on it | **PARTIALLY VERIFIED.** The exact byte sequence `ProxyScan` sends was mirrored in Python and run against Oblivion's own port through `adb forward` on 2026-09-16: `1819` → granted, bound `127.0.0.1:33311`; `1820` → read timeout, correctly refused. **The Kotlin itself has not run on the phone**, so what is unproven is the app reaching loopback from its own UID and the line appearing under the field |
 | **That the Shizuku helper gets a PC through on a real phone** (`net/lan`, ADR-0013) | Proved on the API 30 and 34 emulators with the real Shizuku and Shevery servers, a full-tunnel `VpnService`, and lockdown. The tethered link there is a virtual pair, permission was given with `pm grant`, and the server was started by adb | **NOT TESTED.** Needs a phone with a real VPN app: over Wi-Fi, its own hotspot and USB tethering; Shizuku started by wireless debugging; the permission asked for from Relay's own switch; and other Android versions and makers |
+| **That Relay's own helper works on a real phone, and outlives the cable** (ADR-0017) | Proved on the API 30 and 34 emulators: started by the Windows app's own code through the real adb server, under a full-tunnel `VpnService` and lockdown, and still there after that server was stopped | **NOT TESTED.** An emulator has no USB. Restarting adbd ends the helper, and a phone in file transfer mode may do that when the cable comes out. Needs a phone with a real VPN app: unplug in both "No data transfer" and "File transfer" mode, then lock the screen for an hour, then connect again |
 | **That the USB cable gets a PC through on a real phone** (`AdbCable`, ADR-0014) | Proved in two halves: the phone's on the API 30 and 34 emulators over the real adb server, under a full-tunnel `VpnService` and lockdown; the PC's on a Windows runner with a real adapter. No run had both, and an emulator has no USB | **NOT TESTED.** Needs a phone with USB debugging on, a data cable and the Windows app: the button; the automatic turn to the cable with a strict VPN on, including the second Windows prompt; pulling the cable and plugging it back in; a PC port the phone reports as a charger; Windows without adb installed |
 | **DNS over HTTPS, port forwards, traffic caps and the ping relay** (ADR-0015) | The Go suite runs each through a real tunnel on loopback, except that no test measures a speed cap | **NOT TESTED** on a phone |
 | **Wi-Fi Direct** (`WifiDirectLink`, ADR-0015) | Nothing. An emulator has no Wi-Fi Direct | **NOT TESTED.** Needs a phone: the button, the permission, joining from Windows with the passphrase, and the group being taken away |
@@ -682,6 +683,23 @@ button do not reach it. The item lives in a WinUI `MenuFlyout` on an
 `H.NotifyIcon`, and a synthesised right-click on the Windows 11 notification
 overflow does not open it; clicking by coordinate hit the neighbouring app's
 icon instead. Same blocker as the window's own controls, one row up.
+
+### What each helper costs in memory — emulators, 2026-12-26
+
+Proportional set size (PSS) in MB, while a PC is served under a full-tunnel VPN, on the
+debug build. The parts are rounded. `vpn-lab.sh` prints it on every E2E run; these are from runs 51996903689
+and 51999050153.
+
+| | Android 11, own | Android 11, Shizuku | Android 14, own | Android 14, Shizuku |
+|---|---|---|---|---|
+| Relay | 123 | 123 | 126 | 127 |
+| The helper | 40 | 42 | 81 | 84 |
+| Waiting beside it | 1 (the starter) | 45 (Shizuku's server and app) | 1 (the starter) | 53 (Shizuku's server and app) |
+| **Total** | **164** | **211** | **208** | **263** |
+
+When Relay is not sharing, or no VPN is around it, its own helper is gone and 1 to 3 MB
+stay. Shizuku stays as it is. A phone's numbers will differ, and nobody has shown that
+this keeps Android from closing a VPN app.
 
 ### 2.13.1 with real VPN apps — reported by a tester (2026-12-26)
 
