@@ -617,3 +617,32 @@ func throughputOnce(t *testing.T, address string) float64 {
 	}
 	return float64(size) / elapsed / (1 << 20)
 }
+
+// Windows files a network under its adapter's identity. A new one on every
+// connection is how a user came to have a network called "Relay 9" (#204).
+func TestReconnectingIsTheSameNetworkToWindows(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	identity := func() windows.GUID {
+		// Killed at once and started again at once: the old adapter may still be going.
+		defer startProtectedTunnel(t, "RelayTestSame", "1.1.1.1")()
+		adapter, err := net.InterfaceByName("RelayTestSame")
+		if err != nil {
+			t.Fatal(err)
+		}
+		luid, err := winipcfg.LUIDFromIndex(uint32(adapter.Index))
+		if err != nil {
+			t.Fatal(err)
+		}
+		guid, err := luid.GUID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *guid
+	}
+	first, second := identity(), identity()
+	if first != second || first != *adapterGUID("RelayTestSame") {
+		t.Errorf("the adapter was %s and then %s", first, second)
+	}
+}

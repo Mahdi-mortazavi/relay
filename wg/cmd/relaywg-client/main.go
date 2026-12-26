@@ -29,6 +29,8 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -287,7 +289,9 @@ func run(cfg runConfig) error {
 		fmt.Fprintf(os.Stderr, "WireGuard-over-TCP bridge active via %s -> %s\n", bridge.LocalEndpoint(), cfg.wgTcpBridge)
 	}
 
-	adapter, err := tun.CreateTUN(cfg.name, mtu)
+	// Always the same identity, or Windows takes every connection for a network it
+	// has never seen: "Relay 9", asked about and probed from scratch (#204).
+	adapter, err := tun.CreateTUNWithRequestedGUID(cfg.name, adapterGUID(cfg.name), mtu)
 	if err != nil {
 		return fmt.Errorf("could not create the %q adapter (Administrator required): %w", cfg.name, err)
 	}
@@ -556,6 +560,16 @@ func lastHandshakeUnix(dev *device.Device) int64 {
 		return seconds
 	}
 	return 0
+}
+
+func adapterGUID(name string) *windows.GUID {
+	sum := sha256.Sum256([]byte("Relay adapter " + name))
+	return &windows.GUID{
+		Data1: binary.LittleEndian.Uint32(sum[0:]),
+		Data2: binary.LittleEndian.Uint16(sum[4:]),
+		Data3: binary.LittleEndian.Uint16(sum[6:]),
+		Data4: [8]byte(sum[8:16]),
+	}
 }
 
 func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []netip.Prefix) error {

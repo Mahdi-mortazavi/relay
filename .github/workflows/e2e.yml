@@ -192,6 +192,7 @@ jobs:
             'TestLeakProtectionInstallsUDPBlocks',                # including the UDP blocks no probe can observe
             'TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS', # exclusions open a CIDR, never DNS
             'TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS',     # printers and shares work; DNS still never escapes
+            'TestReconnectingIsTheSameNetworkToWindows',          # one network to Windows, not a new one every time
             'TestTurningProtectionOffClearsAnEarlierLockdown',    # a crash's kill switch does not outlive the choice
             'TestALineReachesTheAppWhileTheClientWaitsForACommand' # PEER-LOST is not held back by the pending read
           )
