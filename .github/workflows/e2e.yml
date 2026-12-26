@@ -250,6 +250,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The host half of the VPN tests is a small Go program (wg/cmd/vpnlab).
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
+          cache-dependency-path: wg/go.sum
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 

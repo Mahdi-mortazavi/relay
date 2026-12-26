@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The test APK doubles as a VPN app: another UID, a real VpnService, a real
+  full tunnel that captures Relay the way any VPN app on a phone does. It is
+  never part of the app people install.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <service
+            android:name="io.relay.app.testvpn.TestVpn"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
+        <!-- Driven with `am broadcast`; the answer comes back as result data. -->
+        <receiver
+            android:name="io.relay.app.testvpn.TestVpnControl"
+            android:exported="true" />
+
+        <!-- Only a device owner may switch lockdown on without a person. -->
+        <receiver
+            android:name="io.relay.app.testvpn.TestVpnAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/test_vpn_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

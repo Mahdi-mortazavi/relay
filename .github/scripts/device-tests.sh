@@ -63,6 +63,10 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 adb shell run-as "$PKG" rm -rf "$EVIDENCE" 2>/dev/null || true
 echo "::endgroup::"
 
+echo "::group::VPN experiment"
+.github/scripts/vpn-explore.sh "$OUT" || true
+echo "::endgroup::"
+
 echo "::group::Instrumented tests"
 # The host-harness test needs the host side of the workflow driving it; it runs
 # in the cross-platform job instead.
