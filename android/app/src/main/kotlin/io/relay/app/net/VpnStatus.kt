@@ -50,7 +50,7 @@ object VpnStatus {
     fun isRelayIsolated(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
-        if (true) return false // The lab has to see this fail first.
+        if (!isRelayInsideVpn(context)) return false
         val routes = cm.activeNetwork?.let(cm::getLinkProperties)?.routes ?: return false
         return isolates(
             sdk = Build.VERSION.SDK_INT,
