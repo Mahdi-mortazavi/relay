@@ -61,7 +61,7 @@ class LanCarrier(
 
     @Synchronized
     fun listen(addresses: List<String>): List<String> {
-        for (address in stands.keys - addresses.toSet()) stands.remove(address)?.close()
+        for (address in stands.keys - addresses.toSet()) stands.remove(address)?.end()
         for (address in addresses) {
             if (stands[address]?.closed == false) continue
             val link = linkOf(address) ?: continue
@@ -137,6 +137,7 @@ class LanCarrier(
         var beacon: ByteArray? = null
 
         private val held = mutableListOf<Closeable>()
+        private val workers = mutableListOf<Thread>()
         private val flows = ConcurrentHashMap<SocketAddress, DatagramSocket>()
 
         private val tunnel: DatagramSocket
@@ -169,12 +170,24 @@ class LanCarrier(
         }
 
         /** Any of the three stopping means the address is going: give it all up, and be asked again. */
-        private fun serve(name: String, work: () -> Unit) = background(name) {
-            try {
-                work()
-            } finally {
-                close()
+        private fun serve(name: String, work: () -> Unit) {
+            workers += background(name) {
+                try {
+                    work()
+                } finally {
+                    close()
+                }
             }
+        }
+
+        /**
+         * Closes, and waits until the ports are free: a thread still inside
+         * accept() holds its port for a moment after the socket is closed, and
+         * Relay may be about to take that port back.
+         */
+        fun end() {
+            close()
+            workers.forEach { it.join(END_MS) }
         }
 
         fun pcBehind(flowPort: Int): String? =
@@ -302,6 +315,7 @@ class LanCarrier(
         private const val MAX_FLOWS_PER_PC = 16
         private const val MAX_PAIRINGS_PER_PC = 4
         private const val CONNECT_MS = 3_000
+        private const val END_MS = 500L
 
         /** Past the minute the person has to answer the prompt. */
         private const val PAIRING_MS = 90_000

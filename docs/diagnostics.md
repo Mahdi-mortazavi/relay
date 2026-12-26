@@ -85,6 +85,19 @@ On Windows, `Kill switch on — …` at connect and `The phone stopped answering
 kill switch holding traffic` mean the laptop's internet was deliberately held,
 not broken.
 
+## Whether the Shizuku helper stood in
+
+With **Use Shizuku when a VPN blocks the PC** on, one of these follows the endpoint
+coming up (ADR-0013):
+
+| Line | Meaning |
+|---|---|
+| `LAN helper carries the PC's packets` | The PC talks to the helper. `Reply path checked` is about Relay's own sockets and says nothing about this session |
+| `LAN helper not running; Relay answers the PC itself` | `shizuku` says why: `NOT_RUNNING`, `ROOT`, `NEEDS_PERMISSION`. `READY` means Shizuku was there but the helper did not start, or could not take the ports |
+| `LAN helper is gone; Relay answers the PC itself` | It ended mid-session, usually because Shizuku stopped. Under a strict VPN the PC is now cut off |
+
+No line at all means the switch was off.
+
 ## Checking whether anything crosses the tunnel
 
 **Not with `ping`.** Relay forwards TCP and UDP and nothing else — there is no

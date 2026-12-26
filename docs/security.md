@@ -22,6 +22,14 @@ is exactly why the prompt exists.
 
 WireGuard keys in Full Mode are generated **per pairing** and discarded on disconnect — nothing long-lived to steal.
 
+### The Shizuku helper
+
+Off unless the person turns it on. It runs under the shell's UID, holds no keys and
+has no call that does anything but carry the PC's packets. Its binder goes to Relay
+alone, and it proves itself to Relay with a random token made for each session, so
+no other app on the phone can ask to pair in a PC's name. Details:
+[ADR-0013](adr/0013-shizuku-lan-helper.md).
+
 ## Upgrade path (designed now, implemented later)
 
 Pairing sits behind a `PairingStrategy` interface and the payload is versioned (`v`), so stronger schemes slot in without touching transport code:

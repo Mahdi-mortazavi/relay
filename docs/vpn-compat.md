@@ -86,7 +86,7 @@ numbers stay equal.
 
 This still does not help group 3, where `accept()` never returns and so no
 configuration is ever taken. Nothing inside the app can: the fix there is one of
-the two settings below.
+the two settings below, or the Shizuku helper.
 
 ### What Android does with a PC's packet
 
@@ -126,6 +126,30 @@ What follows:
 - Accepted TCP connections need nothing. Android marks what arrives, the socket
   inherits the mark, and the mark skips the VPN.
 - What Relay sends *out* entered the VPN in every row.
+
+### The Shizuku helper (ADR-0013)
+
+The first two rows are what the helper is for. It is off by default, under
+**Advanced → Use Shizuku when a VPN blocks the PC**, and needs
+[Shizuku](https://shizuku.rikka.app/) or its fork Shevery running, started with
+adb or wireless debugging. A small part of Relay then runs under the shell's UID,
+takes the PC's packets on the LAN and hands them to Relay. The VPN and lockdown
+stay as they are, and the PC's traffic still leaves through the VPN.
+[ADR-0013](adr/0013-shizuku-lan-helper.md) says what it can and cannot do.
+
+`.github/scripts/shizuku-e2e.sh` measures it on every E2E run on the two emulators,
+with the real servers: a PC that probes, pairs, handshakes and gets an answer to a
+packet that went out through the VPN.
+
+| | Without the helper | With it |
+|---|---|---|
+| Default-route VPN | the PC cannot pair | works |
+| Lockdown | the PC cannot pair | works |
+| Lockdown, on a link in Android's own "local" network, as tethering is | the PC cannot pair | works |
+
+That last link is a virtual pair, not a real hotspot or cable. No real phone and
+no real VPN app was measured, so this is not a promise about either. Port
+forwards into the PC do not go through the helper, and the VPN still blocks them.
 
 ### Two settings worth trying before anything else
 
