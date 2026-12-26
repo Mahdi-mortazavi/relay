@@ -7,7 +7,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.net.VpnService;
+import android.net.Uri;
+import android.os.Binder;
+import android.os.Bundle;
 import android.os.IBinder;
+import android.os.Parcel;
+import android.os.RemoteException;
+
+import java.net.Socket;
 
 /**
  * The switch for {@link TestVpn}:
@@ -46,6 +53,15 @@ public final class TestVpnControl extends BroadcastReceiver {
                     policy(context).clearDeviceOwnerApp(context.getPackageName());
                     setResultData("unlocked");
                     break;
+                case "ASK_HELPER":
+                    setResultData(askRelay(context));
+                    break;
+                case "TOUCH_STARTER":
+                    touchStarter();
+                    break;
+                case "USE_HELPER":
+                    setResultData(use(intent.getBundleExtra("helper").getBinder("binder")));
+                    break;
                 default:
                     setResultData("error: unknown action " + action);
             }
@@ -80,6 +96,63 @@ public final class TestVpnControl extends BroadcastReceiver {
             result.setResultData("error: could not bind");
             result.finish();
         }
+    }
+
+    // --- another app on the phone, after Relay's own helper (ADR-0017) ------------
+
+    /** Relay's provider, asked as a PC would ask it and offered a helper of our own. */
+    private static String askRelay(Context context) {
+        for (String method : new String[] {"ask", "await", "attach"}) {
+            Bundle ours = new Bundle();
+            ours.putBinder("helper", new Binder());
+            try {
+                context.getContentResolver().call(Uri.parse("content://io.relay.app.helper"), method, null, ours);
+                return "let in: " + method;
+            } catch (SecurityException e) {
+                // As it should be.
+            }
+        }
+        return "refused";
+    }
+
+    private void touchStarter() {
+        PendingResult result = goAsync();
+        new Thread(() -> {
+            try (Socket socket = new Socket("127.0.0.1", 47656)) {
+                result.setResultData("touched");
+            } catch (Exception e) {
+                result.setResultData("error: " + e);
+            }
+            result.finish();
+        }).start();
+    }
+
+    /** open, listen and destroy, by number: this APK does not have the interface. */
+    private static String use(IBinder helper) throws RemoteException {
+        StringBuilder said = new StringBuilder();
+        for (int call : new int[] {1, 2, 16777114}) {
+            Parcel in = Parcel.obtain();
+            Parcel out = Parcel.obtain();
+            try {
+                in.writeInterfaceToken("io.relay.app.net.lan.ILanHelper");
+                if (call == 1) {
+                    in.writeInt(9);
+                    in.writeInt(9);
+                    in.writeByteArray(new byte[32]);
+                } else if (call == 2) {
+                    in.writeStringArray(new String[] {"10.0.2.15"});
+                }
+                helper.transact(IBinder.FIRST_CALL_TRANSACTION + call, in, out, 0);
+                out.readException();
+                said.append("let-in ");
+            } catch (SecurityException e) {
+                said.append("refused ");
+            } finally {
+                in.recycle();
+                out.recycle();
+            }
+        }
+        return said.toString().trim();
     }
 
     private static DevicePolicyManager policy(Context context) {

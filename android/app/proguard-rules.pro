@@ -13,3 +13,6 @@
 # Shizuku creates the LAN helper by name, in another process, through this
 # constructor. Nothing in the app refers to it, so R8 would remove it.
 -keep class io.relay.app.net.lan.LanHelper { <init>(android.content.Context); }
+
+# The PC starts this one by name too, over the cable (ADR-0017).
+-keep class io.relay.app.net.lan.HelperMain { public static void main(java.lang.String[]); }

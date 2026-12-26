@@ -57,6 +57,7 @@ import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
@@ -103,6 +104,8 @@ internal fun AdvancedSection(
     onRemoveInboundForward: (String, Int) -> Unit = { _, _ -> },
     adbBridgeEnabled: Boolean = true,
     onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
+    ownHelper: Boolean = false,
+    onSetOwnHelper: (Boolean) -> Unit = {},
     lanHelper: Boolean = false,
     onSetLanHelper: (Boolean) -> Unit = {},
     shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
@@ -341,6 +344,8 @@ internal fun AdvancedSection(
                     onRemoveInboundForward = onRemoveInboundForward,
                     adbBridgeEnabled = adbBridgeEnabled,
                     onSetAdbBridgeEnabled = onSetAdbBridgeEnabled,
+                    ownHelper = ownHelper,
+                    onSetOwnHelper = onSetOwnHelper,
                     lanHelper = lanHelper,
                     onSetLanHelper = onSetLanHelper,
                     shizuku = shizuku,
@@ -531,6 +536,8 @@ private fun PowerUserControls(
     onRemoveInboundForward: (String, Int) -> Unit,
     adbBridgeEnabled: Boolean,
     onSetAdbBridgeEnabled: (Boolean) -> Unit,
+    ownHelper: Boolean,
+    onSetOwnHelper: (Boolean) -> Unit,
     lanHelper: Boolean,
     onSetLanHelper: (Boolean) -> Unit,
     shizuku: ShizukuLink.State,
@@ -611,12 +618,21 @@ private fun PowerUserControls(
             color = glass.textTertiary,
         )
 
+        if (OwnHelper.supported) {
+            ToggleOptionChip(stringResource(R.string.own_helper_toggle), ownHelper, onSetOwnHelper)
+            Text(
+                stringResource(if (telemetry.ownHelper) R.string.own_helper_active else R.string.own_helper_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = glass.textTertiary,
+            )
+        }
+
         ToggleOptionChip(stringResource(R.string.lan_helper_toggle), lanHelper, onSetLanHelper)
         Text(
             stringResource(
                 when {
                     !lanHelper -> R.string.lan_helper_hint
-                    telemetry.lanHelper -> R.string.lan_helper_active
+                    telemetry.lanHelper && !telemetry.ownHelper -> R.string.lan_helper_active
                     shizuku == ShizukuLink.State.READY -> R.string.lan_helper_ready
                     shizuku == ShizukuLink.State.NEEDS_PERMISSION -> R.string.lan_helper_needs_permission
                     shizuku == ShizukuLink.State.ROOT -> R.string.lan_helper_root

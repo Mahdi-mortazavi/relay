@@ -2,6 +2,7 @@ package io.relay.app.service
 
 import android.content.Context
 import io.relay.app.core.QrPayloadCodec
+import io.relay.app.net.lan.OwnHelper
 import java.net.URI
 
 /**
@@ -94,8 +95,15 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_LAN_HELPER, false)
         set(value) = prefs.edit().putBoolean(KEY_LAN_HELPER, value).apply()
 
+    /** What the person said to a PC starting Relay's own helper over the cable (ADR-0017). */
+    var ownHelper: OwnHelper.Consent
+        get() = OwnHelper.Consent.entries.find { it.name == prefs.getString(KEY_OWN_HELPER, null) }
+            ?: OwnHelper.Consent.UNASKED
+        set(value) = prefs.edit().putString(KEY_OWN_HELPER, value.name).apply()
+
     companion object {
         private const val KEY_LAN_HELPER = "lan_helper"
+        private const val KEY_OWN_HELPER = "own_helper"
         private const val KEY_LAST_START = "last_start"
         private const val KEY_TRUSTED = "trusted_devices"
         private const val KEY_AUTOMATIC_ROUTE = "automatic_route"

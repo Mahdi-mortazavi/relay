@@ -130,6 +130,16 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Where a PC on the USB cable asks for Relay's own helper, and where the
+             helper introduces itself (ADR-0017). The same permission, for the same
+             reason, and the provider checks that the caller is the shell. -->
+        <provider
+            android:name=".net.lan.HelperProvider"
+            android:authorities="${applicationId}.helper"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 
 </manifest>

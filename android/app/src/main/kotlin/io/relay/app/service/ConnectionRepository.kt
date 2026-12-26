@@ -65,8 +65,10 @@ object ConnectionRepository {
         val path: io.relay.app.core.PcPath = io.relay.app.core.PcPath.NETWORK,
         /** Whether a connected PC is on the USB cable. */
         val pcOnCable: Boolean = false,
-        /** Whether the Shizuku helper stands on the LAN for this phone (ADR-0013). */
+        /** Whether a helper stands on the LAN for this phone (ADR-0013). */
         val lanHelper: Boolean = false,
+        /** Whether it is Relay's own, started over the cable (ADR-0017). */
+        val ownHelper: Boolean = false,
         val wifiDirect: io.relay.app.net.WifiDirectLink.State = io.relay.app.net.WifiDirectLink.State.Inactive,
     )
 

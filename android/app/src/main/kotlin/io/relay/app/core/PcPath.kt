@@ -8,7 +8,7 @@ enum class PcPath {
     /** Over the network, with nothing known to be in the way. */
     NETWORK,
 
-    /** Over the network through the Shizuku helper, which the VPN does not catch (ADR-0013). */
+    /** Over the network through a helper that the VPN does not catch (ADR-0013, ADR-0017). */
     HELPER,
 
     /** Relay is inside a VPN, which may stop the PC on the network. The cable is ready if it does. */

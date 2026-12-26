@@ -10,6 +10,7 @@ import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
@@ -154,6 +155,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settings.lanHelper = enabled
         _lanHelper.value = enabled
         if (enabled) ShizukuLink.requestPermission()
+    }
+
+    private val _ownHelper = MutableStateFlow(settings.ownHelper == OwnHelper.Consent.ALLOWED)
+    val ownHelper: StateFlow<Boolean> = _ownHelper.asStateFlow()
+
+    init {
+        // The answer to a PC's question changes it from outside this screen.
+        viewModelScope.launch {
+            OwnHelper.consent.collect { _ownHelper.value = settings.ownHelper == OwnHelper.Consent.ALLOWED }
+        }
+    }
+
+    /** Turning it off also ends what is waiting for Relay as the shell (ADR-0017). */
+    fun setOwnHelper(enabled: Boolean) {
+        settings.ownHelper = if (enabled) OwnHelper.Consent.ALLOWED else OwnHelper.Consent.DENIED
+        _ownHelper.value = enabled
+        if (!enabled) OwnHelper.dismiss()
     }
 
     fun refreshPreFlight() {

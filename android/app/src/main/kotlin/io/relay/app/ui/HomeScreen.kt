@@ -52,6 +52,7 @@ import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
@@ -92,6 +93,10 @@ fun HomeScreen(
      * could not prove the one it sent.
      */
     pendingClientCanTrust: Boolean = false,
+    /** A PC on the cable that asks to start Relay's own helper, or null (ADR-0017). */
+    helperQuestion: OwnHelper.Question? = null,
+    ownHelper: Boolean = false,
+    onSetOwnHelper: (Boolean) -> Unit = {},
     onApproveClientAlways: () -> Unit = {},
     /** The computers the person chose "Always allow" for, most recent first. */
     trustedDevices: List<TrustedDevice> = emptyList(),
@@ -249,6 +254,7 @@ fun HomeScreen(
                 quotaMb, onSetQuotaMb,
                 inboundForwardsSpec, onAddInboundForward, onRemoveInboundForward,
                 adbBridgeEnabled, onSetAdbBridgeEnabled,
+                ownHelper, onSetOwnHelper,
                 lanHelper, onSetLanHelper, shizuku,
                 telemetry,
             )
@@ -264,6 +270,8 @@ fun HomeScreen(
                 onAnswer = onApproveClient,
                 onAlways = onApproveClientAlways,
             )
+        } else if (helperQuestion != null) {
+            HelperDialog(helperQuestion.pc) { OwnHelper.answer(helperQuestion, it) }
         }
     }
 }

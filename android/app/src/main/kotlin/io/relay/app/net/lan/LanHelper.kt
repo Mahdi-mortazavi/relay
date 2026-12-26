@@ -15,16 +15,19 @@ import java.net.NetworkInterface
 import kotlin.system.exitProcess
 
 /**
- * The part of Relay that Shizuku runs as the shell's UID (ADR-0013).
+ * The part of Relay that runs as the shell's UID, started by Shizuku (ADR-0013) or
+ * over the cable by a PC (ADR-0017, [HelperMain]).
  *
  * A VPN that captures Relay does not isolate the shell, so a PC's packets reach
  * this process. That is all it is for: it holds LAN sockets and a [LanCarrier],
- * and has no other call. Shizuku creates it by name in a process of its own and
- * hands its binder to Relay alone; [onlyRelay] checks that again.
+ * and has no other call. Its binder goes to Relay alone; [onlyRelay] checks that
+ * on every call.
  */
-class LanHelper(context: Context) : ILanHelper.Stub() {
+class LanHelper(private val owner: Int) : ILanHelper.Stub() {
 
-    private val owner = context.applicationInfo.uid
+    /** Shizuku creates it by name, through this one. */
+    constructor(context: Context) : this(context.applicationInfo.uid)
+
     private var carrier: LanCarrier? = null
 
     @Synchronized
