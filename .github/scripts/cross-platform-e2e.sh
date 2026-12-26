@@ -47,7 +47,7 @@ trap release_device EXIT
 echo "::group::Start the phone's sharing session"
 adb shell run-as "$PKG" rm -f "${EVIDENCE}/ready" "${EVIDENCE}/host-done" >/dev/null 2>&1 || true
 adb shell am instrument -w \
-  -e annotation io.relay.app.e2e.HostHarness \
+  -e class io.relay.app.e2e.CrossPlatformSessionTest \
   "${TEST_PKG}/${RUNNER}" > "${OUT}/device-harness.log" 2>&1 &
 INSTRUMENTATION_PID=$!
 
@@ -93,6 +93,7 @@ RELAY_PAIRING_PORT="${HOST_PORT}" \
 RELAY_HOST_ALIAS="10.0.2.2" \
   dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj \
     --configuration Release \
+    --filter "Category!=Cable" \
     --logger "trx;LogFileName=cross-platform.trx" \
     --results-directory "${OUT}"
 HOST_RESULT=$?

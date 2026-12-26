@@ -2,24 +2,15 @@
 
 How Relay composes with the VPN already running on the Android phone.
 
-- **Fast Mode (SOCKS5):** the proxy opens ordinary sockets on the phone; Android routes them through the active system VPN like any app traffic. No interaction with `VpnService` at all.
-- **Full Mode (WireGuard):** uses `VpnService`-adjacent machinery; interactions with the user's existing VPN app are non-trivial and will be documented here.
+Relay does not use Android's VPN slot, so it never competes with the VPN app for it.
+The PC's traffic leaves the phone through ordinary sockets, which follow the phone's
+default network, and that is the VPN while one is up. Relay can also hand the traffic
+to the VPN app's own local proxy ([ADR-0010](adr/0010-forward-through-a-local-proxy.md),
+[ADR-0011](adr/0011-automatic-route.md)). The hard part is the other direction: whether
+the PC's packets reach Relay at all, which is what the rest of this page is about.
 
-## Why Fast Mode is VPN-agnostic by design
-
-The SOCKS5 server ([ADR-0006](adr/0006-in-repo-socks5-server.md)) forwards each
-request by opening a **plain outbound socket** on the phone and resolving domain
-names **on the phone**. Android's routing table sends those sockets and that DNS
-through whatever network is currently the system default — and when a VPN is up,
-the VPN *is* the default network. So the laptop's traffic inherits the phone's
-VPN without Relay integrating with any VPN API. There is no `VpnService` use in
-Fast Mode, which is exactly why it composes with arbitrary VPN apps: Relay never
-competes for the single system VPN slot.
-
-The one thing worth surfacing to the user is the *absence* of a VPN — if no VPN
-transport is active when sharing starts, Relay shows the non-blocking
-`NO_VPN_ACTIVE` advisory (`VpnStatus` checks `NetworkCapabilities.TRANSPORT_VPN`),
-because the user may have intended to share a VPN that is off.
+If no VPN is up when sharing starts, Relay shows the advisory `NO_VPN_ACTIVE`, because
+the person may have meant to share one.
 
 ## What people actually report
 
@@ -75,7 +66,8 @@ the phone actually observes:
 2. the WireGuard endpoint has recorded **no completed handshake** in the
    20 seconds since.
 
-Inbound still arrives under a capture; what a capture eats is the reply. "It
+When inbound arrives under a capture (it does not always, see below), what the
+capture eats is the reply. "It
 asked and nothing came back" is therefore the exact signature of this fault and
 of nothing else. The 20 seconds are `handshakeTimeout` in
 `wg/cmd/relaywg-client/main.go`, so the phone's banner appears at the same
@@ -84,8 +76,111 @@ phone is saying so on its own screen. `HandshakeWatchTest` asserts the two
 numbers stay equal.
 
 This still does not help group 3, where `accept()` never returns and so no
-configuration is ever taken. Nothing inside the app can: the fix there is one of
-the two settings below.
+configuration is ever taken. Nothing the app does on the LAN can: the fix there is
+one of the two settings below, the Shizuku helper, or a USB cable. The PC says so
+(`ERR_PHONE_SEEN_NOT_REACHED`), because it hears a phone that does not answer, and
+it tries the cable by itself.
+
+### What Android does with a PC's packet
+
+Measured 2026-12-26 on emulators (Android 11 on Linux 5.4, Android 14 on Linux
+6.1) with a real `VpnService` capturing Relay and a listener running as Relay's
+own UID. `.github/scripts/vpn-reply-path.sh` repeats it on every E2E run and fails
+if a platform behaves differently. Not measured on a real phone.
+
+| The VPN | The PC's packet | Ordinary UDP answer | UDP answer that names its interface | Ordinary TCP answer |
+|---|---|---|---|---|
+| Takes the default route (`0.0.0.0/0`) | **dropped before Relay sees it** | — | — | — |
+| Lockdown | **dropped before Relay sees it** | — | — | — |
+| Covers everything as `0.0.0.0/1` + `128.0.0.0/1` | arrives | goes into the VPN | reaches the PC | reaches the PC |
+| Takes the default route and calls `allowBypass` | arrives | goes into the VPN | reaches the PC | reaches the PC |
+| Leaves the LAN out (its routes skip it, or `excludeRoute` on Android 13+) | arrives | reaches the PC | reaches the PC | reaches the PC |
+
+In the first two rows a listener under another UID (the shell's) got the PC's
+packets on the same link at the same moment. Android isolates the apps inside
+such a VPN: a packet filter keyed on UID (`IIF_MATCH` in `dumpsys connectivity
+trafficcontroller`) discards whatever did not come in through the tunnel.
+`requiresVpnIsolation` in AOSP's `ConnectivityService` holds the conditions; it
+is in Android 10 and not in 9.
+
+What follows:
+
+- **This is group 3.** No SYN reaches Relay, so there is no `accept()`, no prompt
+  and no warning. The reply path is not involved.
+- **Turning lockdown off is not enough** under a VPN that takes the default route.
+- **A VPN that leaves the LAN out needs nothing from Relay**, and the PC still gets
+  the VPN. That is what "allow local network access" does.
+- **Naming the interface is a partial improvement, not the VPN fix.** Relay's
+  WireGuard answers and probe answers leave by the interface the PC's packet came in
+  on (`IP_PKTINFO` in `wg/bind_linux.go`, `IP_UNICAST_IF` in `Beacon.kt`). That
+  covers the `/1` and `allowBypass` rows, and should cover phones whose kernel has no
+  such filter. The SM-A307FN measured below, where inbound did arrive, is probably
+  one of those; that is inferred, not checked. The first two rows are unchanged: there
+  is nothing to answer. `SO_BINDTODEVICE` would be refused before Linux 5.7.
+- `.github/scripts/shizuku-e2e.sh` runs a whole PC session in the `/1` and
+  `allowBypass` rows. Before the change it paired and never handshook.
+- Accepted TCP connections need nothing. Android marks what arrives, the socket
+  inherits the mark, and the mark skips the VPN.
+- What Relay sends *out* entered the VPN in every row.
+
+### The Shizuku helper (ADR-0013)
+
+The first two rows are what the helper is for. It is off by default, under
+**Advanced → Use Shizuku when a VPN blocks the PC**, and needs
+[Shizuku](https://shizuku.rikka.app/) or its fork Shevery running, started with
+adb or wireless debugging. A small part of Relay then runs under the shell's UID,
+takes the PC's packets on the LAN and hands them to Relay. The VPN and lockdown
+stay as they are, and the PC's traffic still leaves through the VPN.
+[ADR-0013](adr/0013-shizuku-lan-helper.md) says what it can and cannot do.
+
+`.github/scripts/shizuku-e2e.sh` measures it on every E2E run on the two emulators,
+with the real servers: a PC that probes, pairs, handshakes and gets an answer to a
+packet that went out through the VPN.
+
+| | Without the helper | With it |
+|---|---|---|
+| Default-route VPN | the PC cannot pair | works |
+| Lockdown | the PC cannot pair | works |
+| Lockdown, on a link in Android's own "local" network, as tethering is | the PC cannot pair | works |
+
+That last link is a virtual pair, not a real hotspot or cable. No real phone and
+no real VPN app was measured, so this is not a promise about either. Port
+forwards into the PC do not go through the helper, and the VPN still blocks them.
+
+### The USB cable (ADR-0014)
+
+`adb forward` ends on the phone's loopback, which neither the VPN's filter nor
+lockdown covers. The PC still gets the VPN, because Relay sends its traffic out as
+it always does. It needs a cable that carries data, USB debugging on the phone, and
+adb on the PC (`winget install Google.PlatformTools`; Relay does not download it).
+
+The Windows app opens and closes the forwards itself. It uses the cable when someone
+presses **Connect by USB cable**, and by itself when the phone cannot be reached on
+the network. The same E2E script measures it on the two emulators, with the code the
+app uses and the real adb server, in one session where the PC is turned away on the
+network first:
+
+| | On the network | Over `adb forward` |
+|---|---|---|
+| Default-route VPN | the PC cannot pair | works |
+| Lockdown | the PC cannot pair | works |
+
+An emulator has no cable. A real phone, a real USB port, Windows' USB driver for the
+phone and a whole Windows PC on the other end were not measured, and neither was
+speed. [ADR-0014](adr/0014-usb-cable-and-choosing-a-path.md) has the limits.
+
+### Which way Relay takes
+
+| | |
+|---|---|
+| Nothing in the way | the network |
+| Shizuku helper on and running | the network, through the helper |
+| The network fails and the cable is ready | the cable, chosen by the PC |
+| None of these | both apps say so, and what would help |
+
+While it waits for a PC, the phone shows which of these is ready. A VPN without
+lockdown is only said to be *able* to block the PC: the phone cannot read every
+option that decides it.
 
 ### Two settings worth trying before anything else
 
@@ -136,8 +231,8 @@ So the honest order of preference is:
 1. **"Allow local network access" / "LAN access"**, if the VPN app has it. Relay's
    replies escape, its forwarded traffic still goes through the tunnel, and the
    PC gets the VPN. This is the only *VPN* setting that keeps both.
-2. **Turn off lockdown**, which has the same shape: it restores the local-route
-   exemption without taking Relay out of the tunnel.
+2. **Turn off lockdown.** It keeps Relay in the tunnel, but it is enough only when
+   the VPN does not take the default route (see above).
 3. **Exclude Relay per-app, or switch the VPN app to its proxy-only mode** —
    Relay then finds the VPN's local proxy and uses it by itself (2.10.0, see
    below). This is the arrangement that works when the VPN offers no exemption.
@@ -294,9 +389,9 @@ Three rules hold this honest:
   back is exactly the round trip this is meant to remove.
 
 Neither is a Relay setting; Android gives an app inside a VPN no way to opt out
-of either (`Network.bindSocket` fails `EPERM`, `SO_BINDTODEVICE` needs
-`CAP_NET_RAW`). Saying so plainly is better than implying Relay can route around
-a policy the system is enforcing on purpose.
+of either (`Network.bindSocket` fails `EPERM`, and no socket option brings back
+a packet Android has dropped). The helper and the cable go around the LAN filter
+without changing the setting, and what Relay sends out still goes through the VPN.
 
 ## Hardware verification checklist (per VPN app)
 

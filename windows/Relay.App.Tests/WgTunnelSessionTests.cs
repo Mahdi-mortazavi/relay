@@ -38,6 +38,7 @@ public class WgTunnelSessionTests
         private bool _exited;
 
         public bool HasExited => _exited;
+        public int ExitCode { get; init; }
         public void WriteLine(string line) => Written.Add(line);
         public string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
         public void CloseInput()
@@ -199,11 +200,12 @@ public class WgTunnelSessionTests
     {
         // "Could not start the tunnel" would send someone looking at their
         // network for something they did on purpose two seconds earlier.
-        var host = new StubHost(new StubProcess()) { ThrowOnStart = new WgTunnelSession.ElevationDeclined() };
+        var host = new StubHost(new StubProcess()) { ThrowOnStart = new WgTunnelSession.ElevationDeclined(new System.ComponentModel.Win32Exception(1223)) };
         var result = new WgTunnelSession(host).Connect(Params(), "192.168.43.1");
 
         Assert.False(result.Ok);
         Assert.Equal("ERR_WG_ELEVATION_DECLINED", result.ErrorCode);
+        Assert.Equal("Windows error 1223", result.Detail);
     }
 
     [Fact]
@@ -369,11 +371,9 @@ public class WgTunnelSessionTests
         var host = new StubHost(ReadyProcess());
         var excl = new LeakExclusions
         {
-            AllowLan = true,
             AllowDiscovery = true,
             StrictLeakBlock = false,
             PersistKillSwitch = true,
-            ExcludeApps = [@"C:\Tools\helper.exe"],
             ExcludeCidrs = ["198.51.100.12/24"],
         };
 
@@ -383,8 +383,10 @@ public class WgTunnelSessionTests
         Assert.Contains(WgTunnelSession.AllowDiscoveryArgument, args);
         Assert.Contains(WgTunnelSession.DisableStrictLeakBlockArgument, args);
         Assert.Contains(WgTunnelSession.PersistKillSwitchArgument, args);
-        Assert.Contains(@"-exclude-apps C:\Tools\helper.exe", args);
         Assert.Contains("-exclude-cidrs 198.51.100.0/24", args);
+
+        var blocked = WgTunnelSession.Arguments(Params(), exclusions: excl with { BlockLan = true });
+        Assert.DoesNotContain(WgTunnelSession.AllowLanArgument, blocked);
         _ = host;
     }
 
@@ -400,6 +402,129 @@ public class WgTunnelSessionTests
 
         Assert.Equal(WgTunnelSession.DisconnectCommand, process.Written[^1]);
         Assert.True(process.InputClosed);
+    }
+
+    [Fact]
+    public void RefusingToRunUnprotectedIsReportedAsThat()
+    {
+        // "Close any other VPN" would be advice about something else entirely.
+        var process = new StubProcess { Output = new([WgTunnelSession.LeakProtectionFailedLine]) };
+
+        var result = new WgTunnelSession(new StubHost(process)).Connect(Params(), "192.168.1.13");
+
+        Assert.Equal("ERR_WG_LEAK_PROTECTION", result.ErrorCode);
+    }
+
+    [Fact]
+    public void ARejectedConfigurationSaysNothingAboutTheLastHelper()
+    {
+        var session = new WgTunnelSession(new StubHost(ReadyProcess()));
+        Assert.True(session.Disconnect().Ok);
+        Assert.True(session.HelperDied);
+
+        Assert.Equal("ERR_QR_INVALID", session.Connect(Params() with { ServerPublicKey = "x" }, "192.168.1.13").ErrorCode);
+        Assert.False(session.HelperDied);
+    }
+
+    [Fact]
+    public void OnlyThisPersonAndAdministratorsCanOpenThePipeTheKeyGoesThrough()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var pipe = ElevatedTunnelHost.CreatePipe("relay-test-" + Guid.NewGuid().ToString("N"));
+
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var allowed = new List<string>();
+        foreach (System.Security.AccessControl.AuthorizationRule rule in System.IO.Pipes.PipesAclExtensions
+            .GetAccessControl(pipe).GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
+        {
+            allowed.Add(rule.IdentityReference.Value);
+        }
+        Assert.Equal(new[] { me.User!.Value, "S-1-5-32-544" }.Order(), allowed.Order());
+    }
+
+    [Fact]
+    public void AHelperThatDiedByItselfIsNotTakenForACleanStop()
+    {
+        var process = ReadyProcess();
+        var session = new WgTunnelSession(new StubHost(process));
+        Assert.True(session.Connect(Params(), "192.168.1.13").Ok);
+        Assert.True(session.Disconnect().Ok);
+        Assert.False(session.HelperDied);
+
+        // Nothing left to stop: whatever it installed, it did not remove.
+        Assert.True(session.Disconnect().Ok);
+        Assert.True(session.HelperDied);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)] // an ordinary failure says nothing about the filters
+    [InlineData(3, true)] // exitFiltersLeft in wg/cmd/relaywg-client/main.go
+    public void AHelperThatCouldNotRemoveItsFiltersIsNotTakenForACleanStop(int exitCode, bool left)
+    {
+        var process = new StubProcess { Output = new([WgTunnelSession.ReadyLine]), ExitCode = exitCode };
+        var session = new WgTunnelSession(new StubHost(process));
+        Assert.True(session.Connect(Params(), "192.168.1.13").Ok);
+        Assert.True(session.Disconnect().Ok);
+        Assert.Equal(left, session.HelperDied);
+    }
+
+    private static readonly System.Text.Json.JsonElement Addressing =
+        SharedContracts.Json("test-vectors.json").RootElement.GetProperty("wgAddressing");
+
+    private static WgParams WithAddressing(System.Text.Json.JsonElement wg)
+    {
+        string? Text(string name) => wg.TryGetProperty(name, out var value) ? value.GetString() : null;
+        return Params() with
+        {
+            AllowedIps = Text("allowedIps")!,
+            Dns = Text("dns")!,
+            ClientAddress = Text("clientAddress"),
+            ClientIpv6 = Text("clientIpv6"),
+            DnsIpv6 = Text("dnsIpv6"),
+        };
+    }
+
+    [Fact]
+    public void TheTunnelIsAddressedTheWayTheContractSays()
+    {
+        foreach (var vector in Addressing.GetProperty("valid").EnumerateArray())
+        {
+            var process = new StubProcess { Output = new(["READY"]) };
+            var host = new StubHost(process);
+            var name = vector.GetProperty("description").GetString();
+
+            Assert.True(new WgTunnelSession(host).Connect(WithAddressing(vector.GetProperty("wg")), "192.168.1.13").Ok, name);
+
+            var arguments = host.Arguments!.Split(' ');
+            string? After(string flag) => arguments.SkipWhile(a => a != flag).Skip(1).FirstOrDefault();
+            Assert.Equal(vector.GetProperty("address").GetString(), After("-address"));
+            Assert.Equal(vector.GetProperty("routes").GetString(), After("-routes"));
+            Assert.Equal(vector.GetProperty("routes6").GetString(), After("-routes6"));
+            Assert.Equal(After("-routes6") is null, After("-address6") is null);
+        }
+    }
+
+    [Fact]
+    public void AnAddressingFieldThatIsNotAnAddressNeverReachesTheElevatedProcess()
+    {
+        foreach (var vector in Addressing.GetProperty("invalid").EnumerateArray())
+        {
+            var host = new StubHost(new StubProcess { Output = new(["READY"]) });
+            var result = new WgTunnelSession(host).Connect(WithAddressing(vector.GetProperty("wg")), "192.168.1.13");
+
+            var name = vector.GetProperty("description").GetString();
+            Assert.True(result.ErrorCode == "ERR_QR_INVALID", $"{name}: {result.ErrorCode ?? "accepted"}");
+            Assert.True(host.Arguments is null, $"{name}: the helper was started");
+        }
+    }
+
+    [Fact]
+    public void AnArgumentWithAQuoteInItStaysOneArgument()
+    {
+        var args = WgTunnelSession.Arguments(Params(), wgTcpBridgeEndpoint: "a\" -x \"b\\");
+
+        Assert.EndsWith("-wg-tcp-bridge \"a\\\" -x \\\"b\\\\\"", args);
     }
 
     [Fact]

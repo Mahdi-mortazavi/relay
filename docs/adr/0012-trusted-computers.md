@@ -39,7 +39,7 @@ decision made on the wrong network.
   the prompt for a computer that has just proven its key. The prompt for a
   computer that has not is the old one, without that choice.
 - A computer on the list that proves its key skips the prompt. Nothing else
-  about pairing changes: one client per session, per-pairing tunnel keys,
+  about pairing changes: one peer per computer, per-pairing tunnel keys,
   address decisions that last one session.
 - The phone shows the list in Advanced, with a short fingerprint so two
   computers with the same name can be told apart, and removes one or all.

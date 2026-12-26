@@ -13,9 +13,11 @@ When **Block traffic around the tunnel** (`LeakProtection`) is enabled, `relaywg
 | `15` | **Loopback** | `FWP_CONDITION_FLAG_IS_LOOPBACK` (IPv4 & IPv6, connect & recv-accept) | Prevents localhost (`127.0.0.1` / `::1`) breakage; loopback never hits a physical NIC. |
 | `15` | **Relay Tunnel Binary (UDP only)** | `ALE_APP_ID == <install_dir>\relaywg-client.exe` AND `IPPROTO_UDP` | Allows encrypted WireGuard handshakes, keepalives, and roaming to the phone. TCP is **not** exempted. |
 | `15` | **Pinned Tunnel DNS** | `IP_LOCAL_INTERFACE == WinTun LUID` AND `port == 53` (UDP/TCP) AND `remote == resolver` (`1.1.1.1`) | Strictly binds DNS to the WinTun adapter; queries to `1.1.1.1:53` on Wi-Fi/Ethernet are still blocked. |
-| `14` | **Hard Name-Resolution Block** | Blocks UDP/TCP `53` (non-tunnel), UDP `5353` (mDNS), UDP/TCP `5355` (LLMNR), UDP `137` (NetBIOS-NS) | Sits above all user exclusions (`weight 12`) so excluded apps/subnets cannot leak DNS queries. |
-| `12` | **WinTun Adapter (IPv4 only)** | `IP_LOCAL_INTERFACE == WinTun LUID` (`CONNECT_V4` & `RECV_ACCEPT_V4`) | Carries all tunnel IPv4 traffic. IPv6 remains completely blocked. |
-| `12` | **DHCPv4** | UDP `68 <-> 67` (`255.255.255.255` outbound) | Keeps the underlying PC-to-phone Wi-Fi/hotspot/USB lease alive during long sessions. |
+| `14` | **DNS Block** | Blocks UDP/TCP `53` outside the tunnel, always. With **Block local network** on, also UDP `5353` (mDNS), UDP/TCP `5355` (LLMNR) and UDP `137` (NetBIOS-NS) | Sits above the LAN and all user exclusions (`weight 11`), so neither can leak a DNS query. |
+| `13` | **WinTun Adapter** | `IP_LOCAL_INTERFACE == WinTun LUID` (`CONNECT_V4` & `RECV_ACCEPT_V4`) | Carries all tunnel traffic. The IPv6 half is permitted only when the tunnel carries IPv6; otherwise IPv6 is blocked. |
+| `12` | **DNS over TLS/QUIC Block** | `853` to the local network and to every excluded range, always | Below the tunnel, so the same resolver still answers through it; above what is open outside. |
+| `11` | **Local network** | IPv4 `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, and discovery to `224.0.0.0/24`, `239.0.0.0/8`, `255.255.255.255`. Absent with **Block local network** on | Printers, shared folders and remote desktop keep working. Looking up a local name (`nas`, `printer.local`) asks the local network, as it did in 2.12. IPv6 on the local network stays blocked. |
+| `11` | **DHCPv4** | UDP `68 <-> 67` (`255.255.255.255` outbound) | Keeps the underlying PC-to-phone Wi-Fi/hotspot/USB lease alive during long sessions. |
 
 Everything else on every physical or virtual non-tunnel interface—including IPv6, non-tunnel DoH (`443`), DoT (`853`), source-bound sockets, lower-metric adapters, and specific routes—hits the weight `0` **Block All** rule.
 
@@ -23,7 +25,7 @@ Everything else on every physical or virtual non-tunnel interface—including IP
 
 ## 2. Optional User Exclusion List (`Advanced` UI or `exclusions.json`)
 
-You can configure exclusions directly from Relay's Windows **Advanced** panel (**Allow local network (LAN)**, **Allow phone discovery (roaming)**, **Keep kill switch across crashes**, **Browse…** for any `.exe`, editable **Bypassed apps**, and **Bypassed IPs / subnets (CIDR)**) — changes are validated and saved automatically to:
+You can configure exclusions directly from Relay's Windows **Advanced** panel (**Block local network**, **Allow phone discovery (roaming)**, **Keep kill switch across crashes** and **Bypassed IPs / subnets (CIDR)**) — changes are validated and saved automatically to:
 
 ```text
 %LOCALAPPDATA%\Relay\exclusions.json
@@ -35,12 +37,13 @@ You can configure exclusions directly from Relay's Windows **Advanced** panel (*
 
 | Field | Default | Description & Risk Notes |
 |---|---|---|
-| `allowLan` | `false` | Permits IPv4 private/link-local ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`) for local printers, SSH, SMB shares, or NAS devices. **Port 53/5353/5355/137 stays blocked** so your Wi-Fi router cannot intercept DNS. |
-| `allowDiscovery` | `false` | Permits `Relay.App.exe` on **UDP port `47654` only** so Relay can receive pairing beacons and automatically follow your phone if the phone's LAN DHCP IP changes mid-session (`RoamAsync`). Keep `false` on untrusted public Wi-Fi. |
+| `blockLan` | `false` | Blocks the local network too (the row above). Off by default, so printers, SMB shares and RDP work while Relay is connected. DNS on ports `53` and `853` stays inside the tunnel in both states; DNS over HTTPS to a resolver on the local network looks like any other HTTPS there and is not blocked while the network is open. A settings file that cannot be read counts as `true`. |
+| `allowDiscovery` | `true` | Permits `Relay.App.exe` on **UDP port `47654` only** so Relay can receive pairing beacons and automatically follow your phone if the phone's LAN DHCP IP changes mid-session (`RoamAsync`). On by default because [`pairing-beacon.md`](../shared/pairing-beacon.md) requires it: without it a changed address ends the connection. |
 | `strictLeakBlock` | `true` | Fail closed: refuses to bring up the tunnel if WFP filters fail to install. Keep `true` unless debugging filter creation. |
 | `persistKillSwitch` | `false` | When **Kill switch** (`-hold-on-loss`) is also on, persists WFP lockdown rules (`FWPM_FILTER_FLAG_PERSISTENT`) across app/tunnel crashes until explicit **Disconnect**, next Relay startup recovery, or `relaywg-client.exe -clear-killswitch`. |
-| `excludeApps` | `[]` | Array of **fully qualified `.exe` paths** allowed to bypass the tunnel on **IPv4 non-DNS traffic** (e.g. an app incompatible with double-NAT). |
-| `excludeCidrs` | `[]` | Array of specific **IPv4/IPv6 CIDR prefixes** (e.g. `"203.0.113.10/32"`, `"192.168.50.0/24"`) allowed outside the tunnel. Default routes (`0.0.0.0/0`, `::/0`) are automatically rejected. |
+| `excludeCidrs` | `[]` | Array of specific **IPv4/IPv6 CIDR prefixes** (e.g. `"203.0.113.10/32"`, `"192.168.50.0/24"`) allowed outside the tunnel. Anything wider than `/8` is rejected: `0.0.0.0/1` and `128.0.0.0/1` are together everything. A range that contains the tunnel's DNS server is accepted, but that server is still reached through the tunnel. |
+
+`allowLan` and `excludeApps` from earlier development builds are ignored. There is no per-app exclusion: Windows sent such a program's traffic into the tunnel anyway.
 
 ### CLI Recovery Command (Persistent Kill Switch)
 
@@ -49,7 +52,7 @@ If you enabled `persistKillSwitch: true` + Kill switch and terminated Relay exte
 - Running from an elevated Administrator terminal:
 
 ```powershell
-"$env:LOCALAPPDATA\Programs\Relay\relaywg-client.exe" -clear-killswitch
+& "$env:LOCALAPPDATA\Programs\Relay\relaywg-client.exe" -clear-killswitch
 ```
 
 *(Adjust path if Relay is installed in another directory.)*
@@ -67,15 +70,12 @@ If Microsoft Defender, Kaspersky, ESET, or another third-party firewall interfer
 
 > If Relay's **Discovery / Roaming** is enabled (`allowDiscovery: true`), third-party firewalls should only allow **UDP port `47654`** for `Relay.App.exe` on Private networks.
 
-### NEVER Add These to `excludeApps` or `excludeCidrs`
-Relay automatically rejects these dangerous entries (and you must never exclude them manually in a firewall either), because doing so creates an immediate full bypass hole:
-- `0.0.0.0/0` or `::/0` (disables all blocking)
-- Multi-tenant system / scripting host executables:
-  - `svchost.exe` (Windows DNS Client, Delivery Optimization, telemetry, WinHTTP services)
-  - `cmd.exe`, `powershell.exe`, `pwsh.exe`, `conhost.exe`
-  - `rundll32.exe`, `regsvr32.exe`, `mshta.exe`, `wscript.exe`, `cscript.exe`
-  - `services.exe`, `lsass.exe`, `csrss.exe`, `explorer.exe`, `backgroundtaskhost.exe`
-- Public DoH/DNS resolver IPs (`1.1.1.1/32`, `8.8.8.8/32`, `9.9.9.9/32`) in `excludeCidrs` — if excluded, apps can send DoH on port `443` around the tunnel directly to those resolvers.
+### NEVER Add These to `excludeCidrs`
+Relay rejects these, because they are a full bypass:
+- `0.0.0.0/0`, `::/0`, or any range wider than `/8`
+
+Not rejected, and still a bad idea:
+- Public DoH/DNS resolver IPs (`1.1.1.1/32`, `8.8.8.8/32`, `9.9.9.9/32`) in `excludeCidrs` — apps can then send DoH on port `443` around the tunnel to those resolvers.
 
 ---
 

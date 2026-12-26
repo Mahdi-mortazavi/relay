@@ -27,6 +27,35 @@ that it is off; see [`vpn-compat.md`](vpn-compat.md).
 The last line of the report counts the errors and warnings, because a report is
 usually read by somebody scrolling a chat on a phone.
 
+`Internet:` is the network Relay's own traffic takes, and whether Android's own check
+got through it. `not reached` is a hint, not a verdict: the check asks a Google
+address, which some networks block while everything else works.
+
+## The Windows report's header
+
+| Line | Meaning |
+|---|---|
+| `Account` | `standard user` means the elevation prompt asks for an administrator's password, not just Yes |
+| `Guards` | Leak protection, kill switch and **Block local network**, as they are set now |
+| `Tunnel` | Bytes in and out over this session |
+| `Phone` | Whether the phone's end of the tunnel answered a ping just now. The phone answers it itself, without its internet |
+| `Internet` | What Windows itself decided about the connection |
+
+The last three are only there while a tunnel is up. `Connected` means the phone
+answered a handshake and nothing more, so they are what tells these apart:
+
+| `Phone` | `Internet` | Look at |
+|---|---|---|
+| does not answer | — | The tunnel: another VPN or filter on the PC, or the phone's app stuck |
+| answers | not `InternetAccess` | The phone's own internet. Its report has `Internet:` and, if the PC's connections fail there, `This phone could not open some of the PC's connections` |
+| answers | `InternetAccess` | One program or one site, not Relay |
+
+In the log, `Tunnel did not start: … after 30.1 s (Windows error 1223)` is Windows
+saying the prompt was cancelled. Relay cannot see whether a person pressed No, missed
+the prompt, or had no password for it; the time and `Account` are the clues.
+`Asking the phone at …` and the line after it say how pairing went and where it stopped.
+`Log cleared` means someone emptied the log, so what is missing was there.
+
 ## Why values live in fields
 
 A value in a sentence has to be reworded every time it appears, so it cannot be
@@ -85,11 +114,24 @@ On Windows, `Kill switch on — …` at connect and `The phone stopped answering
 kill switch holding traffic` mean the laptop's internet was deliberately held,
 not broken.
 
+## Whether the Shizuku helper stood in
+
+With **Use Shizuku when a VPN blocks the PC** on, one of these follows the endpoint
+coming up (ADR-0013):
+
+| Line | Meaning |
+|---|---|
+| `LAN helper carries the PC's packets` | The PC talks to the helper. `Reply path checked` is about Relay's own sockets and says nothing about this session |
+| `LAN helper not running; Relay answers the PC itself` | `shizuku` says why: `NOT_RUNNING`, `ROOT`, `NEEDS_PERMISSION`. `READY` means Shizuku was there but the helper did not start, or could not take the ports |
+| `LAN helper is gone; Relay answers the PC itself` | It ended mid-session, usually because Shizuku stopped. Under a strict VPN the PC is now cut off |
+
+No line at all means the switch was off.
+
 ## Checking whether anything crosses the tunnel
 
-**Not with `ping`.** Relay forwards TCP and UDP and nothing else — there is no
-unprivileged way for an Android app to send ICMP, and a SOCKS5 upstream
-(`upstream.go`) cannot carry it at all. So a ping to a public address is not a
+**Not with `ping`.** Relay forwards TCP and UDP. An optional relay in Advanced,
+off by default, also carries IPv4 ping while the route is direct; a SOCKS5 upstream
+(`upstream.go`) cannot carry it at all. So, unless that is on, a ping to a public address is not a
 test of anything, and until 2.8.9 it was worse than that: the gVisor stack has
 to be promiscuous for the forwarders to see packets addressed to the internet,
 and that made it answer echo requests for **every address in the world** from

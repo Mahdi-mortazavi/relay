@@ -382,7 +382,8 @@ public partial class App : Application
         // Show the window so the user sees the error and its retry, and stay
         // running. A *timeout* is not that case: we know nothing, and refusing
         // to close on "we know nothing" is how the app became unclosable.
-        if (clean && AppController.Instance.ErrorCode == "ERR_ROLLBACK_INCOMPLETE")
+        // The same for a kill switch that is still blocking this PC.
+        if (clean && AppController.Instance.ErrorCode is "ERR_ROLLBACK_INCOMPLETE" or "ERR_WG_LOCKDOWN_LEFT")
         {
             // Staying, so this is not an exit after all — and an update that
             // lands later still needs to be able to close the app.

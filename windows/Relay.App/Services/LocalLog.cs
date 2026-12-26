@@ -29,6 +29,7 @@ public static class LocalLog
     public static void Clear()
     {
         while (Buffer.TryDequeue(out _)) { }
-        Changed?.Invoke();
+        // An empty log in a report must not read as "nothing happened".
+        Add("Log cleared");
     }
 }

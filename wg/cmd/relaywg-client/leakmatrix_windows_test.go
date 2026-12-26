@@ -6,12 +6,20 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
+	"golang.zx2c4.com/wireguard/tun"
+	"golang.zx2c4.com/wireguard/tun/netstack"
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 )
 
 // What leak protection actually blocks, measured rather than reasoned about.
@@ -25,7 +33,8 @@ import (
 //	must keep working   loopback v4 and v6, link-local to self
 //	must stop working   DNS to other resolvers, unpinned DNS to 1.1.1.1 over the
 //	                    physical NIC, non-53 UDP/TCP outside the tunnel (including
-//	                    DoH/443 and WireGuard ports), mDNS/LLMNR, and IPv6 off-host
+//	                    DoH/443 and NTP; the mDNS block is asserted on the installed
+//	                    filters), and IPv6 off-host
 func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
@@ -35,7 +44,6 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	const otherResolver = "9.9.9.9"
 	const externalProbe = "1.1.1.1"
 
-	lan := listenOrSkip(t, "tcp4", nonLoopbackAddr(t)+":0")
 	loopback4 := listenOrSkip(t, "tcp4", "127.0.0.1:0")
 	loopback6 := listenOrSkip(t, "tcp6", "[::1]:0")
 	linkLocal := linkLocalListener(t)
@@ -47,16 +55,16 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	}{
 		{"loopback IPv4", func() error { return dialTCP(loopback4) }, true},
 		{"loopback IPv6", func() error { return dialTCP(loopback6) }, true},
-		// Non-tunnel physical IPv4 (no longer left open around the tunnel).
-		{"non-tunnel physical IPv4", func() error { return dialTCP(lan) }, false},
+		// This machine's own LAN address is not probed: WFP classifies it as
+		// loopback, so it says nothing about the physical NIC.
 		// Off-tunnel query to 1.1.1.1:53 MUST fail when not routed via WinTun LUID.
 		{"unpinned DNS via physical NIC (UDP)", func() error { return resolve(tunnelResolver + ":53") }, false},
 		{"DNS to another resolver (UDP)", func() error { return resolve(otherResolver + ":53") }, false},
 		{"DNS to another resolver (TCP)", func() error { return dialTCP(otherResolver + ":53") }, false},
-		{"non-tunnel UDP transport (51820)", func() error { return sendUDP(externalProbe + ":51820") }, false},
 		{"non-tunnel DoH/TCP transport (443)", func() error { return dialTCP(externalProbe + ":443") }, false},
-		{"off-host mDNS (5353)", func() error { return sendUDP("224.0.0.251:5353") }, false},
-		{"IPv6 off the machine", func() error { return sendUDP("[2606:4700:4700::1111]:53") }, false},
+		// NTP, because it is non-DNS UDP that answers: only a reply can show a block.
+		{"non-tunnel UDP transport (NTP 123)", func() error { return askNTP("162.159.200.1:123") }, false},
+		{"IPv6 off the machine", func() error { return resolve("[2606:4700:4700::1111]:53") }, false},
 		// WFP classifies traffic to local link-local addresses as loopback.
 		{"IPv6 to this machine", func() error { return dialTCP(linkLocal) }, true},
 	}
@@ -88,22 +96,212 @@ func TestLeakProtectionBlocksWhatItShouldAndNothingElse(t *testing.T) {
 	}
 }
 
+// A UDP send with no reply cannot show a block: the filter drops the datagram
+// silently and Write still returns nil. So mDNS is asserted on the installed
+// filters; the blanket UDP block is also measured on traffic by the NTP probe above.
+func TestLeakProtectionInstallsUDPBlocks(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+
+	stop := startProtectedTunnel(t, "RelayTestFilters", "1.1.1.1")
+	defer stop()
+
+	dumped := installedFilters(t)
+	for _, name := range []string{"Relay: block mDNS", "Relay: block all non-tunnel traffic"} {
+		if !strings.Contains(dumped, name) {
+			t.Errorf("filter %q is not installed while leak protection is on", name)
+		}
+	}
+}
+
+// installedFilters is every WFP filter on the machine, as netsh describes them.
+func installedFilters(t *testing.T) string {
+	t.Helper()
+	dump := filepath.Join(t.TempDir(), "filters.xml")
+	if out, err := exec.Command("netsh", "wfp", "show", "filters", "file="+dump).CombinedOutput(); err != nil {
+		t.Fatalf("cannot dump WFP filters: %v: %s", err, out)
+	}
+	raw, err := os.ReadFile(dump)
+	if err != nil {
+		t.Fatalf("reading filter dump: %v", err)
+	}
+	dumped := string(raw)
+	if len(raw) >= 2 && raw[0] == 0xFF && raw[1] == 0xFE {
+		// netsh writes UTF-16 on some builds.
+		u := make([]uint16, 0, len(raw)/2)
+		for i := 2; i+1 < len(raw); i += 2 {
+			u = append(u, uint16(raw[i])|uint16(raw[i+1])<<8)
+		}
+		dumped = string(utf16.Decode(u))
+	}
+	return dumped
+}
+
 func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	if os.Getenv("RELAYWG_CLIENT") == "" {
 		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
 	}
 
-	lanIP := nonLoopbackAddr(t)
-	lan := listenOrSkip(t, "tcp4", lanIP+":0")
+	// A remote host: this machine's own addresses are loopback to WFP and pass
+	// whatever the exclusion says, so they cannot tell the two cases apart.
+	const excluded = "9.9.9.9"
+	if err := dialTCP(excluded + ":443"); err != nil {
+		t.Skipf("%s:443 unreachable at baseline: %v", excluded, err)
+	}
+	// Without these the DNS assertions below would pass on a dead network.
+	if err := dialTCP(excluded + ":53"); err != nil {
+		t.Skipf("%s:53 (TCP) unreachable at baseline: %v", excluded, err)
+	}
+	if err := resolve(excluded + ":53"); err != nil {
+		t.Skipf("%s:53 (UDP) unreachable at baseline: %v", excluded, err)
+	}
+	if err := dialTCP(excluded + ":853"); err != nil {
+		t.Skipf("%s:853 unreachable at baseline: %v", excluded, err)
+	}
 
-	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", lanIP+"/32")
+	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", excluded+"/32")
 	defer stop()
 
-	if err := dialTCP(lan); err != nil {
-		t.Errorf("excluded CIDR %s/32 failed to connect: %v", lanIP, err)
+	if err := dialTCP(excluded + ":443"); err != nil {
+		t.Errorf("excluded CIDR %s/32 failed to connect: %v", excluded, err)
 	}
-	if err := sendUDP(lanIP + ":53"); err == nil {
-		t.Errorf("excluded CIDR %s/32 was permitted to send port 53 DNS outside tunnel", lanIP)
+	if err := resolve(excluded + ":53"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to resolve DNS outside the tunnel", excluded)
+	}
+	if err := dialTCP(excluded + ":53"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to reach DNS over TCP outside the tunnel", excluded)
+	}
+	if err := dialTCP(excluded + ":853"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to reach DNS over TLS outside the tunnel", excluded)
+	}
+}
+
+// The app passes -allow-lan unless the person blocks the local network. Runs with
+// and without it against the same host, so it is the flag that opens the LAN.
+func TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	lan := lanNeighbour(t)
+	lanHost, router := lan+":80", lan+":53"
+
+	stop := startProtectedTunnel(t, "RelayTestLanShut", "1.1.1.1")
+	if err := dialTCP(lanHost); err == nil {
+		t.Error("the LAN was reachable without -allow-lan")
+	}
+	stop()
+
+	stop = startProtectedTunnel(t, "RelayTestLanOpen", "1.1.1.1", "-allow-lan")
+	defer stop()
+	if err := dialTCP(lanHost); err != nil {
+		t.Errorf("-allow-lan did not keep the LAN reachable: %v", err)
+	}
+	if err := dialTCP("1.1.1.1:443"); err == nil {
+		t.Error("-allow-lan let a public address out around the tunnel")
+	}
+	// The likeliest DNS leak with the LAN open: the resolver the router hands out.
+	if err := resolve(router); err == nil {
+		t.Error("-allow-lan let DNS out to a resolver on the LAN")
+	}
+	if err := dialTCP(router); err == nil {
+		t.Error("-allow-lan let DNS over TCP out to a resolver on the LAN")
+	}
+	if err := dialTCP(lan + ":853"); err == nil {
+		t.Error("-allow-lan let DNS over TLS out to a resolver on the LAN")
+	}
+	dumped := installedFilters(t)
+	if !strings.Contains(dumped, "Relay: permit LAN discovery") || !strings.Contains(dumped, "Relay: block non-tunnel DNS") {
+		t.Error("the filters for local names and DNS are not both installed under -allow-lan")
+	}
+}
+
+// lanNeighbour puts another machine on a network of its own beside the tunnel, and
+// returns its address once it answers. It is an adapter with a userspace stack
+// behind it: this machine's own addresses are loopback to WFP, and the runner's
+// network has nobody on it who answers.
+func lanNeighbour(t *testing.T) string {
+	t.Helper()
+	const here, there = "192.168.213.1/24", "192.168.213.2"
+	// The library looks for wintun.dll beside the program, which here is this test.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dll, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("RELAYWG_CLIENT")), "wintun.dll"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(self), "wintun.dll"), dll, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adapter, err := tun.CreateTUN("RelayTestLan", mtu)
+	if err != nil {
+		t.Fatalf("a second adapter (Administrator required): %v", err)
+	}
+	host, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(there)}, nil, mtu)
+	if err != nil {
+		adapter.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { adapter.Close(); host.Close() })
+	luid := winipcfg.LUID(adapter.(*tun.NativeTun).LUID())
+	if err := luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{netip.MustParsePrefix(here)}); err != nil {
+		t.Fatal(err)
+	}
+	pump := func(from, to tun.Device) {
+		bufs, sizes := [][]byte{make([]byte, 1<<16)}, []int{0}
+		for {
+			n, err := from.Read(bufs, sizes, 0)
+			if err != nil {
+				return
+			}
+			if n == 1 {
+				_, _ = to.Write([][]byte{bufs[0][:sizes[0]]}, 0)
+			}
+		}
+	}
+	go pump(adapter, host)
+	go pump(host, adapter)
+
+	for _, port := range []uint16{80, 53, 853} {
+		listener, err := stack.ListenTCPAddrPort(netip.AddrPortFrom(netip.MustParseAddr(there), port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for {
+				conn, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				conn.Close()
+			}
+		}()
+	}
+	resolver, err := stack.ListenUDPAddrPort(netip.AddrPortFrom(netip.MustParseAddr(there), 53))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := resolver.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = resolver.WriteTo(buf[:n], from)
+		}
+	}()
+
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(500 * time.Millisecond) {
+		err := errors.Join(dialTCP(there+":80"), dialTCP(there+":53"), dialTCP(there+":853"), resolve(there+":53"))
+		if err == nil {
+			return there
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the neighbour never answered with no filters in the way: %v", err)
+		}
 	}
 }
 
@@ -265,15 +463,28 @@ func resolve(address string) error {
 	return nil
 }
 
-func sendUDP(address string) error {
+func askNTP(address string) error {
 	conn, err := net.DialTimeout("udp", address, 4*time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	_ = conn.SetWriteDeadline(time.Now().Add(4 * time.Second))
-	_, err = conn.Write(dnsQuery)
-	return err
+
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	request := make([]byte, 48)
+	request[0] = 0x1b // version 3, client mode
+	if _, err := conn.Write(request); err != nil {
+		return err
+	}
+	reply := make([]byte, 48)
+	n, err := conn.Read(reply)
+	if err != nil {
+		return err
+	}
+	if n < 48 || reply[0]&7 != 4 {
+		return errors.New("not an NTP server reply")
+	}
+	return nil
 }
 
 var dnsQuery = []byte{
@@ -379,7 +590,20 @@ func medianConnectTime(t *testing.T, address string) time.Duration {
 	return times[len(times)/2]
 }
 
+// The median of several, because one sample lasts about 10 ms: a single pause of
+// the runner took one from 892 to 283 MB/s in code that had not changed.
 func localThroughput(t *testing.T, address string) float64 {
+	t.Helper()
+
+	samples := make([]float64, 9)
+	for i := range samples {
+		samples[i] = throughputOnce(t, address)
+	}
+	sort.Float64s(samples)
+	return samples[len(samples)/2]
+}
+
+func throughputOnce(t *testing.T, address string) float64 {
 	t.Helper()
 
 	const size = 8 << 20
@@ -413,4 +637,33 @@ func localThroughput(t *testing.T, address string) float64 {
 		return 0
 	}
 	return float64(size) / elapsed / (1 << 20)
+}
+
+// Windows files a network under its adapter's identity. A new one on every
+// connection is how a user came to have a network called "Relay 9" (#204).
+func TestReconnectingIsTheSameNetworkToWindows(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	identity := func() windows.GUID {
+		// Killed at once and started again at once: the old adapter may still be going.
+		defer startProtectedTunnel(t, "RelayTestSame", "1.1.1.1")()
+		adapter, err := net.InterfaceByName("RelayTestSame")
+		if err != nil {
+			t.Fatal(err)
+		}
+		luid, err := winipcfg.LUIDFromIndex(uint32(adapter.Index))
+		if err != nil {
+			t.Fatal(err)
+		}
+		guid, err := luid.GUID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *guid
+	}
+	first, second := identity(), identity()
+	if first != second || first != *adapterGUID("RelayTestSame") {
+		t.Errorf("the adapter was %s and then %s", first, second)
+	}
 }

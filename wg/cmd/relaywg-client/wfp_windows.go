@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unsafe"
 
@@ -164,6 +165,7 @@ const (
 	ipProtoUDP = 17
 
 	dnsPort       = 53
+	dnsTLSPort    = 853
 	netbiosPort   = 137
 	mdnsPort      = 5353
 	llmnrPort     = 5355
@@ -256,7 +258,6 @@ type leakOptions struct {
 	allowLAN        bool
 	allowDiscovery  bool
 	discoveryApp    string
-	excludeApps     []string
 	excludePrefixes []netip.Prefix
 	persistent      bool
 }
@@ -268,26 +269,18 @@ var lanPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("169.254.0.0/16"),
 }
 
-// dangerousAppNames lists multi-tenant system host / scripting executables that
-// must never appear in an app exclusion list because excluding them effectively
-// exposes an unrestricted bypass vector for arbitrary commands.
-var dangerousAppNames = map[string]struct{}{
-	"svchost.exe":            {},
-	"cmd.exe":                {},
-	"powershell.exe":         {},
-	"pwsh.exe":               {},
-	"conhost.exe":            {},
-	"rundll32.exe":           {},
-	"regsvr32.exe":           {},
-	"mshta.exe":              {},
-	"wscript.exe":            {},
-	"cscript.exe":            {},
-	"services.exe":           {},
-	"lsass.exe":              {},
-	"csrss.exe":              {},
-	"explorer.exe":           {},
-	"backgroundtaskhost.exe": {},
+// lanDiscoveryPrefixes are where a PC asks the LAN what is on it: link-local and
+// site-local multicast (mDNS, LLMNR, SSDP, WS-Discovery) and the broadcast address.
+var lanDiscoveryPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("224.0.0.0/24"),
+	netip.MustParsePrefix("239.0.0.0/8"),
+	netip.MustParsePrefix("255.255.255.255/32"),
 }
+
+// minExcludedBits is the widest range that can be excluded. 0.0.0.0/1 and
+// 128.0.0.0/1 are together every address there is. LeakExclusions.cs has the
+// same number.
+const minExcludedBits = 8
 
 func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 	if strings.TrimSpace(list) == "" {
@@ -303,42 +296,10 @@ func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 		if err != nil {
 			return nil, fmt.Errorf("exclude-cidrs %q: %w", item, err)
 		}
-		if p.Bits() == 0 {
-			return nil, fmt.Errorf("exclude-cidrs %q: default /0 prefix is refused because it disables leak protection", item)
+		if p.Bits() < minExcludedBits {
+			return nil, fmt.Errorf("exclude-cidrs %q: a prefix shorter than /%d is refused because a few of them add up to everything", item, minExcludedBits)
 		}
 		out = append(out, p.Masked())
-	}
-	return out, nil
-}
-
-func parseAppExclusions(list string) ([]string, error) {
-	if strings.TrimSpace(list) == "" {
-		return nil, nil
-	}
-	var out []string
-	seen := make(map[string]struct{})
-	for _, raw := range strings.Split(list, ",") {
-		item := strings.TrimSpace(strings.Trim(raw, `"`))
-		if item == "" {
-			continue
-		}
-		if !filepath.IsAbs(item) {
-			return nil, fmt.Errorf("exclude-apps %q: executable path must be absolute", item)
-		}
-		cleaned := filepath.Clean(item)
-		if !strings.EqualFold(filepath.Ext(cleaned), ".exe") {
-			return nil, fmt.Errorf("exclude-apps %q: only .exe binaries may be excluded", item)
-		}
-		base := strings.ToLower(filepath.Base(cleaned))
-		if _, blocked := dangerousAppNames[base]; blocked {
-			return nil, fmt.Errorf("exclude-apps %q: system host binary %s cannot be excluded safely", item, base)
-		}
-		key := strings.ToLower(cleaned)
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, cleaned)
 	}
 	return out, nil
 }
@@ -346,15 +307,9 @@ func parseAppExclusions(list string) ([]string, error) {
 // enableLeakProtection installs atomic, high-weight WFP lockdown filters inside
 // Relay's own 0xFFFF-weight sublayer, and returns a shutdown function that tears
 // down the installed filters.
-func enableLeakProtection(opts leakOptions) (func(), error) {
+func enableLeakProtection(opts leakOptions) (func() error, error) {
 	if opts.tunLUID == 0 {
 		return nil, errors.New("tunnel LUID is zero")
-	}
-
-	// Best-effort clear of any leftover persistent lockdown from an earlier
-	// crash before applying fresh rules.
-	if !opts.persistent {
-		_ = clearPersistentKillSwitch()
 	}
 
 	var sessionFlags uint32
@@ -430,10 +385,12 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 		}
 
 		const (
-			weightMax     uint8 = 15
-			weightBlockNS uint8 = 14
-			weightPermit  uint8 = 12
-			weightBlock   uint8 = 0
+			weightMax      uint8 = 15
+			weightBlockNS  uint8 = 14
+			weightTunnel   uint8 = 13
+			weightBlockTLS uint8 = 12 // DNS over TLS outside: under the tunnel, over what is open
+			weightPermit   uint8 = 11
+			weightBlock    uint8 = 0
 		)
 
 		// 1. Loopback (v4 + v6, connect + recv-accept).
@@ -453,20 +410,21 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 			return err
 		}
 
-		// 4. Block all other DNS (53) and OS name broadcasts (mDNS 5353, LLMNR 5355, NBNS 137)
-		//    higher than exclusions so excluded apps/subnets cannot leak DNS.
-		if err := ctx.blockNameResolution(weightBlockNS); err != nil {
+		// 4. Block all other DNS (53) higher than exclusions so excluded subnets cannot
+		//    leak it. Local name lookups (mDNS 5353, LLMNR 5355, NBNS 137) go with the
+		//    LAN: without them a printer or a share is reachable only by its number.
+		if err := ctx.blockNameResolution(weightBlockNS, opts.allowLAN); err != nil {
 			return err
 		}
 
 		// 5. Permit IPv4 traffic inside WinTun interface. Permit WinTun IPv6
 		//    traffic ONLY when dual-stack IPv6 tunnel is enabled; off-tunnel
 		//    IPv6 remains strictly blocked in blockAll below.
-		if err := ctx.permitInterfaceIPv4(weightPermit, opts.tunLUID); err != nil {
+		if err := ctx.permitInterfaceIPv4(weightTunnel, opts.tunLUID); err != nil {
 			return err
 		}
 		if opts.ipv6Tunnel {
-			if err := ctx.permitInterfaceIPv6(weightPermit, opts.tunLUID); err != nil {
+			if err := ctx.permitInterfaceIPv6(weightTunnel, opts.tunLUID); err != nil {
 				return err
 			}
 		}
@@ -482,18 +440,19 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 				return err
 			}
 		}
+		if err := ctx.blockEncryptedDNS(weightBlockTLS, slices.Concat(lanPrefixes, opts.excludePrefixes)); err != nil {
+			return err
+		}
 		if opts.allowLAN {
-			if err := ctx.permitCIDRs(weightPermit, "Relay: permit excluded LAN prefix", lanPrefixes); err != nil {
+			if err := ctx.permitCIDRs(weightPermit, "Relay: permit LAN prefix", lanPrefixes); err != nil {
+				return err
+			}
+			if err := ctx.permitCIDRs(weightPermit, "Relay: permit LAN discovery", lanDiscoveryPrefixes); err != nil {
 				return err
 			}
 		}
 		if len(opts.excludePrefixes) > 0 {
 			if err := ctx.permitCIDRs(weightPermit, "Relay: permit user-excluded CIDR", opts.excludePrefixes); err != nil {
-				return err
-			}
-		}
-		for _, appPath := range opts.excludeApps {
-			if err := ctx.permitExcludedApp(weightPermit, appPath); err != nil {
 				return err
 			}
 		}
@@ -508,13 +467,14 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 
 	runtime.KeepAlive(pins)
 
-	shutdown := func() {
-		if opts.persistent {
-			_ = runWfpTransaction(engine, func() error {
-				return deletePersistentObjectsInTx(engine)
-			})
+	shutdown := func() error {
+		defer procFwpmEngineClose0.Call(engine)
+		if !opts.persistent {
+			return nil // they end with the session
 		}
-		procFwpmEngineClose0.Call(engine)
+		return runWfpTransaction(engine, func() error {
+			return deletePersistentObjectsInTx(engine)
+		})
 	}
 	return shutdown, nil
 }
@@ -524,7 +484,7 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 func clearPersistentKillSwitch() error {
 	engine, err := openWfpEngine("Relay", "Relay clear persistent kill-switch", 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errNoFilterEngine, err)
 	}
 	defer procFwpmEngineClose0.Call(engine)
 
@@ -950,16 +910,17 @@ func (c *wfpRuleContext) permitTunnelDNS(weight uint8, tunLUID uint64, resolvers
 	return nil
 }
 
-func (c *wfpRuleContext) blockNameResolution(weight uint8) error {
+func (c *wfpRuleContext) blockNameResolution(weight uint8, allowLAN bool) error {
 	allLayers := []windows.GUID{
 		layerAleAuthConnectV4,
 		layerAleAuthRecvAcceptV4,
 		layerAleAuthConnectV6,
 		layerAleAuthRecvAcceptV6,
 	}
-	v4Layers := []windows.GUID{
-		layerAleAuthConnectV4,
-		layerAleAuthRecvAcceptV4,
+	v4Layers := allLayers[:2]
+	localNameLayers := allLayers
+	if allowLAN {
+		localNameLayers = allLayers[2:]
 	}
 
 	portProtoBlock := func(name string, port uint16, tcp bool, layers []windows.GUID) error {
@@ -1003,13 +964,56 @@ func (c *wfpRuleContext) blockNameResolution(weight uint8) error {
 	if err := portProtoBlock("Relay: block non-tunnel DNS", dnsPort, true, allLayers); err != nil {
 		return err
 	}
-	if err := portProtoBlock("Relay: block mDNS", mdnsPort, false, allLayers); err != nil {
+	if err := portProtoBlock("Relay: block mDNS", mdnsPort, false, localNameLayers); err != nil {
 		return err
 	}
-	if err := portProtoBlock("Relay: block LLMNR", llmnrPort, true, allLayers); err != nil {
+	if err := portProtoBlock("Relay: block LLMNR", llmnrPort, true, localNameLayers); err != nil {
 		return err
+	}
+	if allowLAN {
+		return nil
 	}
 	return portProtoBlock("Relay: block NetBIOS-NS", netbiosPort, false, v4Layers)
+}
+
+// blockEncryptedDNS keeps DNS over TLS and QUIC from a resolver on the LAN or in an
+// excluded range, as port 53 is kept from them. It weighs less than the tunnel's own
+// permit, so the same address still answers through the tunnel. DNS over HTTPS looks
+// like any other HTTPS and cannot be told apart here.
+func (c *wfpRuleContext) blockEncryptedDNS(weight uint8, outside []netip.Prefix) error {
+	for _, p := range outside {
+		p = p.Masked()
+		var remote fwpConditionValue0
+		layers := []windows.GUID{layerAleAuthConnectV4, layerAleAuthRecvAcceptV4}
+		if p.Addr().Is4() {
+			mask := &fwpV4AddrAndMask{addr: ipv4HostUint32(p.Addr()), mask: ipv4PrefixMask(p.Bits())}
+			*c.pins = append(*c.pins, mask)
+			remote = fwpConditionValue0{kind: fwpV4AddrMask, value: uintptr(unsafe.Pointer(mask))}
+		} else {
+			mask := &fwpV6AddrAndMask{addr: p.Addr().As16(), prefixLength: uint8(p.Bits())}
+			*c.pins = append(*c.pins, mask)
+			remote = fwpConditionValue0{kind: fwpV6AddrMask, value: uintptr(unsafe.Pointer(mask))}
+			layers = []windows.GUID{layerAleAuthConnectV6, layerAleAuthRecvAcceptV6}
+		}
+		cond := []fwpmFilterCondition0{
+			{
+				fieldKey:       conditionIPRemoteAddress,
+				matchType:      fwpMatchEqual,
+				conditionValue: remote,
+			},
+			{
+				fieldKey:       conditionIPRemotePort,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpConditionValue0{kind: fwpUint16, value: uintptr(dnsTLSPort)},
+			},
+		}
+		for _, layer := range layers {
+			if err := c.addFilter("Relay: block encrypted DNS outside the tunnel", layer, fwpActionBlock, weight, 0, cond); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (c *wfpRuleContext) permitInterfaceIPv4(weight uint8, tunLUID uint64) error {
@@ -1213,34 +1217,6 @@ func (c *wfpRuleContext) permitCIDRs(weight uint8, label string, prefixes []neti
 					return err
 				}
 			}
-		}
-	}
-	return nil
-}
-
-func (c *wfpRuleContext) permitExcludedApp(weight uint8, appPath string) error {
-	info, err := os.Stat(appPath)
-	if err != nil || info.IsDir() {
-		fmt.Fprintf(os.Stderr, "skipping missing excluded executable %q\n", appPath)
-		return nil
-	}
-	appID, err := c.appIDBlob(appPath)
-	if err != nil {
-		return err
-	}
-	cond := []fwpmFilterCondition0{{
-		fieldKey:  conditionAleAppID,
-		matchType: fwpMatchEqual,
-		conditionValue: fwpConditionValue0{
-			kind:  fwpByteBlobType,
-			value: uintptr(unsafe.Pointer(appID)),
-		},
-	}}
-	// Excluded apps get IPv4 outside-tunnel access only; IPv6 stays blocked
-	// and DNS/mDNS/LLMNR/NetBIOS remain blocked at weight 14.
-	for _, layer := range []windows.GUID{layerAleAuthConnectV4, layerAleAuthRecvAcceptV4} {
-		if err := c.addFilter(fmt.Sprintf("Relay: permit excluded app (%s)", filepath.Base(appPath)), layer, fwpActionPermit, weight, 0, cond); err != nil {
-			return err
 		}
 	}
 	return nil

@@ -39,7 +39,7 @@ teaching to use it. This is a cost-and-paperwork problem, not a technical one.
 
 ### Split tunnelling / per-app routing
 
-**Why it matters:** right now the tunnel is all or nothing. If you want only
+**Why it matters:** addresses can be excluded from the tunnel, apps cannot. If you want only
 your browser on the phone's connection while everything else uses the laptop's
 own, you cannot have it.
 
@@ -51,12 +51,14 @@ without reading documentation. Tracked in [`docs/backlog.md`](docs/backlog.md).
 
 **Why it matters:** this is the most-reported limitation, and it is a real
 conflict rather than an oversight. Android routes by UID, and a full-tunnel VPN
-claims Relay's UID, so the tunnel's own traffic gets swallowed by the VPN. Relay
-**detects this today and tells you**, but detecting is not fixing.
+claims Relay's UID, so the tunnel's own traffic gets swallowed by the VPN.
 
-**What has to happen:** forwarded traffic has to go out through the VPN app's
-own local proxy rather than through Relay's socket. The approach is understood;
-the work is not done. See [`docs/vpn-compat.md`](docs/vpn-compat.md).
+**What exists:** the PC's traffic can leave through the VPN app's own local proxy
+(ADR-0010, ADR-0011), and a PC the VPN blocks can come in over a USB cable
+(ADR-0014) or through a Shizuku helper (ADR-0013).
+
+**What has to happen:** the cable and the helper have to be proved on real phones
+with real VPN apps. See [`docs/vpn-compat.md`](docs/vpn-compat.md).
 
 ---
 
@@ -76,8 +78,8 @@ Same story as Linux, with the added cost of Apple's signing and notarisation.
 
 ### IPv6
 
-The tunnel is IPv4 today. Not hard, not yet prioritised, and it needs real
-hardware to prove rather than a runner.
+The tunnel carries it when the phone's connection has it. It needs real hardware
+to prove: a runner has no IPv6 route.
 
 ---
 

@@ -25,7 +25,6 @@ class PeerPool(
     }
 
     private val peers = ConcurrentHashMap<String, PeerAllocation>()
-    private var nextSlot = 3 // slot 2 is reserved for the initial QR/initial KeySet peer
 
     init {
         peers[INITIAL_PEER_ID] = PeerAllocation(
@@ -41,17 +40,29 @@ class PeerPool(
     val initialAllocation: PeerAllocation get() = peers.getValue(INITIAL_PEER_ID)
 
     /**
-     * Returns an existing allocation for [clientId] or allocates a fresh slot
-     * (3..253) with its own Curve25519 key pair.
+     * The peer [clientId] is to use for this pairing, already on the endpoint, or
+     * null if it cannot have one -- in which case it must be refused, because a
+     * configuration for a peer the endpoint does not know never handshakes.
+     *
+     * A PC that [usesItsAddress] gets a slot of its own (3..253). Pairing again
+     * keeps the slot and replaces the key: [clientId] may be only an address, and
+     * an address passes from one computer to another. A PC that does not is
+     * always 10.13.37.2 whatever it is told, so it gets the QR's peer; any other
+     * would handshake and carry nothing. See /shared/pairing-beacon.md,
+     * "Addresses inside the tunnel".
      */
     @Synchronized
-    fun allocateFor(clientId: String): Pair<PeerAllocation, Boolean> {
-        peers[clientId]?.let { return it to false }
-        if (nextSlot > MAX_SLOT) {
-            // Reuse slot 2 if pool is full so pairing never deadlocks cleanly.
-            return initialAllocation to false
-        }
-        val slot = nextSlot++
+    fun pair(
+        clientId: String,
+        usesItsAddress: Boolean,
+        addPeer: (publicKey: String, allowedIps: String) -> Boolean,
+        removePeer: (publicKey: String) -> Unit,
+    ): PeerAllocation? {
+        if (!usesItsAddress) return initialAllocation
+        val previous = peers[clientId]
+        val taken = peers.values.map { it.slot }
+        val slot = previous?.slot ?: (FIRST_SLOT..MAX_SLOT).firstOrNull { it !in taken } ?: return null
+        previous?.let { removePeer(it.clientPublicKey) }
         val (priv, pub) = generateClientKeyPair()
         val allocation = PeerAllocation(
             clientId = clientId,
@@ -61,8 +72,12 @@ class PeerPool(
             ipv4 = "10.13.37.$slot",
             ipv6 = "fd13:37::${slot.toString(16)}",
         )
+        if (!addPeer(pub, allocation.allowedIpsForServer)) {
+            peers.remove(clientId)
+            return null
+        }
         peers[clientId] = allocation
-        return allocation to true
+        return allocation
     }
 
     fun toWgParams(
@@ -86,6 +101,7 @@ class PeerPool(
 
     companion object {
         const val INITIAL_PEER_ID = "primary"
+        private const val FIRST_SLOT = 3 // 2 is the QR's peer
         private const val MAX_SLOT = 253
     }
 }

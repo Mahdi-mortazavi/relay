@@ -83,6 +83,30 @@ func TestTheVectorRoutesThePeerToTheAddressTheClientUses(t *testing.T) {
 	}
 }
 
+// A PC sends its IPv6 lookups to dnsIpv6, so an endpoint that answers on another
+// address leaves it with a resolver nobody is listening on.
+func TestTheVectorsIPv6ResolverIsThisEndpoint(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "shared", "test-vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		PairingExchange struct {
+			Allowed struct {
+				Wg struct {
+					DNSIPv6 string `json:"dnsIpv6"`
+				} `json:"wg"`
+			} `json:"allowed"`
+		} `json:"pairingExchange"`
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	if got := file.PairingExchange.Allowed.Wg.DNSIPv6; got != tunnelAddressV6 {
+		t.Errorf("this endpoint answers on %s, the contract says %q", tunnelAddressV6, got)
+	}
+}
+
 func TestTheConfigurationIsTheIpcDialectAndNotIni(t *testing.T) {
 	// The specific mistake, named. IpcSet's errors do not distinguish "wrong
 	// dialect" from "bad key", so without this the next person to reach for the

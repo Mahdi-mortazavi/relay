@@ -50,32 +50,9 @@ func TestParsePrefixExclusions(t *testing.T) {
 		t.Errorf("got[1] = %s, want fd00::/64", got[1])
 	}
 
-	for _, bad := range []string{"0.0.0.0/0", "::/0", "not-a-cidr", "192.168.1.1"} {
+	for _, bad := range []string{"0.0.0.0/0", "::/0", "0.0.0.0/1", "128.0.0.0/1", "8000::/1", "8.0.0.0/7", "not-a-cidr", "192.168.1.1"} {
 		if _, err := parsePrefixExclusions(bad); err == nil {
 			t.Errorf("parsePrefixExclusions(%q) succeeded, expected error", bad)
-		}
-	}
-}
-
-func TestParseAppExclusions(t *testing.T) {
-	got, err := parseAppExclusions(`"C:\Program Files\App\tool.exe", C:\Program Files\App\tool.exe, D:\bin\helper.EXE`)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(got) != 2 {
-		t.Fatalf("deduplicated len = %d, want 2 (%v)", len(got), got)
-	}
-
-	for _, bad := range []string{
-		`tool.exe`,
-		`relative\tool.exe`,
-		`C:\Windows\System32\svchost.exe`,
-		`C:\Windows\System32\cmd.exe`,
-		`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
-		`C:\Program Files\App\library.dll`,
-	} {
-		if _, err := parseAppExclusions(bad); err == nil {
-			t.Errorf("parseAppExclusions(%q) succeeded, expected error", bad)
 		}
 	}
 }

@@ -156,6 +156,9 @@ Two notes on the setup itself:
 
 - `adb` and USB tethering share the cable happily. Debugging does not have to be
   turned off, and the tethering switch does not drop the adb connection.
+- With the phone plugged in for adb, Relay's own USB cable path is open too
+  (ADR-0014). A PC that fails on Wi-Fi may connect over the cable; the connected
+  screen then says "USB cable". Unplug it to test the network alone.
 - Windows brings up the phone as an RNDIS/NCM adapter with no driver install on
   anything current. If it does not appear in `ipconfig` within a few seconds of
   the switch, that is the thing to report — not a Relay bug, but the reason

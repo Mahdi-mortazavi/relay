@@ -41,6 +41,29 @@
         }
       },
       "encoded": "eyJ2IjoxLCJtb2RlIjoid2lyZWd1YXJkIiwiaG9zdCI6IjE5Mi4xNjguNDMuMSIsInBvcnQiOjUxODIwLCJuYW1lIjoiUGl4ZWwtOC1Ib3RzcG90IiwiaXNzdWVkQXQiOjE3MzAwMDAwMDAsIndnIjp7InNlcnZlclB1YmxpY0tleSI6ImExeW4zZndERUJsNlpQYytLRDY3cndHbjBvaWE1ZGxGRWxwOWxrV3hHSTQ9IiwiY2xpZW50UHJpdmF0ZUtleSI6IlAyR0oxYVdRYjVVcnJMTkxsL2l3WVgvQUE4SzZDL0JTOUwxZTJKbmV3cG89IiwiYWxsb3dlZElwcyI6IjAuMC4wLjAvMCIsImVuZHBvaW50UG9ydCI6NTE4MjAsImRucyI6IjEuMS4xLjEifX0"
+    },
+    {
+      "description": "wireguard dual-stack: IPv6 is routed, and the client is told both of its tunnel addresses",
+      "payload": {
+        "v": 1,
+        "mode": "wireguard",
+        "host": "192.168.43.1",
+        "port": 51820,
+        "name": "Pixel-8-Hotspot",
+        "issuedAt": 1730000000,
+        "transport": "lan",
+        "wg": {
+          "serverPublicKey": "a1yn3fwDEBl6ZPc+KD67rwGn0oia5dlFElp9lkWxGI4=",
+          "clientPrivateKey": "P2GJ1aWQb5UrrLNLl/iwYX/AA8K6C/BS9L1e2Jnewpo=",
+          "allowedIps": "0.0.0.0/0,::/0",
+          "endpointPort": 51820,
+          "dns": "1.1.1.1",
+          "clientAddress": "10.13.37.2/32",
+          "clientIpv6": "fd13:37::2/128",
+          "dnsIpv6": "fd13:37::1"
+        }
+      },
+      "encoded": "eyJ2IjoxLCJtb2RlIjoid2lyZWd1YXJkIiwiaG9zdCI6IjE5Mi4xNjguNDMuMSIsInBvcnQiOjUxODIwLCJuYW1lIjoiUGl4ZWwtOC1Ib3RzcG90IiwiaXNzdWVkQXQiOjE3MzAwMDAwMDAsInRyYW5zcG9ydCI6ImxhbiIsIndnIjp7InNlcnZlclB1YmxpY0tleSI6ImExeW4zZndERUJsNlpQYytLRDY3cndHbjBvaWE1ZGxGRWxwOWxrV3hHSTQ9IiwiY2xpZW50UHJpdmF0ZUtleSI6IlAyR0oxYVdRYjVVcnJMTkxsL2l3WVgvQUE4SzZDL0JTOUwxZTJKbmV3cG89IiwiYWxsb3dlZElwcyI6IjAuMC4wLjAvMCw6Oi8wIiwiZW5kcG9pbnRQb3J0Ijo1MTgyMCwiZG5zIjoiMS4xLjEuMSIsImNsaWVudEFkZHJlc3MiOiIxMC4xMy4zNy4yLzMyIiwiY2xpZW50SXB2NiI6ImZkMTM6Mzc6OjIvMTI4IiwiZG5zSXB2NiI6ImZkMTM6Mzc6OjEifX0"
     }
   ],
   "invalid": [
@@ -300,8 +323,9 @@
   },
   "pairingExchange": {
     "$comment": "The TCP exchange that lets two digits pair a Full Mode phone, from pairing-beacon.md → The pairing exchange (ADR-0009). Keys cannot ride a broadcast, so the beacon carries a pairingPort and the configuration is fetched over a connection the person holding the phone has to allow. Windows asserts it emits `request` and parses `allowed`; Android asserts it serves every `served` shape, refuses every `refused` one, and answers `denied` without ever minting a key. The refusal half matters as much as the acceptance half: this port is reachable by anything on the network.",
-    "request": "{\"v\":1,\"pair\":1,\"name\":\"MAHDI-LAPTOP\"}",
+    "request": "{\"v\":1,\"pair\":1,\"addr\":1,\"name\":\"MAHDI-LAPTOP\"}",
     "served": [
+      "{\"v\":1,\"pair\":1,\"addr\":1,\"name\":\"MAHDI-LAPTOP\"}",
       "{\"v\":1,\"pair\":1,\"name\":\"MAHDI-LAPTOP\"}",
       "{\"v\":1,\"pair\":1}",
       "{\"v\":1,\"pair\":true}"
@@ -321,7 +345,23 @@
     },
     "denied": "{\"v\":1,\"error\":\"ERR_PAIRING_DENIED\"}",
     "allowed": {
-      "$comment": "The wg object is byte-for-byte the one in qr-payload.schema.json, so both pairing paths hand the client the same structure.",
+      "$comment": "The wg object is the one in qr-payload.schema.json, so both pairing paths hand the client the same structure. A PC that sent addr gets a peer, a key and an address of its own.",
+      "response": "{\"v\":1,\"ok\":1,\"host\":\"192.168.1.14\",\"port\":51820,\"wg\":{\"serverPublicKey\":\"a1yn3fwDEBl6ZPc+KD67rwGn0oia5dlFElp9lkWxGI4=\",\"clientPrivateKey\":\"P2GJ1aWQb5UrrLNLl/iwYX/AA8K6C/BS9L1e2Jnewpo=\",\"allowedIps\":\"0.0.0.0/0,::/0\",\"endpointPort\":51820,\"dns\":\"1.1.1.1\",\"clientAddress\":\"10.13.37.3/32\",\"clientIpv6\":\"fd13:37::3/128\",\"dnsIpv6\":\"fd13:37::1\"}}",
+      "host": "192.168.1.14",
+      "port": 51820,
+      "wg": {
+        "serverPublicKey": "a1yn3fwDEBl6ZPc+KD67rwGn0oia5dlFElp9lkWxGI4=",
+        "clientPrivateKey": "P2GJ1aWQb5UrrLNLl/iwYX/AA8K6C/BS9L1e2Jnewpo=",
+        "allowedIps": "0.0.0.0/0,::/0",
+        "endpointPort": 51820,
+        "dns": "1.1.1.1",
+        "clientAddress": "10.13.37.3/32",
+        "clientIpv6": "fd13:37::3/128",
+        "dnsIpv6": "fd13:37::1"
+      }
+    },
+    "allowedByAnOlderPhone": {
+      "$comment": "What a phone up to 2.12 answers: IPv4 only and no clientAddress, which means 10.13.37.2/32. A PC must still accept it.",
       "response": "{\"v\":1,\"ok\":1,\"host\":\"192.168.1.14\",\"port\":51820,\"wg\":{\"serverPublicKey\":\"j8f7dEXAMPLEserverPublicKeyBase64Padding0123=\",\"clientPrivateKey\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"allowedIps\":\"0.0.0.0/0\",\"endpointPort\":51820,\"dns\":\"1.1.1.1\"}}",
       "host": "192.168.1.14",
       "port": 51820,
@@ -341,6 +381,32 @@
         "{\"v\":1,\"ok\":1,\"wg\":{\"serverPublicKey\":\"j8f7dEXAMPLEserverPublicKeyBase64Padding0123=\",\"clientPrivateKey\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"allowedIps\":\"0.0.0.0/0\",\"endpointPort\":51820,\"dns\":\"1.1.1.1\"}}",
         "not json at all",
         ""
+      ]
+    },
+    "tunnelAddress": {
+      "$comment": "Which address inside the tunnel a request is given. A PC up to 2.12 always uses 10.13.37.2 and ignores clientAddress, so giving it any other peer is a tunnel that handshakes and carries nothing. 'primary' is the QR's peer.",
+      "primary": "10.13.37.2/32",
+      "cases": [
+        {
+          "request": "{\"v\":1,\"pair\":1,\"addr\":1}",
+          "peer": "own"
+        },
+        {
+          "request": "{\"v\":1,\"pair\":1}",
+          "peer": "primary"
+        },
+        {
+          "request": "{\"v\":1,\"pair\":1,\"addr\":0}",
+          "peer": "primary"
+        },
+        {
+          "request": "{\"v\":1,\"pair\":1,\"addr\":\"1\"}",
+          "peer": "primary"
+        },
+        {
+          "request": "{\"v\":1,\"pair\":1,\"addr\":{}}",
+          "peer": "primary"
+        }
       ]
     }
   },
@@ -553,7 +619,7 @@
   "trustedComputers": {
     "$comment": "The proof a PC gives when it asks to be remembered, and how a phone verifies it (pairing-beacon.md → Trusted computers, ADR-0012). The key is an uncompressed P-256 point (65 bytes, 0x04 || X || Y), the challenge is 32 bytes, and the proof is an ECDSA/SHA-256 signature as the 64-byte IEEE P1363 pair r || s (NOT DER). The signed message is the ASCII bytes `relay-trust-v1` + LF, then the challenge, then the key. Generated with RFC 6979 deterministic signing, so it is reproducible, and cross-checked with openssl. Android and Windows both verify every `valid` case and refuse every `invalid` one; Windows also asserts that signing the first case's challenge with its own key verifies.",
     "domain": "relay-trust-v1\n",
-    "request": "{\"v\":1,\"pair\":1,\"name\":\"MAHDI-LAPTOP\",\"key\":\"BCTSNbHVb2J4szi+42Pp0JEoqXYDKxhN/vZ+2NUmVW3rnYK2uE/B8GmqBAcPn6IvZeayiGEaFAso23kkoxTfvVo=\"}",
+    "request": "{\"v\":1,\"pair\":1,\"addr\":1,\"name\":\"MAHDI-LAPTOP\",\"key\":\"BCTSNbHVb2J4szi+42Pp0JEoqXYDKxhN/vZ+2NUmVW3rnYK2uE/B8GmqBAcPn6IvZeayiGEaFAso23kkoxTfvVo=\"}",
     "challengeLine": "{\"v\":1,\"challenge\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\"}",
     "proofLine": "{\"v\":1,\"proof\":\"+5vnmXFQVR9/+R183Ec4mlrSspARk13J9PVi7iO9HElHI4jLN6a3A6Gw6BTJoxUcB2hGacZzznVVDphVTPidHA==\"}",
     "fingerprint": {
@@ -641,6 +707,172 @@
         "key": "not base64!!",
         "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         "proof": "+5vnmXFQVR9/+R183Ec4mlrSspARk13J9PVi7iO9HElHI4jLN6a3A6Gw6BTJoxUcB2hGacZzznVVDphVTPidHA=="
+      }
+    ]
+  },
+  "wgAddressing": {
+    "$comment": "How a client reads the addressing fields of a wg block. See pairing-beacon.md, 'Addresses inside the tunnel'. routes6 null means no IPv6 in the tunnel. Everything in invalid is ERR_QR_INVALID, before any elevation prompt: the values come from another device and end up on an elevated process's command line.",
+    "valid": [
+      {
+        "description": "IPv4 only, from a phone up to 2.12",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "1.1.1.1"
+        },
+        "address": "10.13.37.2/32",
+        "routes": "0.0.0.0/0",
+        "routes6": null
+      },
+      {
+        "description": "dual-stack",
+        "wg": {
+          "allowedIps": "0.0.0.0/0,::/0",
+          "dns": "1.1.1.1",
+          "clientAddress": "10.13.37.3/32",
+          "clientIpv6": "fd13:37::3/128",
+          "dnsIpv6": "fd13:37::1"
+        },
+        "address": "10.13.37.3/32",
+        "routes": "0.0.0.0/0",
+        "routes6": "::/0"
+      },
+      {
+        "description": "spaces around the comma",
+        "wg": {
+          "allowedIps": "0.0.0.0/0, ::/0",
+          "dns": "1.1.1.1",
+          "clientIpv6": "fd13:37::2/128"
+        },
+        "address": "10.13.37.2/32",
+        "routes": "0.0.0.0/0",
+        "routes6": "::/0"
+      },
+      {
+        "description": "an IPv6 address with no IPv6 route is IPv4 only",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "1.1.1.1",
+          "clientIpv6": "fd13:37::2/128"
+        },
+        "address": "10.13.37.2/32",
+        "routes": "0.0.0.0/0",
+        "routes6": null
+      },
+      {
+        "description": "an IPv6 route with no IPv6 address is IPv4 only",
+        "wg": {
+          "allowedIps": "0.0.0.0/0,::/0",
+          "dns": "1.1.1.1"
+        },
+        "address": "10.13.37.2/32",
+        "routes": "0.0.0.0/0",
+        "routes6": null
+      }
+    ],
+    "invalid": [
+      {
+        "description": "no IPv4 route",
+        "wg": {
+          "allowedIps": "::/0",
+          "dns": "1.1.1.1",
+          "clientIpv6": "fd13:37::2/128"
+        }
+      },
+      {
+        "description": "nothing but separators",
+        "wg": {
+          "allowedIps": " , ",
+          "dns": "1.1.1.1"
+        }
+      },
+      {
+        "description": "an empty entry",
+        "wg": {
+          "allowedIps": "0.0.0.0/0,",
+          "dns": "1.1.1.1"
+        }
+      },
+      {
+        "description": "a route with no prefix length",
+        "wg": {
+          "allowedIps": "10.0.0.0",
+          "dns": "1.1.1.1"
+        }
+      },
+      {
+        "description": "a shorthand address some parsers read as 192.0.0.168",
+        "wg": {
+          "allowedIps": "192.168/16",
+          "dns": "1.1.1.1"
+        }
+      },
+      {
+        "description": "a prefix length out of range",
+        "wg": {
+          "allowedIps": "0.0.0.0/33",
+          "dns": "1.1.1.1"
+        }
+      },
+      {
+        "description": "dns that is a name",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "dns.google"
+        }
+      },
+      {
+        "description": "dns that closes its quote and adds a flag",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "1.1.1.1\" -block-leaks=false -dns \"1.1.1.1"
+        }
+      },
+      {
+        "description": "dns that adds a flag after a tab",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "1.1.1.1\t-block-leaks=false"
+        }
+      },
+      {
+        "description": "allowedIps that adds a flag",
+        "wg": {
+          "allowedIps": "0.0.0.0/0\t-block-leaks=false",
+          "dns": "1.1.1.1"
+        }
+      },
+      {
+        "description": "clientAddress that is IPv6",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "1.1.1.1",
+          "clientAddress": "fd13:37::2/128"
+        }
+      },
+      {
+        "description": "clientAddress that adds a flag",
+        "wg": {
+          "allowedIps": "0.0.0.0/0",
+          "dns": "1.1.1.1",
+          "clientAddress": "10.13.37.2/32\t-block-leaks=false"
+        }
+      },
+      {
+        "description": "clientIpv6 that is IPv4",
+        "wg": {
+          "allowedIps": "0.0.0.0/0,::/0",
+          "dns": "1.1.1.1",
+          "clientIpv6": "10.13.37.2/32"
+        }
+      },
+      {
+        "description": "dnsIpv6 with a zone",
+        "wg": {
+          "allowedIps": "0.0.0.0/0,::/0",
+          "dns": "1.1.1.1",
+          "clientIpv6": "fd13:37::2/128",
+          "dnsIpv6": "fe80::1%12"
+        }
       }
     ]
   }

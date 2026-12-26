@@ -1,5 +1,8 @@
 package io.relay.app.net
 
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import io.relay.app.core.PairingCode
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +25,9 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.NetworkInterface
+
+/** From linux/in.h; OsConstants has no name for it. */
+internal const val IP_UNICAST_IF = 50
 
 /**
  * Announces this phone on the local network so a PC can find it from a
@@ -59,6 +65,12 @@ class Beacon(
      */
     private val blocked: () -> String? = { null },
     private val intervalMs: Long = INTERVAL_MS,
+    /**
+     * Something else that stands on the LAN for this phone (ADR-0013). Given one
+     * datagram per address, it broadcasts them and answers probes with them;
+     * false means it is gone, and this class uses its own sockets again.
+     */
+    private val carry: ((beacons: Map<String, String>, leaving: Boolean) -> Boolean)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -89,7 +101,7 @@ class Beacon(
         // decides what to put on screen from it, and cannot wait for a
         // coroutine to be scheduled first. Both operations are local socket and
         // interface lookups; neither talks to the network.
-        val probeSocket = openProbeSocket()
+        val probeSocket = if (carry == null) openProbeSocket() else null
         canAnnounce = probeSocket != null || waysOut().isNotEmpty()
         if (!canAnnounce) {
             Log.d(TAG, "no way to announce on this network; the short code would be a dead end")
@@ -127,9 +139,9 @@ class Beacon(
      * bind must not stop the phone from sharing.
      */
     // Note: on a phone whose own VPN captures this app, an answer sent from this
-    // socket is routed into the tunnel and never reaches the PC — send() still
-    // succeeds. It cannot be fixed here; Network.bindSocket fails EPERM for an
-    // app inside a VPN. See /shared/pairing-beacon.md → "The answer cannot
+    // socket is routed into the tunnel unless leaveBy names the way out — send()
+    // succeeds either way. Under most full-tunnel VPNs the probe does not even
+    // arrive; and Network.bindSocket fails EPERM for an app inside a VPN. See /shared/pairing-beacon.md → "The answer cannot
     // always be sent".
     private fun openProbeSocket(): DatagramSocket? = try {
         DatagramSocket(null).apply {
@@ -165,6 +177,7 @@ class Beacon(
                 // Same rule as the broadcast, and for the same reason: answering
                 // every probe with v1 would put two v1 addresses in front of a
                 // laptop that is on both links and probes on each of them.
+                leaveBy(socket, way.address.takeIf { sharesNetwork(way, packet.address) })
                 val answer = payload(STATE_SHARING, way.address, way.link, versionFor(way == ways.first()))
                 try {
                     socket.send(DatagramPacket(answer, answer.size, packet.address, packet.port))
@@ -172,6 +185,23 @@ class Beacon(
                     Log.d(TAG, "probe answer to ${packet.address} failed: ${e.message}")
                 }
             }
+        }
+    }
+
+    /**
+     * Names the interface that holds [address], so a VPN that let the probe in does
+     * not take the answer (docs/vpn-compat.md). Refused, or null for an asker beyond
+     * the link, the answer goes wherever the routes say, as it always did.
+     */
+    private fun leaveBy(socket: DatagramSocket, address: String?) {
+        try {
+            val index = address?.let { NetworkInterface.getByInetAddress(InetAddress.getByName(it)) }?.index ?: 0
+            ParcelFileDescriptor.fromDatagramSocket(socket).use {
+                // The kernel wants network byte order, and Android is little-endian.
+                Os.setsockoptInt(it.fileDescriptor, OsConstants.IPPROTO_IP, IP_UNICAST_IF, Integer.reverseBytes(index))
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "the answer's interface was not named: ${e.message}")
         }
     }
 
@@ -197,6 +227,11 @@ class Beacon(
         job = null
         answerJob?.cancel()
         answerJob = null
+        // The carrier queues it, so it goes out before whatever is asked of it next.
+        if (carry != null && carry(offers(STATE_STOPPED), true)) {
+            scope.cancel()
+            return
+        }
         kotlin.concurrent.thread(isDaemon = true, name = "relay-beacon-goodbye") {
             try {
                 DatagramSocket().use { socket ->
@@ -250,12 +285,10 @@ class Beacon(
             // on a link that has no listener anyway.
             return
         }
-        for ((index, way) in ways.withIndex()) {
-            // The best path keeps v1 so a client that predates paths is left with
-            // exactly one address instead of listing this phone once per link and
-            // refusing to connect to either. See /shared/pairing-beacon.md ->
-            // "What an older client does with a second path".
-            val bytes = payload(state, way.address, way.link, versionFor(index == 0))
+        val offers = offers(state, ways)
+        if (carry != null && carry(offers, state == STATE_STOPPED)) return
+        for (way in ways) {
+            val bytes = offers.getValue(way.address).toByteArray(Charsets.UTF_8)
             try {
                 socket.send(DatagramPacket(bytes, bytes.size, way.broadcast, PORT))
             } catch (e: IOException) {
@@ -266,6 +299,19 @@ class Beacon(
             }
         }
     }
+
+    /**
+     * What to say on each link, by the phone's address there.
+     *
+     * The best path keeps v1 so a client that predates paths is left with
+     * exactly one address instead of listing this phone once per link and
+     * refusing to connect to either. See /shared/pairing-beacon.md ->
+     * "What an older client does with a second path".
+     */
+    private fun offers(state: String, ways: List<WayOut> = waysOut()): Map<String, String> =
+        ways.withIndex().associate { (index, way) ->
+            way.address to String(payload(state, way.address, way.link, versionFor(index == 0)), Charsets.UTF_8)
+        }
 
     /**
      * The way out that shares a network with [asker].

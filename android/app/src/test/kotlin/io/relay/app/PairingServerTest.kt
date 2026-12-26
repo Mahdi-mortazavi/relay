@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 
 /**
@@ -37,27 +38,29 @@ class PairingServerTest {
     private val config = PairingServer.Configuration(
         host = "192.168.1.14",
         port = 51820,
-        wg = WgParams(
-            serverPublicKey = "j8f7dEXAMPLEserverPublicKeyBase64Padding0123=",
-            clientPrivateKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-            allowedIps = "0.0.0.0/0",
-            endpointPort = 51820,
-            dns = "1.1.1.1",
+        wg = Json.decodeFromJsonElement(
+            WgParams.serializer(),
+            vectors.getValue("allowed").jsonObject.getValue("wg"),
         ),
     )
+
+    /** Every client the server asked a configuration for. */
+    private val configured = java.util.concurrent.CopyOnWriteArrayList<PairingServer.Client>()
 
     /** Starts a server on an ephemeral port with a gate that answers [allow]. */
     private fun serving(
         allow: Boolean,
         idleTimeoutMs: Int = 10_000,
+        cable: Boolean = true,
         body: (port: Int, gate: ClientGate) -> Unit,
     ) {
         val gate = ClientGate(timeoutMs = 2_000)
         val server = PairingServer(
             preferredPort = 0,
             gate = gate,
-            configuration = { _ -> config },
+            configuration = { client -> configured += client; config },
             idleTimeoutMs = idleTimeoutMs,
+            cable = { cable },
         )
         server.start()
         try {
@@ -141,14 +144,32 @@ class PairingServerTest {
             // The wg block must be the one from qr-payload.schema.json, field for
             // field: the QR path and this path hand the client the same
             // structure, or the two ways in stop being the same product.
-            val expected = vectors.getValue("allowed").jsonObject.getValue("wg").jsonObject
-            val actual = response.getValue("wg").jsonObject
+            assertEquals(vectors.getValue("allowed").jsonObject.getValue("response").jsonPrimitive.content, raw)
+        }
+    }
+
+    @Test
+    fun `knows which pcs use the address they are given`() {
+        val cases = vectors.getValue("tunnelAddress").jsonObject.getValue("cases").jsonArray
+        for (case in cases.map { it.jsonObject }) {
+            val request = case.getValue("request").jsonPrimitive.content
             assertEquals(
-                "the wg block must match the shared vector's fields",
-                expected.keys.sorted(),
-                actual.keys.sorted(),
+                request,
+                case.getValue("peer").jsonPrimitive.content == "own",
+                PairingServer.usesItsAddress(request),
             )
         }
+        serving(allow = true) { port, _ -> exchange(port, vectors.getValue("request").jsonPrimitive.content) }
+        assertEquals(listOf(true), configured.map { it.usesItsAddress })
+    }
+
+    @Test
+    fun `a refused pc is never given a peer`() {
+        // Asking for the configuration is what adds one to the endpoint.
+        serving(allow = false) { port, _ ->
+            assertNotNull(exchange(port, vectors.getValue("request").jsonPrimitive.content))
+        }
+        assertTrue("$configured", configured.isEmpty())
     }
 
     @Test
@@ -185,6 +206,17 @@ class PairingServerTest {
     }
 
     @Test
+    fun `with no cable in, an app on this phone gets nothing and nobody is asked`() {
+        serving(allow = true, cable = false) { port, gate ->
+            // Closed before it is read, so the write or the read may be what fails.
+            val answer = runCatching { exchange(port, """{"v":1,"pair":1,"addr":1}""") }.getOrNull()
+            assertNull(answer)
+            assertNull(gate.pending.value)
+            assertTrue("no configuration was made for it", configured.isEmpty())
+        }
+    }
+
+    @Test
     fun `nothing is asked of the person twice in one session`() = runBlocking {
         val gate = ClientGate(timeoutMs = 500)
         gate.resolve("10.0.0.7", allowed = true)
@@ -211,5 +243,60 @@ class PairingServerTest {
         assertNull(PairingServer.requestName("""{"v":1,"pair":1,"name":"   "}"""))
         assertNull(PairingServer.requestName("""{"v":1,"pair":1,"name":7}"""))
         assertNull(PairingServer.requestName("not json"))
+    }
+
+    /** As when the helper dies: loopback is given up and every address is taken, on the same port. */
+    @Test
+    fun `the port is free as soon as the server has stopped`() {
+        repeat(50) {
+            val server = PairingServer(
+                preferredPort = 0,
+                gate = ClientGate(timeoutMs = 300),
+                configuration = { config },
+                bindTo = PairingServer.LOOPBACK,
+            )
+            server.start()
+            val port = server.boundPort
+            Thread.sleep(5) // Long enough to be inside accept(), which is what held it.
+            server.stop()
+            ServerSocket(port).close()
+        }
+    }
+
+    /** What the LAN helper sends first: the session's token and the PC's address (ADR-0013). */
+    private fun throughTheDoor(server: PairingServer, token: ByteArray, saysToken: ByteArray): String? =
+        Socket(PairingServer.LOOPBACK, server.openDoor(token)).use { socket ->
+            socket.soTimeout = 5_000
+            val request = "{\"v\":1,\"pair\":1}\n".toByteArray()
+            socket.getOutputStream().write(saysToken + byteArrayOf(192.toByte(), 168.toByte(), 1, 77) + request)
+            try {
+                socket.getInputStream().bufferedReader().readLine()
+            } catch (_: java.io.IOException) {
+                null // Closed with bytes unread arrives as a reset.
+            }
+        }
+
+    @Test
+    fun `the helper's door believes the address only with the token`() {
+        val gate = ClientGate(timeoutMs = 300)
+        val server = PairingServer(
+            preferredPort = 0,
+            gate = gate,
+            configuration = { client -> configured += client; config },
+            bindTo = PairingServer.LOOPBACK,
+        )
+        // The PC the person already allowed is the one worth impersonating.
+        gate.admit("192.168.1.77")
+        server.start()
+        try {
+            val token = ByteArray(32) { 7 }
+            assertNull(throughTheDoor(server, token, saysToken = ByteArray(32) { 8 }))
+            assertTrue("nothing was configured for a stranger", configured.isEmpty())
+
+            assertNotNull(throughTheDoor(server, token, saysToken = token))
+            assertEquals(listOf("192.168.1.77"), configured.map { it.address })
+        } finally {
+            server.stop()
+        }
     }
 }

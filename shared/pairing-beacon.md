@@ -147,16 +147,23 @@ never reaches the PC, while its *broadcast* beacon, being link-scoped, bypasses
 the tunnel and arrives normally. `send()` reports success either way, and
 nothing is logged: the datagram simply goes the wrong way.
 
-There is no app-level escape, and all three obvious ones were tried on hardware:
+Nothing the app does with its own LAN sockets escapes it. Three things were tried:
 
 | Attempt | Result |
 |---|---|
 | `Network.bindSocket` to the Wi-Fi network | `EPERM` — an app inside a VPN may not bind outside it |
 | Binding the source address to the LAN address | routing unchanged; the UID rule still wins |
-| `SO_BINDTODEVICE` | needs `CAP_NET_RAW` |
+| `SO_BINDTODEVICE` | needs `CAP_NET_RAW` before Linux 5.7. After it, the answer leaves by the right interface, but see below |
 
-Escaping requires `CONNECTIVITY_USE_RESTRICTED_NETWORKS`, which is
-signature-level and not available to a normal app.
+Under a VPN that takes the default route, Android 11 and 14 drop the *probe*
+before the app sees it, so no way of sending the answer helps. Measured in the
+device lab; `docs/vpn-compat.md` → "What Android does with a PC's packet".
+
+Escaping on the LAN requires `CONNECTIVITY_USE_RESTRICTED_NETWORKS`, which is
+signature-level and not available to a normal app. The shell has it, and that is
+how two other ways in work without touching the VPN: a helper under the shell's
+UID ([ADR-0013](../docs/adr/0013-shizuku-lan-helper.md)), and a
+[USB cable](#over-a-usb-cable), which does not use the LAN at all.
 
 ### `blocked`: the one thing the phone can still say
 
@@ -199,6 +206,11 @@ to one person and broadcast to nobody.
 A listener MUST treat an unrecognised value the same as an absent field, so a
 later cause can be added without any client needing to change.
 
+A phone whose LAN side is carried by a helper the VPN does not capture
+([ADR-0013](../docs/adr/0013-shizuku-lan-helper.md)) MUST NOT send `replies` for
+lockdown: its answers do reach the PC, and a listener that believed the field
+would refuse a pairing that works.
+
 This is a real conflict between two of Relay's own requirements rather than an
 oversight. The proxy has to be *inside* the VPN or the shared traffic would not
 use the VPN at all — which is the entire product — and anything inside the VPN
@@ -213,7 +225,8 @@ Consequences a listener has to be built around:
   every fresh install — will **not** find a phone whose VPN captures it, however
   long it waits.
 - The QR and the eight-character code carry the address and need no discovery,
-  so they remain the paths that always work.
+  so they work where only discovery fails. Under a VPN that drops the PC's packets
+  they do not help either; the helper and the cable do.
 
 A responder that knows it is in this state SHOULD say so rather than present two
 digits that cannot be resolved; how the apps should surface it is not yet
@@ -255,6 +268,12 @@ those give a client one inference:
 is the same sharing session at a new address.** The keys it was given still
 apply, so it MAY re-point an existing tunnel at the new `host`/`port` rather
 than tearing it down and asking the person to pair again.
+
+The same holds for the same `host` with a different `port`: a phone may move its
+endpoint within a session. It says `stopped` for the old port first, so the two
+are not taken for two phones. The **pairing** port is different. A phone listens
+for pairing on 47655 whenever it can, because a code read off the screen
+([typed-code.md](typed-code.md)) carries an address and no pairing port.
 
 A client that does this MUST:
 
@@ -375,8 +394,13 @@ connection, UTF-8 JSON, one object per line, `\n`-terminated.
 **The PC asks:**
 
 ```json
-{"v":1,"pair":1,"name":"MAHDI-LAPTOP"}
+{"v":1,"pair":1,"addr":1,"name":"MAHDI-LAPTOP"}
 ```
+
+`addr` is `1` when this PC uses the `clientAddress` it is given instead of always
+being `10.13.37.2`. Every PC after 2.12 sends it; absent, or anything but the
+number `1`, means it does not. What that decides is in
+[Addresses inside the tunnel](#addresses-inside-the-tunnel).
 
 `name` is optional, ≤ 32 chars, and is shown to the person being asked so the
 prompt names a computer rather than only an address. It is attacker-controlled
@@ -388,7 +412,7 @@ that does not know the field ignores it, and a PC that sends none is served
 exactly as before, so neither side needs the other to be new.
 
 ```json
-{"v":1,"pair":1,"name":"MAHDI-LAPTOP","key":"BCTS…"}
+{"v":1,"pair":1,"addr":1,"name":"MAHDI-LAPTOP","key":"BCTS…"}
 ```
 
 **If the request carries a well-formed `key`, the phone answers with a challenge
@@ -422,7 +446,9 @@ that does not know about keys, and waits for the final reply as before.
 ```json
 {"v":1,"ok":1,"host":"192.168.1.14","port":51820,
  "wg":{"serverPublicKey":"…","clientPrivateKey":"…",
-       "allowedIps":"0.0.0.0/0","endpointPort":51820,"dns":"1.1.1.1"}}
+       "allowedIps":"0.0.0.0/0,::/0","endpointPort":51820,"dns":"1.1.1.1",
+       "clientAddress":"10.13.37.3/32","clientIpv6":"fd13:37::3/128",
+       "dnsIpv6":"fd13:37::1"}}
 ```
 
 The `wg` object is **exactly** the one in
@@ -440,13 +466,16 @@ Rules:
 
 - The phone MUST NOT send keys before the person has allowed it. A request that
   is denied or times out learns nothing beyond the fact that something is
-  listening, which the beacon already said.
-- **One client per sharing session.** The endpoint is configured with a single
-  peer, so the QR and this exchange hand out the *same* client key — they are
-  two ways to receive one configuration, not two configurations. A second
-  computer pairing while a first is connected takes the tunnel over rather than
-  joining it. Fast Mode allowed several clients at once; this does not, and a
-  listener MUST NOT present it as though it does.
+  listening, which the beacon already said. It leaves nothing behind either: no
+  key is minted and no peer is added for it.
+- **One peer per computer.** A PC that sent `addr` gets a WireGuard peer of its
+  own: its own key and its own address. Several can be connected at once. Pairing
+  again replaces that computer's peer, so the key it had before stops working. If
+  the endpoint will not take the peer, or there is no address left, the phone
+  refuses rather than sending a configuration that can never handshake.
+- **The QR is one peer.** Two computers that scan the same QR share a key, and the
+  second takes the tunnel over from the first. So does a PC that did not send
+  `addr`, because it is given the QR's peer.
 - The phone MUST answer a `v` it does not know with
   `{"v":1,"error":"ERR_PAIRING_VERSION"}` rather than silence, so a newer PC
   learns it is talking to an older phone instead of waiting out a timeout.
@@ -461,12 +490,69 @@ Rules:
   fetched in a previous session is dead — which surfaces as
   `ERR_WG_NO_HANDSHAKE`, not as a successful connection.
 
+### Addresses inside the tunnel
+
+| | |
+|---|---|
+| `10.13.37.1`, `fd13:37::1` | the phone |
+| `10.13.37.2`, `fd13:37::2` | the QR's peer, and any PC that did not send `addr` |
+| `10.13.37.3`–`.253`, `fd13:37::3`–`::fd` | one per computer that paired by code |
+
+The phone drops a packet whose source is not the address of the peer that sent
+it. So a PC using a different address from the one its key was issued for has a
+tunnel that handshakes and then carries nothing. PCs up to 2.12 do not read
+`clientAddress` and always use `10.13.37.2`; that is the whole reason `addr`
+exists, and why a phone MUST NOT give such a PC any other peer.
+
+`allowedIps` is what the client routes into the tunnel, comma-separated:
+
+- It MUST contain at least one IPv4 prefix.
+- IPv6 is in the tunnel when `allowedIps` has an IPv6 prefix **and** `clientIpv6`
+  is present. With only one of the two, the client builds an IPv4 tunnel. A phone
+  sends both or neither.
+- A client whose tunnel has no IPv6 treats IPv6 as traffic that would leak, not as
+  traffic it may send some other way.
+- `clientAddress` absent means `10.13.37.2/32`.
+
+Every address, prefix and resolver MUST be written in full (`192.168.0.0/16`,
+never `192.168/16`), and a client MUST check each one before using it. They come
+from another device and they end up as arguments of an elevated process.
+
+Vectors: `test-vectors.json` → `pairingExchange.tunnelAddress` and `wgAddressing`.
+
 **What this is worth, and what it is not.** Anything on the LAN can open this
 port, exactly as anything on the LAN could open Fast Mode's SOCKS port. The code
 is a selector, not a secret, and the exchange is not encrypted. What stands
 between a stranger and your connection is the person holding the phone —
 unchanged from the design this replaces, and the reason the prompt shows the
 address and the code that was used.
+
+## Over a USB cable
+
+`adb forward` gives a PC a port of its own that ends at a loopback port on the
+phone. Nothing crosses the LAN, so a VPN or lockdown on the phone does not stop it
+([ADR-0014](../docs/adr/0014-usb-cable-and-choosing-a-path.md)).
+
+| On the phone, `127.0.0.1` only | |
+|---|---|
+| TCP `47655` | the pairing exchange, unchanged |
+| TCP `51821` | the tunnel: each WireGuard datagram as a 2-byte big-endian length and then its bytes, both ways |
+
+- The phone serves loopback only while sharing is on, a cable is plugged in, USB
+  debugging is on, and the person has not turned the cable off in Advanced, or
+  started this session with the "USB cable" button, which asks for it outright. At
+  any other time it closes a loopback connection without a word.
+- The PC picks its own local ports and removes them when it is done.
+- The PC ignores `host`, `port` and `endpointPort` in the answer. They describe the
+  LAN; the tunnel goes to the PC's end of the `51821` forward.
+- The PC MUST NOT follow beacons to a new address while it is on the cable. They are
+  the same session on a path it left on purpose.
+- Two phones can be involved, one on the network and one on the cable. The PC tries
+  the cable by itself only if both give the same model name.
+
+The PC tries the network first. It turns to the cable by itself when the beacon says
+`blocked`, when the phone announces itself but the pairing port does not answer, or
+when the tunnel gets no handshake.
 
 ## Approval
 
@@ -484,6 +570,13 @@ What the phone decides about an **address** is per sharing session and never
 persisted: stopping and starting sharing asks again. This is deliberate — a
 remembered decision on a network you have since left is a decision made on the
 wrong network, and an address is something anyone can hold for a moment.
+
+A **loopback** address (`127.0.0.0/8`, `::1`) is not remembered at all, not even
+for the session. A PC on a [USB cable](#over-a-usb-cable) arrives from it, and so
+does every app on the phone, so each request from there asks again. So that an app
+cannot keep a person tapping, after **3** loopback prompts in a row that nobody
+allowed, the phone refuses further ones without asking until sharing restarts. An
+Allow starts the count again, and a trusted computer is never counted.
 
 The one thing that *is* persisted is a [trusted computer](#trusted-computers)'s
 key, which a person put there on purpose and which, unlike an address or a name,
@@ -528,8 +621,8 @@ Reinstalling makes a new identity, and the phone asks about it afresh.
 5. **Unproven** → the ordinary prompt, with Allow and Deny only.
 
 **What a trusted key buys, and nothing more.** It skips the prompt for the
-pairing exchange. Everything else is unchanged: one client per sharing session,
-keys per pairing and discarded when sharing stops, the QR path, and an address
+pairing exchange. Everything else is unchanged: one peer per computer, keys per
+pairing and discarded when sharing stops, the QR path, and an address
 decided as allowed or denied for the session only.
 
 **Where trust comes from.** Only a person, by tapping Always allow, on a prompt

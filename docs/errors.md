@@ -47,11 +47,22 @@ Input-validation codes (bad scan / bad typed code) never touch the system and re
 | `ERR_FIREWALL_BLOCKED` | Error | Local connect refused/blocked in a way consistent with a firewall rule | Allow Relay through Windows Firewall (or your security software), then try again |
 | `ERR_PROXY_APPLY_FAILED` | Error | *Legacy Fast Mode only — reachable solely from a `socks5` QR (docs/ux-audit.md P-07).* Applied proxy didn't verify on read-back (rolled back) | Close other proxy/VPN managers and try again |
 | `ERR_ROLLBACK_INCOMPLETE` | Error | *Legacy Fast Mode only.* Disconnect couldn't restore the snapshot (backup kept) | Press Disconnect again to retry the restore |
-| `ERR_WG_ELEVATION_DECLINED` | Error | The elevation prompt was dismissed | Choose Yes on the prompt to connect |
+| `ERR_WG_ELEVATION_DECLINED` | Error | Windows reported the elevation prompt as cancelled: No was pressed, it was never noticed, or there was no administrator password for it | Choose Yes on the prompt; look for it on the taskbar |
 | `ERR_WG_START_FAILED` | Error | The tunnel process did not come up (no adapter, or the configuration was refused) | Close any other VPN, then try again |
+| `ERR_WG_LEAK_PROTECTION` | Error | The leak filters could not be installed and Relay refuses to run without them (`strictLeakBlock`) — usually the Base Filtering Engine service is stopped | Restart the PC; or turn off "Block traffic around the tunnel" to connect without it |
+| `ERR_WG_LOCKDOWN_LEFT` | Error | The tunnel died with "Keep kill switch across crashes" on, and the elevation prompt that removes its filters was declined. The PC has no internet until they are removed | Disconnect, and accept the prompt |
 | `ERR_WG_ELEVATION_UNAVAILABLE` | Error | Windows refused to elevate from Relay's install folder, so no prompt was ever shown — seen when `%LOCALAPPDATA%\Programs` is a junction to another drive | Reinstall Relay somewhere that is not redirected |
 | `ERR_PHONE_REPLIES_BLOCKED` | Error | The phone's own beacon carries `blocked: "replies"` — it knows a pairing cannot complete. Raised **before** the attempt, so the click does not spend 20 s reaching `ERR_WG_NO_HANDSHAKE`, whose advice ("scan the QR") is wrong in this case. Not enforced: the beacon refreshes once a second, so fixing it on the phone and clicking again goes straight through. See [`/shared/pairing-beacon.md`](../shared/pairing-beacon.md) → "`blocked`" | On the phone: Settings → Network → VPN → ⚙ beside the VPN app → turn off "Block connections without VPN". The VPN itself keeps running |
-| `ERR_WG_NO_HANDSHAKE` | Error | The adapter came up but the peer never handshaked — almost always a QR whose keys the phone has since replaced | Scan the QR the phone is showing now |
+| `ERR_PHONE_SEEN_NOT_REACHED` | Error | The phone still announces itself, but its pairing port did not answer. Usually a VPN on the phone that drops what this PC sends; sometimes a network that keeps devices apart. Raised after the USB cable was tried and could not help, and says why under it | Turn on LAN access in the VPN app, or plug in the cable as the text says, then try again |
+| `ERR_USB_NO_ADB` | Error | No adb server is running and no `adb.exe` was found (path, Android SDK, WinGet) | Run `winget install Google.PlatformTools`, then try again |
+| `ERR_USB_NO_PHONE` | Error | adb lists no phone on a cable, or lists it as `offline` | Use a data cable and turn on USB debugging |
+| `ERR_USB_UNAUTHORIZED` | Error | The phone has not accepted this PC's debugging key | Unlock the phone and tap Allow |
+| `ERR_USB_MANY_PHONES` | Error | More than one authorised phone is on a cable | Leave only the one that is sharing |
+| `ERR_USB_OTHER_PHONE` | Error | Shown under another error: the phone on the cable is not the model that was picked | Plug that phone in |
+| `ERR_USB_FORWARD_FAILED` | Error | The adb server refused or dropped a request | Plug the cable in again |
+| `ERR_USB_NOT_SHARING` | Error | The forward opened and the phone closed it: Relay is not sharing, is too old, has the cable turned off in Advanced, or another app holds its port | Start sharing on the phone |
+| `ERR_USB_DENIED` | Error | `ERR_PAIRING_DENIED`, over the cable. Also what a PC sees after three prompts nobody allowed, when the phone stops asking | Try again and tap Allow; if it no longer asks, stop and start sharing |
+| `ERR_WG_NO_HANDSHAKE` | Error | The adapter came up but the peer never handshaked, also not over the USB cable if that was ready — almost always a QR whose keys the phone has since replaced | Scan the QR the phone is showing now |
 | `ERR_PAIRING_DENIED` | Error | The person holding the phone declined this computer, or did not answer within 60 s | Tap Allow on the phone, then try the code again |
 | `ERR_PAIRING_VERSION` | Error | The phone speaks an older pairing version than this PC | Update Relay on the phone |
 | `ERR_WG_ALREADY_RUNNING` | Error | A tunnel is already up; a second would fight it for the adapter | Disconnect first (the button does it) |
@@ -73,7 +84,7 @@ next action:
 | `Listening` | Listening, on a network, nothing heard yet | The original message, unchanged |
 
 `NotListening` used to be a log line only. It is survivable — QR and the
-eight-character code both still work — which is why it was never surfaced, and
+eight- or ten-character code both still work — which is why it was never surfaced, and
 that was the mistake: **a fallback only helps somebody who knows to reach for
 it.**
 

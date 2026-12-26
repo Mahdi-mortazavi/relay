@@ -20,9 +20,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Hands a laptop the tunnel configuration, once the person holding the phone
@@ -47,9 +51,10 @@ class PairingServer(
      * captured host would send the laptop to where the phone used to be.
      *
      * Built for the client that asked, so the caller can also judge whether this
-     * particular PC can be reached back at all.
+     * particular PC can be reached back at all. Only called once that client has
+     * been allowed: it adds a peer to the endpoint.
      */
-    private val configuration: (client: String) -> Configuration?,
+    private val configuration: (client: Client) -> Configuration?,
     /** Overridable so a test can prove the idle close without waiting it out. */
     private val idleTimeoutMs: Int = IDLE_TIMEOUT_MS,
     /**
@@ -59,13 +64,33 @@ class PairingServer(
     private val trust: TrustedDevices? = null,
     /** Overridable so a test can know the challenge it is expected to sign. */
     private val newChallenge: () -> ByteArray = { TrustProof.newChallenge() },
+    /** Where to listen, or null for every address. Loopback while [openDoor]'s caller has the LAN. */
+    private val bindTo: InetAddress? = null,
+    /**
+     * Whether a PC may be on a USB cable right now. While it says no, a loopback
+     * connection can only be an app on this phone, and is closed unanswered.
+     */
+    private val cable: () -> Boolean = { true },
 ) {
     /** Everything a client needs, matching the `wg` block in qr-payload.schema.json. */
     data class Configuration(val host: String, val port: Int, val wg: WgParams)
 
+    /** The PC a configuration is for. */
+    data class Client(
+        val address: String,
+        /** The base64 key it proved it holds, or null. */
+        val provenKey: String?,
+        /** Whether it uses the tunnel address it is given (`addr` in the request). */
+        val usesItsAddress: Boolean,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var socket: ServerSocket? = null
     private var job: Job? = null
+
+    /** Opens once nothing is inside accept() on [socket] any more. */
+    private var accepting: CountDownLatch? = null
+    private var door: ServerSocket? = null
 
     /** The port actually bound, or -1 before [start] succeeds. */
     var boundPort: Int = -1
@@ -82,35 +107,89 @@ class PairingServer(
     @Throws(IOException::class)
     fun start() {
         if (socket != null) return
-        val server = ServerSocket(preferredPort)
+        val server = ServerSocket(preferredPort, BACKLOG, bindTo)
         socket = server
         boundPort = server.localPort
+        val done = CountDownLatch(1)
+        accepting = done
         job = scope.launch {
             while (isActive) {
                 val client = try {
                     server.accept()
                 } catch (_: IOException) {
+                    done.countDown()
                     return@launch // closed, or the interface went away
                 }
                 // One connection per coroutine: approval blocks for up to a
                 // minute, and a second laptop has to be able to queue behind it
                 // rather than find a port that never answers.
-                launch { serve(client) }
+                val from = client.inetAddress?.takeIf { !it.isLoopbackAddress || cable() }
+                launch { serve(client, from?.hostAddress) }
             }
         }
     }
 
+    /**
+     * Opens a second port, on loopback only, for the helper that stands on the
+     * LAN for this phone (ADR-0013). Returns the port.
+     *
+     * Such a connection comes from this phone, so the PC behind it is whoever the
+     * helper says. Only a caller that starts with [token] is believed: without
+     * it, any app here could ask in the name of a computer already allowed.
+     */
+    @Throws(IOException::class)
+    fun openDoor(token: ByteArray): Int {
+        val opened = ServerSocket(0, BACKLOG, LOOPBACK)
+        door = opened
+        scope.launch {
+            while (isActive) {
+                val client = try {
+                    opened.accept()
+                } catch (_: IOException) {
+                    return@launch
+                }
+                launch { serve(client, introduced(client, token)) }
+            }
+        }
+        return opened.localPort
+    }
+
+    /** The PC's address from the helper's opening bytes, or null when it is not the helper. */
+    private fun introduced(client: Socket, token: ByteArray): String? = try {
+        client.soTimeout = INTRODUCTION_MS
+        val said = ByteArray(token.size + 4)
+        java.io.DataInputStream(client.getInputStream()).readFully(said)
+        if (MessageDigest.isEqual(token, said.copyOf(token.size))) {
+            InetAddress.getByAddress(said.copyOfRange(token.size, said.size)).hostAddress
+        } else {
+            null
+        }
+    } catch (_: IOException) {
+        null
+    }
+
+    /**
+     * The port is free on return: a thread still inside accept() holds it for a
+     * moment after the close, and the next server may want it at once.
+     */
     fun stop() {
         job?.cancel()
         job = null
         runCatching { socket?.close() }
         socket = null
+        accepting?.await(STOP_MS, TimeUnit.MILLISECONDS)
+        accepting = null
+        runCatching { door?.close() }
+        door = null
         boundPort = -1
         scope.cancel()
     }
 
-    private suspend fun serve(client: Socket) {
-        val address = client.inetAddress?.hostAddress ?: return
+    private suspend fun serve(client: Socket, address: String?) {
+        if (address == null) {
+            runCatching { client.close() }
+            return
+        }
         try {
             client.soTimeout = idleTimeoutMs
             val reader = client.getInputStream().bufferedReader()
@@ -162,8 +241,12 @@ class PairingServer(
                         )
                     }
                     val allowed = trusted || gate.authorize(address, name, proven)
-                    val config = configuration(address)
-                    if (!allowed || config == null) {
+                    val config = if (allowed) {
+                        configuration(Client(address, proven?.let(TrustProof::encode), usesItsAddress(line)))
+                    } else {
+                        null
+                    }
+                    if (config == null) {
                         writer.appendLine(error(ERR_DENIED)); writer.flush()
                         // Warn, not error: the overwhelmingly common reason is
                         // that the person tapped Deny, which is the feature
@@ -214,6 +297,13 @@ class PairingServer(
     companion object {
         /** Where the phone offers configurations. Announced in the beacon. */
         const val DEFAULT_PORT = 47655
+
+        /** 127.0.0.1 by number; Android's getLoopbackAddress() is ::1. */
+        val LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+
+        private const val BACKLOG = 50
+        private const val STOP_MS = 500L
+        private const val INTRODUCTION_MS = 2_000
 
         /** How long a connection may stay silent before it is closed. */
         const val IDLE_TIMEOUT_MS = 10_000
@@ -268,6 +358,17 @@ class PairingServer(
             TrustProof.decodeKey(raw)
         } catch (_: Exception) {
             null
+        }
+
+        /**
+         * Whether the PC uses the `clientAddress` it is given. Only the number 1
+         * says so; every PC up to 2.12 says nothing and does not.
+         */
+        internal fun usesItsAddress(text: String): Boolean = try {
+            Json.parseToJsonElement(text).jsonObject["addr"]?.jsonPrimitive
+                ?.takeIf { !it.isString }?.intOrNull == 1
+        } catch (_: Exception) {
+            false
         }
 
         /** The proof's 64 bytes from a `{"v":1,"proof":"…"}` line, or null. */

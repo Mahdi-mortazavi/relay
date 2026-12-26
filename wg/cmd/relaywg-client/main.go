@@ -29,6 +29,8 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
@@ -36,6 +38,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -45,6 +48,8 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/tcpbridge"
 )
 
 const (
@@ -108,7 +113,6 @@ type runConfig struct {
 	allowLAN          bool
 	allowDiscovery    bool
 	discoveryApp      string
-	excludeApps       []string
 	excludePrefixes   []netip.Prefix
 }
 
@@ -135,13 +139,11 @@ func main() {
 	clearKillSwitch := flag.Bool("clear-killswitch", false,
 		"remove any persisted Relay kill-switch filters from Windows Filtering Platform and exit")
 	allowLAN := flag.Bool("allow-lan", false,
-		"exclusion: permit RFC1918 and link-local IPv4 LAN traffic outside the tunnel (DNS/mDNS/LLMNR stay blocked)")
+		"exclusion: permit RFC1918 and link-local IPv4 LAN traffic outside the tunnel, local name lookups included (DNS stays blocked)")
 	allowDiscovery := flag.Bool("allow-discovery", false,
 		"exclusion: permit Relay UI UDP port 47654 discovery and roaming beacons on physical adapters")
 	discoveryApp := flag.String("discovery-app", "",
 		"optional path to Relay.App.exe used with -allow-discovery")
-	excludeApps := flag.String("exclude-apps", "",
-		"exclusion: comma-separated absolute .exe paths allowed to bypass the tunnel (non-DNS IPv4 only)")
 	excludeCIDRs := flag.String("exclude-cidrs", "",
 		"exclusion: comma-separated CIDR prefixes allowed to bypass the tunnel (non-DNS only)")
 	flag.Parse()
@@ -155,11 +157,6 @@ func main() {
 		return
 	}
 
-	parsedApps, err := parseAppExclusions(*excludeApps)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
-		os.Exit(1)
-	}
 	parsedCIDRs, err := parsePrefixExclusions(*excludeCIDRs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
@@ -167,7 +164,7 @@ func main() {
 	}
 	var validatedBridge string
 	if strings.TrimSpace(*wgTcpBridge) != "" {
-		validatedBridge, err = validateWgTcpBridgeAddr(*wgTcpBridge)
+		validatedBridge, err = tcpbridge.ValidateAddr(*wgTcpBridge)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
 			os.Exit(1)
@@ -192,17 +189,19 @@ func main() {
 		allowLAN:          *allowLAN,
 		allowDiscovery:    *allowDiscovery,
 		discoveryApp:      *discoveryApp,
-		excludeApps:       parsedApps,
 		excludePrefixes:   parsedCIDRs,
 	}
 
 	if err := run(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
+		if errors.Is(err, errFiltersLeft) {
+			os.Exit(exitFiltersLeft)
+		}
 		os.Exit(1)
 	}
 }
 
-func run(cfg runConfig) error {
+func run(cfg runConfig) (failure error) {
 	channel, err := openChannel(cfg.pipe)
 	if err != nil {
 		return err
@@ -279,9 +278,11 @@ func run(cfg runConfig) error {
 		resolvers = append(resolvers, server6)
 	}
 
-	var bridge *udpToTcpBridge
+	tunnelRoutes, routes6 = withResolverRoutes(tunnelRoutes, routes6, resolvers)
+
+	var bridge *tcpbridge.Client
 	if strings.TrimSpace(cfg.wgTcpBridge) != "" {
-		b, err := startUdpToTcpBridge(strings.TrimSpace(cfg.wgTcpBridge))
+		b, err := tcpbridge.Dial(strings.TrimSpace(cfg.wgTcpBridge))
 		if err != nil {
 			return err
 		}
@@ -291,7 +292,9 @@ func run(cfg runConfig) error {
 		fmt.Fprintf(os.Stderr, "WireGuard-over-TCP bridge active via %s -> %s\n", bridge.LocalEndpoint(), cfg.wgTcpBridge)
 	}
 
-	adapter, err := tun.CreateTUN(cfg.name, mtu)
+	// Always the same identity, or Windows takes every connection for a network it
+	// has never seen: "Relay 9", asked about and probed from scratch (#204).
+	adapter, err := tun.CreateTUNWithRequestedGUID(cfg.name, adapterGUID(cfg.name), mtu)
 	if err != nil {
 		return fmt.Errorf("could not create the %q adapter (Administrator required): %w", cfg.name, err)
 	}
@@ -307,13 +310,36 @@ func run(cfg runConfig) error {
 	// before assigning IPs/routes or bringing WireGuard up, so no packet or DNS
 	// query can race out physical NICs during interface bring-up.
 	persistent := cfg.blockLeaks && cfg.holdOnLoss && cfg.persistKillSwitch
-	var stopWfp func()
+	var stopWfp func() error
 	disarmOnExit := true
 	defer func() {
 		if stopWfp != nil && (!persistent || disarmOnExit) {
-			stopWfp()
+			if err := stopWfp(); err != nil {
+				failure = errors.Join(failure, fmt.Errorf("%w: %w", errFiltersLeft, err))
+			}
 		}
 	}()
+
+	// A lockdown an earlier crash left behind only permits an adapter that is
+	// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
+	// the app would be told that nothing is left to clear.
+	clearEarlier := func() error {
+		err := clearPersistentKillSwitch()
+		if errors.Is(err, errNoFilterEngine) {
+			// Then no filter is in force either.
+			fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("clearing an earlier kill switch: %w: %w", errFiltersLeft, err)
+		}
+		return nil
+	}
+	if !persistent {
+		if err := clearEarlier(); err != nil {
+			return err
+		}
+	}
 
 	if cfg.blockLeaks {
 		stop, err := enableLeakProtection(leakOptions{
@@ -323,7 +349,6 @@ func run(cfg runConfig) error {
 			allowLAN:        cfg.allowLAN,
 			allowDiscovery:  cfg.allowDiscovery,
 			discoveryApp:    cfg.discoveryApp,
-			excludeApps:     cfg.excludeApps,
 			excludePrefixes: cfg.excludePrefixes,
 			persistent:      persistent,
 		})
@@ -334,6 +359,11 @@ func run(cfg runConfig) error {
 			}
 			if cfg.strictLeakBlock {
 				return fmt.Errorf("refusing to start without WFP leak protection: %w", err)
+			}
+			if persistent { // it would have replaced the earlier one, and did not
+				if err := clearEarlier(); err != nil {
+					return err
+				}
 			}
 		} else {
 			stopWfp = stop
@@ -352,8 +382,14 @@ func run(cfg runConfig) error {
 	// up to 20s for handshake) so long-lived flows don't keep leaking out the
 	// physical NIC during bring-up. Existing UDP/QUIC and IPv6 sockets are
 	// simultaneously blocked via BFE ALE reauthorization above.
-	if closed := resetForeignConnections(prefix.Addr(), peerEndpointAddr(config), cfg.excludePrefixes, cfg.allowLAN); closed > 0 {
-		fmt.Fprintf(os.Stderr, "closed %d connection(s) that predated the tunnel\n", closed)
+	resetEarlier := func() {
+		allowLAN := cfg.allowLAN || !cfg.blockLeaks
+		if closed := resetForeignConnections(prefix.Addr(), peerEndpointAddr(config), cfg.excludePrefixes, allowLAN); closed > 0 {
+			fmt.Fprintf(os.Stderr, "closed %d connection(s) that predated the tunnel\n", closed)
+		}
+	}
+	if cfg.blockLeaks {
+		resetEarlier()
 	}
 
 	dev := device.NewDevice(adapter, newResilientBind(),
@@ -382,6 +418,12 @@ func run(cfg runConfig) error {
 		fmt.Fprintln(os.Stderr, "no handshake: the peer never answered")
 		io.WriteString(channel, noHandshakeLine+"\n")
 		return errors.New("the peer never completed a handshake")
+	}
+
+	if !cfg.blockLeaks {
+		// Nothing is being protected, so nothing is cut for a tunnel that might
+		// never have come up, and the LAN is left alone.
+		resetEarlier()
 	}
 
 	if _, err := io.WriteString(channel, "READY\n"); err != nil {
@@ -543,6 +585,16 @@ func lastHandshakeUnix(dev *device.Device) int64 {
 	return 0
 }
 
+func adapterGUID(name string) *windows.GUID {
+	sum := sha256.Sum256([]byte("Relay adapter " + name))
+	return &windows.GUID{
+		Data1: binary.LittleEndian.Uint32(sum[0:]),
+		Data2: binary.LittleEndian.Uint16(sum[4:]),
+		Data3: binary.LittleEndian.Uint16(sum[6:]),
+		Data4: [8]byte(sum[8:16]),
+	}
+}
+
 func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []netip.Prefix) error {
 	if err := luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{prefix}); err != nil {
 		return fmt.Errorf("setting %s on the adapter: %w", prefix, err)
@@ -658,6 +710,32 @@ func emitTunnelStats(dev *device.Device, channel io.Writer, done <-chan struct{}
 	}
 }
 
+// errNoFilterEngine is Windows' filtering service not answering at all.
+var errNoFilterEngine = errors.New("the Windows filter engine is not available")
+
+// errFiltersLeft is a kill switch that may still be in Windows. The app learns it
+// from the exit code and keeps the marker that makes it try again
+// (WgTunnelSession.FiltersLeftExitCode).
+var errFiltersLeft = errors.New("the kill switch could not be removed")
+
+const exitFiltersLeft = 3
+
+// withResolverRoutes adds a host route for each resolver. Without it an excluded
+// prefix that contains the resolver sends its queries to the physical adapter,
+// where port 53 is always blocked, and no name resolves.
+func withResolverRoutes(routes4, routes6 []netip.Prefix, resolvers []netip.Addr) ([]netip.Prefix, []netip.Prefix) {
+	for _, resolver := range resolvers {
+		host := netip.PrefixFrom(resolver, resolver.BitLen())
+		switch {
+		case resolver.Is4() && !slices.Contains(routes4, host):
+			routes4 = append(routes4, host)
+		case resolver.Is6() && len(routes6) > 0 && !slices.Contains(routes6, host):
+			routes6 = append(routes6, host)
+		}
+	}
+	return routes4, routes6
+}
+
 func parsePrefixes(list string) ([]netip.Prefix, error) {
 	parsed := []netip.Prefix{}
 	for _, item := range strings.Split(list, ",") {
@@ -682,11 +760,19 @@ func openChannel(pipe string) (io.ReadWriteCloser, error) {
 		return stdioChannel{}, nil
 	}
 	path := `\\.\pipe\` + pipe
-	handle, err := os.OpenFile(path, os.O_RDWR, 0)
+	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", path, err)
 	}
-	return handle, nil
+	// Overlapped, because Windows runs one operation at a time on a handle that
+	// is not: the read that waits for a command would hold back every PEER-LOST
+	// and STATS line until the app happened to say something.
+	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED, 0)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s: %w", path, err)
+	}
+	return os.NewFile(uintptr(handle), path), nil
 }
 
 type stdioChannel struct{}
@@ -765,6 +851,39 @@ func waitForShutdown(
 	case <-peerGone:
 		return true
 	case <-closed:
-		return false
+		// The app sends DISCONNECT and closes straight after, so both can be
+		// ready by now and select picks either one.
+		select {
+		case <-disconnected:
+			return true
+		default:
+			return false
+		}
 	}
+}
+
+func replaceIpcEndpoint(ipcConfig, newEndpoint string) string {
+	var out strings.Builder
+	replaced := false
+	for _, line := range strings.Split(ipcConfig, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "endpoint=") {
+			out.WriteString("endpoint=")
+			out.WriteString(newEndpoint)
+			out.WriteByte('\n')
+			replaced = true
+		} else {
+			out.WriteString(trimmed)
+			out.WriteByte('\n')
+		}
+	}
+	if !replaced {
+		out.WriteString("endpoint=")
+		out.WriteString(newEndpoint)
+		out.WriteByte('\n')
+	}
+	return out.String()
 }

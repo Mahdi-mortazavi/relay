@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"slices"
 	"sort"
 
 	"golang.org/x/sys/windows"
@@ -18,6 +19,8 @@ type routeRowSnapshot struct {
 	NextHop       netip.Addr
 	Metric        uint32
 	Loopback      bool
+	// InterfaceMetric is added to Metric to get what Windows compares.
+	InterfaceMetric uint32
 }
 
 type bypassRouteSpec struct {
@@ -45,19 +48,33 @@ func installBypassRoutes(
 		if err != nil {
 			continue
 		}
+		interfaceMetrics := make(map[winipcfg.LUID]uint32)
 		for i := range table {
 			row := &table[i]
+			if _, known := interfaceMetrics[row.InterfaceLUID]; !known {
+				interfaceMetrics[row.InterfaceLUID] = 0
+				if iface, err := row.InterfaceLUID.IPInterface(family); err == nil {
+					interfaceMetrics[row.InterfaceLUID] = iface.Metric
+				}
+			}
 			dest := row.DestinationPrefix.Prefix()
 			if !dest.IsValid() {
 				continue
 			}
 			rows = append(rows, routeRowSnapshot{
-				InterfaceLUID: uint64(row.InterfaceLUID),
-				Destination:   dest.Masked(),
-				NextHop:       row.NextHop.Addr(),
-				Metric:        row.Metric,
-				Loopback:      row.Loopback,
+				InterfaceLUID:   uint64(row.InterfaceLUID),
+				Destination:     dest.Masked(),
+				NextHop:         row.NextHop.Addr(),
+				Metric:          row.Metric,
+				Loopback:        row.Loopback,
+				InterfaceMetric: interfaceMetrics[row.InterfaceLUID],
 			})
+		}
+	}
+
+	for _, stale := range staleBypassRoutes(rows, tunLUID, excludePrefixes) {
+		if err := winipcfg.LUID(stale.InterfaceLUID).DeleteRoute(stale.Destination, stale.NextHop); err != nil {
+			fmt.Fprintf(os.Stderr, "could not remove the old route %s via %s: %v\n", stale.Destination, stale.NextHop, err)
 		}
 	}
 
@@ -79,6 +96,32 @@ func installBypassRoutes(
 			_ = winipcfg.LUID(spec.InterfaceLUID).DeleteRoute(spec.Destination, spec.NextHop)
 		}
 	}
+}
+
+// staleBypassRoutes finds the routes a killed client left for an excluded prefix.
+// They are on the physical adapter, so nothing removes them with the tunnel, and
+// on another network their gateway is one this machine can no longer reach.
+func staleBypassRoutes(rows []routeRowSnapshot, tunLUID uint64, excludePrefixes []netip.Prefix) []routeRowSnapshot {
+	var stale []routeRowSnapshot
+	for _, r := range rows {
+		if r.InterfaceLUID == tunLUID || r.Loopback || !slices.Contains(excludePrefixes, r.Destination) {
+			continue
+		}
+		if r.Metric <= 1 && r.NextHop.IsValid() && !r.NextHop.IsUnspecified() && !isOnLink(rows, r.InterfaceLUID, r.NextHop) {
+			stale = append(stale, r)
+		}
+	}
+	return stale
+}
+
+func isOnLink(rows []routeRowSnapshot, luid uint64, addr netip.Addr) bool {
+	for _, r := range rows {
+		if r.InterfaceLUID == luid && r.Destination.Bits() > 0 && r.Destination.Contains(addr) &&
+			(!r.NextHop.IsValid() || r.NextHop.IsUnspecified()) {
+			return true
+		}
+	}
+	return false
 }
 
 func planBypassRoutes(
@@ -169,7 +212,8 @@ func findBestPhysicalGateway(rows []routeRowSnapshot, tunLUID uint64, v6 bool) (
 		return routeRowSnapshot{}, false
 	}
 	sort.Slice(candidates, func(i, j int) bool {
-		return candidates[i].Metric < candidates[j].Metric
+		a, b := candidates[i], candidates[j]
+		return a.Metric+a.InterfaceMetric < b.Metric+b.InterfaceMetric
 	})
 	return candidates[0], true
 }
@@ -179,7 +223,7 @@ func hasBetterOrEqualNonTunnelRoute(rows []routeRowSnapshot, tunLUID uint64, p n
 		if r.InterfaceLUID == tunLUID || r.Loopback {
 			continue
 		}
-		if r.Destination == p && r.Metric <= 1 {
+		if r.Destination == p && r.Metric <= 1 && isOnLink(rows, r.InterfaceLUID, r.NextHop) {
 			return true
 		}
 		// Directly connected on-link subnet covering p already beats a /0 route

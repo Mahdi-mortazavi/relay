@@ -37,7 +37,11 @@ if (relayRequireWg && fileTree("libs") { include("*.aar") }.isEmpty) {
 
 android {
     namespace = "io.relay.app"
-    compileSdk = 37
+    // Compose 1.13 (BOM 2026.11) requires compiling against API 37.1 or later.
+    // compileSdk only gates which APIs may be used; targetSdk stays 37.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "io.relay.app"
@@ -128,6 +132,7 @@ android {
 
     buildFeatures {
         compose = true
+        aidl = true // the LAN helper's two processes (ADR-0013)
     }
 
     testOptions {
@@ -160,6 +165,9 @@ dependencies {
     implementation(libs.zxing.core)
     // Official WireGuard key generation + crypto (Full Mode, ADR-0008).
     implementation(libs.wireguard.tunnel)
+    // Starts the LAN helper as the shell's UID, for whoever turns it on (ADR-0013).
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     // The userspace forwarder itself: /wg, built by gomobile. Picked up from a
     // directory rather than declared as a coordinate because it is built by a

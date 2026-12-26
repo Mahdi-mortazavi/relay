@@ -33,6 +33,19 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// the two travel together or neither works.
     /// </summary>
     private readonly WgTunnelSession _tunnel = new(new ElevatedTunnelHost(TunnelExecutablePath));
+    private readonly PersistentLockdown _lockdown = new(
+        PersistentKillSwitchMarkerPath,
+        () => ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath));
+    private readonly AdbCable _cable = new();
+
+    /// <summary>The open cable, from pairing until the session ends. Swapped atomically, so it is closed once.</summary>
+    private AdbCable.Link? _cableLink;
+
+    /// <summary>Counts opens and closes, so an open that finishes after a close is dropped.</summary>
+    private int _cableTurn;
+
+    /// <summary>Counts disconnects, so an attempt can tell that it was cancelled.</summary>
+    private int _disconnects;
     private readonly object _gate = new();
     private readonly object _sessionLock = new(); // serializes all _session IO
     private CancellationTokenSource? _supervisor;
@@ -65,6 +78,57 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// </summary>
     public bool LeakProtectionUnavailable => _tunnel.LeakProtectionUnavailable;
 
+    /// <summary>True while a tunnel the phone never answered is being tried again over the USB cable.</summary>
+    public bool TryingCable { get; private set; }
+
+    /// <summary>
+    /// Opens the USB cable (ADR-0014). With <paramref name="model"/>, only to a
+    /// phone of that name. The cable is closed when the session ends; a caller that
+    /// starts no session closes it.
+    /// </summary>
+    public async Task<AdbCable.Result> OpenCableAsync(string? model = null)
+    {
+        await CloseCableAsync();
+        var turn = Volatile.Read(ref _cableTurn);
+        var result = await Task.Run(() => _cable.Open(model));
+        LocalLog.Add(result.Link is { } link
+            ? $"USB cable ready to {link.Model ?? "a phone"}"
+            : $"USB cable not usable: {result.ErrorCode}");
+        if (result.Link is { } opened)
+        {
+            Volatile.Write(ref _cableLink, opened);
+            if (Volatile.Read(ref _cableTurn) != turn)
+            {
+                await CloseCableAsync(opened);
+                return new(null, "ERR_USB_FORWARD_FAILED"); // cancelled; nobody shows this
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Removes the forwards this app made, if any. With <paramref name="only"/>, just
+    /// that link's, so an attempt that was given up cannot close its successor's.
+    /// </summary>
+    public Task CloseCableAsync(AdbCable.Link? only = null)
+    {
+        AdbCable.Link? link;
+        if (only is null)
+        {
+            Interlocked.Increment(ref _cableTurn);
+            link = Interlocked.Exchange(ref _cableLink, null);
+        }
+        else
+        {
+            Interlocked.CompareExchange(ref _cableLink, null, only);
+            link = only;
+        }
+        return link is null ? Task.CompletedTask : Task.Run(() => _cable.Close(link));
+    }
+
+    /// <summary>Why the USB cable could not stand in for the network that <see cref="ErrorCode"/> is about, or null.</summary>
+    public string? CableError { get; private set; }
+
     private enum Probe { Ok, Refused, Unreachable }
 
     /// <summary>Call once at startup, before any UI: undo a crashed session's proxy or persistent kill-switch.</summary>
@@ -74,17 +138,18 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         if (recovered) LocalLog.Add("Recovered proxy from a previous crash");
         ShutdownRecoveryHook.Disarm();
 
-        if (File.Exists(PersistentKillSwitchMarkerPath))
+        if (_lockdown.Armed)
         {
-            if (ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath))
+            if (_lockdown.Clear())
             {
                 LocalLog.Add("Cleared persistent kill-switch filters from a previous crash");
-                DisarmPersistentKillSwitchMarker();
                 recovered = true;
             }
             else
             {
                 LocalLog.Add("Could not clear persistent kill-switch filters from a previous crash");
+                // This PC has no internet and only Disconnect gives it back.
+                Fail("ERR_WG_LOCKDOWN_LEFT");
             }
         }
 
@@ -184,11 +249,27 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// <summary>Rollback with verification (AC1.4); state reflects the outcome truthfully.</summary>
     public async Task DisconnectAsync()
     {
+        Interlocked.Increment(ref _disconnects);
+        try
+        {
+            await StopSessionAsync();
+        }
+        finally
+        {
+            // Last: Exit waits a few seconds, and they belong to the tunnel and its filters.
+            await CloseCableAsync();
+        }
+    }
+
+    private async Task StopSessionAsync()
+    {
         StopSupervisor();
 
         // Full Mode first: if a tunnel is up, that is what "connected" meant,
         // and no proxy was ever applied to roll back.
-        if (_tunnel.IsRunning)
+        // Also when the helper has died and left the kill switch's filters: that
+        // PC is offline until they are removed.
+        if (_tunnel.IsRunning || _lockdown.Armed)
         {
             WgTunnelSession.Result stopped;
             try
@@ -269,13 +350,22 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             return;
         }
         if (!Dispatch("start", payload)) return;
+        CableError = null;
+        var disconnects = Volatile.Read(ref _disconnects);
+        bool Cancelled() => Volatile.Read(ref _disconnects) != disconnects;
 
-        var useAdbBridge = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
+        var overCable = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
             || payload.Host == "127.0.0.1";
-        var tcpBridge = useAdbBridge ? ClientPreferences.DefaultAdbTcpEndpoint : null;
-        if (useAdbBridge)
+        if (overCable)
         {
-            LocalLog.Add($"Full Mode (ADB USB bridge): dialling {tcpBridge}");
+            // Already open when the code or the button led here; not when a QR did.
+            if (Volatile.Read(ref _cableLink) is null &&
+                (await OpenCableAsync()).ErrorCode is { } reason)
+            {
+                if (!Cancelled()) Fail(reason);
+                return;
+            }
+            LocalLog.Add("Full Mode: over the USB cable");
         }
         else if (string.Equals(payload.Transport, QrPayload.TransportWifiDirect, StringComparison.OrdinalIgnoreCase))
         {
@@ -287,19 +377,48 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
 
         WgTunnelSession.Result started;
+        var starting = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            started = await TunnelConnectLocked(payload.Wg, payload.Host, tcpBridge);
+            started = await TunnelConnectLocked(payload.Wg, payload.Host, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
+
+            // The keys are good and the network is what failed, so the same keys go
+            // over the cable: the phone does not have to ask again.
+            if (started.ErrorCode == "ERR_WG_NO_HANDSHAKE" && !overCable && payload.Name is { } name && !Cancelled())
+            {
+                var opened = await OpenCableAsync(name);
+                CableError = opened.ErrorCode;
+                if (opened.Link is { } link && !Cancelled())
+                {
+                    LocalLog.Add("No answer over the network; trying the USB cable");
+                    payload = payload with { Host = "127.0.0.1", Transport = QrPayload.TransportAdb };
+                    lock (_gate) { if (StateName == "Preparing") Payload = payload; }
+                    SetTryingCable(true);
+                    started = await TunnelConnectLocked(payload.Wg!, payload.Host, link.TunnelEndpoint);
+                }
+            }
         }
         catch (Exception ex)
         {
             LocalLog.Add($"Tunnel start threw: {ex.Message}");
-            Fail("ERR_WG_START_FAILED");
+            if (!Cancelled()) Fail("ERR_WG_START_FAILED");
+            return;
+        }
+        finally
+        {
+            SetTryingCable(false);
+        }
+        if (Cancelled())
+        {
+            // Disconnect owns the state from here. It may have looked before there
+            // was a tunnel to stop.
+            try { await TunnelDisconnectLocked(); } catch { }
+            await CloseCableAsync();
             return;
         }
         if (!started.Ok)
         {
-            LocalLog.Add($"Tunnel did not start: {started.ErrorCode}");
+            LocalLog.Add($"Tunnel did not start: {started.ErrorCode} after {starting.Elapsed.TotalSeconds:F1} s{(started.Detail is { } why ? $" ({why})" : "")}");
             Fail(started.ErrorCode!);
             return;
         }
@@ -310,6 +429,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         if (!Dispatch("ready"))
         {
             try { await TunnelDisconnectLocked(); } catch { }
+            await CloseCableAsync();
             return;
         }
         // And then say so. The state machine's Connected is what the whole UI is
@@ -327,6 +447,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         if (!Dispatch("clientConnected"))
         {
             try { await TunnelDisconnectLocked(); } catch { }
+            await CloseCableAsync();
             return;
         }
         LocalLog.Add("Connected (Full Mode)");
@@ -387,7 +508,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 while (!watch.IsCancellationRequested)
                 {
                     await Task.Delay(TunnelWatchInterval, watch.Token).ConfigureAwait(false);
-                    if (_tunnel.IsRunning) continue;
+                    if (_tunnel.IsRunning)
+                    {
+                        if (Volatile.Read(ref _cableLink) is { } link && _cable.Restore(link))
+                            LocalLog.Add("The USB cable is back; its port is open again");
+                        continue;
+                    }
                     LocalLog.Add("The tunnel stopped — the phone is no longer answering");
                     Fail("ERR_CONNECTION_LOST");
                     return;
@@ -398,6 +524,65 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 // Disconnect cancelled us; that is the ordinary way out.
             }
         }, watch.Token);
+    }
+
+    /// <summary>
+    /// What a report has to say about a session that is "Connected" and carries
+    /// nothing (#204, #207, #185): Connected only means the phone answered a handshake.
+    /// Blocks for up to two seconds. The ping stays inside the tunnel, where the phone
+    /// itself answers it, and Windows' verdict is one it has already reached.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)> SessionFacts()
+    {
+        var facts = new List<(string, string)>
+        {
+            ("Account", AccountKind()),
+            ("Guards", $"leak protection {(LeakProtectionUnavailable ? "failed" : OnOff(LeakProtection.IsEnabled()))}, " +
+                $"kill switch {OnOff(KillSwitch.IsEnabled())}, block local network {OnOff(LeakExclusions.LoadOrDefault().BlockLan)}"),
+        };
+        if (!_tunnel.IsRunning) return facts;
+        facts.Add(("Tunnel", LatestTunnelStats is { } s ? $"{s.RxBytes} bytes in, {s.TxBytes} bytes out" : "no counters yet"));
+        facts.Add(("Phone", PingThePhone()));
+        facts.Add(("Internet", WindowsVerdict()));
+        return facts;
+
+        static string OnOff(bool on) => on ? "on" : "off";
+    }
+
+    /// <summary>Whether Yes on the elevation prompt is enough, or it asks for someone else's password.</summary>
+    private static string AccountKind()
+    {
+        try
+        {
+            using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            // Before elevation an administrator holds the group as deny-only, which
+            // IsInRole does not count and the claims do.
+            return me.Claims.Any(c => c.Value == "S-1-5-32-544") ? "administrator" : "standard user";
+        }
+        catch (Exception ex) { return $"unknown ({ex.GetType().Name})"; }
+    }
+
+    private static string PingThePhone()
+    {
+        try
+        {
+            using var ping = new System.Net.NetworkInformation.Ping();
+            var reply = ping.Send(WgClientConfig.ServerTunnelAddress, 2000);
+            return reply.Status == System.Net.NetworkInformation.IPStatus.Success
+                ? $"answers inside the tunnel in {reply.RoundtripTime} ms"
+                : $"does not answer inside the tunnel ({reply.Status})";
+        }
+        catch (Exception ex) { return $"could not be asked ({ex.GetBaseException().GetType().Name})"; }
+    }
+
+    private static string WindowsVerdict()
+    {
+        try
+        {
+            var level = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel();
+            return $"Windows says {level?.ToString() ?? "there is no connection"}";
+        }
+        catch (Exception ex) { return $"unknown ({ex.GetType().Name})"; }
     }
 
     private int _peerEventsWired;
@@ -423,6 +608,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     {
         if (StateName != "Connected" || Payload is null) return;
         if (Payload.Host == host && Payload.Port == port) return;
+        // On the cable on purpose: the phone's beacons describe the network it left.
+        if (Payload.Transport == QrPayload.TransportAdb) return;
 
         var from = $"{Payload.Host}:{Payload.Port}";
         bool moved;
@@ -455,6 +642,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
     public void DismissError() => Dispatch("dismiss");
 
+    /// <summary>True when a tunnel that died has left the kill switch blocking this PC.</summary>
+    public bool LockdownLeft => _lockdown.Armed && !_tunnel.IsRunning;
+
     // All ProxySession IO goes through these so a user Disconnect and the
     // reconnect supervisor can never touch the registry/backup concurrently.
     private Task<ProxySession.Result> ConnectLocked(string host, int port) =>
@@ -477,6 +667,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 var hold = KillSwitch.IsEnabled();
                 var exclusions = LeakExclusions.LoadOrDefault(log: LocalLog.Add);
                 var prefs = ClientPreferences.LoadOrDefault(warn: LocalLog.Add);
+                if (prefs.CustomDnsOverride == host)
+                {
+                    // Its route into the tunnel would take the tunnel's own packets too.
+                    LocalLog.Add($"The custom DNS ({host}) is the phone itself; using the phone's DNS setting instead");
+                    prefs = prefs with { CustomDnsOverride = null };
+                }
                 var effectiveWg = prefs.ApplyTo(wg);
                 if (!string.IsNullOrWhiteSpace(prefs.CustomDnsOverride))
                 {
@@ -487,19 +683,18 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                     LocalLog.Add("Dual-stack IPv6 disabled in client preferences; staying IPv4-only");
                 }
                 if (hold) LocalLog.Add("Kill switch on — if the phone stops answering, traffic is held, not sent around the tunnel");
-                var persist = blockLeaks && hold && exclusions.PersistKillSwitch;
-                if (persist) ArmPersistentKillSwitchMarker();
-
-                var result = _tunnel.Connect(
-                    effectiveWg,
-                    host,
-                    blockLeaks,
-                    hold,
-                    exclusions,
-                    wgTcpBridgeEndpoint,
-                    emitStats: true);
-                if (!result.Ok && persist) DisarmPersistentKillSwitchMarker();
-                return result;
+                return _lockdown.Connect(blockLeaks && hold && exclusions.PersistKillSwitch, persist =>
+                {
+                    var result = _tunnel.Connect(
+                        effectiveWg,
+                        host,
+                        blockLeaks,
+                        hold,
+                        exclusions with { PersistKillSwitch = persist },
+                        wgTcpBridgeEndpoint,
+                        emitStats: true);
+                    return new(result, _tunnel.HelperDied);
+                });
             }
         });
 
@@ -508,42 +703,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         {
             lock (_sessionLock)
             {
-                var hadMarker = File.Exists(PersistentKillSwitchMarkerPath);
-                var wasRunning = _tunnel.IsRunning;
-                var result = _tunnel.Disconnect();
-                if (result.Ok)
-                {
-                    // If the tunnel process already died before Disconnect could send DISCONNECT,
-                    // clear any persisted WFP lockdown filters explicitly.
-                    if (hadMarker && !wasRunning)
-                    {
-                        ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath);
-                    }
-                    DisarmPersistentKillSwitchMarker();
-                }
-                return result;
+                return _lockdown.Disconnect(() => new(_tunnel.Disconnect(), _tunnel.HelperDied));
             }
         });
-
-    private static void ArmPersistentKillSwitchMarker()
-    {
-        try
-        {
-            var dir = Path.GetDirectoryName(PersistentKillSwitchMarkerPath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(PersistentKillSwitchMarkerPath, DateTimeOffset.UtcNow.ToString("O"));
-        }
-        catch { }
-    }
-
-    private static void DisarmPersistentKillSwitchMarker()
-    {
-        try
-        {
-            if (File.Exists(PersistentKillSwitchMarkerPath)) File.Delete(PersistentKillSwitchMarkerPath);
-        }
-        catch { }
-    }
 
     // --- reconnect supervisor (ADR-0007) -------------------------------------
 
@@ -662,6 +824,13 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
     }
 
+    private void SetTryingCable(bool trying)
+    {
+        if (TryingCable == trying) return;
+        TryingCable = trying;
+        StateChanged?.Invoke();
+    }
+
     private void SetReconnecting(bool active)
     {
         lock (_gate) Reconnecting = active;
@@ -670,6 +839,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
     private void Fail(string code)
     {
+        _ = CloseCableAsync();
         lock (_gate)
         {
             Reconnecting = false;

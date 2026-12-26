@@ -1,0 +1,7 @@
+A PC can get in when your VPN blocks it: over a USB cable with USB debugging on, or with the optional Shizuku helper. Relay says which way is ready.
+
+Several PCs can connect at once. IPv6 inside the tunnel, Wi-Fi Direct, and optional encrypted DNS, speed caps and port forwards.
+
+Fixed: slow downloads on networks with a small packet size, and answers lost inside some VPNs.
+
+The ways past a VPN were tested on emulators, not with real VPN apps. Not every VPN will work.

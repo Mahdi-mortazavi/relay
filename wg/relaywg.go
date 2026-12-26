@@ -350,6 +350,19 @@ func (e *Endpoint) RemovePeer(publicKeyHex string) error {
 	return e.dev.IpcSet(fmt.Sprintf("public_key=%s\nremove=true\n", strings.ToLower(strings.TrimSpace(publicKeyHex))))
 }
 
+// FailedDials counts what the PC asked for and this phone could not reach.
+func (e *Endpoint) FailedDials() int64 {
+	if e == nil {
+		return 0
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.tun == nil {
+		return 0
+	}
+	return e.tun.failedDials.Load()
+}
+
 func (e *Endpoint) PeerCount() int {
 	return len(e.peersStats())
 }
@@ -455,18 +468,14 @@ func (e *Endpoint) EnableICMPRelay(on bool) bool {
 	if t == nil || t.icmp == nil {
 		return false
 	}
-	ref := t.out.Load()
-	if on && ref != nil {
-		if _, isSocks := ref.upstream.(socks5); isSocks {
-			t.icmp.setEnabled(false)
-			return false
-		}
-	}
-	t.icmp.setEnabled(on)
+	t.icmp.wanted.Store(on)
+	t.refreshICMP()
 	return t.icmp.active()
 }
 
-func (e *Endpoint) AddInboundForward(listenPort int, targetIP string, targetPort int, proto string) error {
+// AddInboundForward opens listenPort on listenIP, one of the phone's own
+// addresses, and carries what arrives there to a PC inside the tunnel.
+func (e *Endpoint) AddInboundForward(listenIP string, listenPort int, targetIP string, targetPort int, proto string) error {
 	if e == nil {
 		return errors.New("relaywg: no endpoint is running")
 	}
@@ -477,7 +486,7 @@ func (e *Endpoint) AddInboundForward(listenPort int, targetIP string, targetPort
 	if closed || t == nil || t.forwards == nil {
 		return errors.New("relaywg: the endpoint has stopped")
 	}
-	return t.forwards.add(listenPort, targetIP, targetPort, proto)
+	return t.forwards.add(listenIP, listenPort, targetIP, targetPort, proto)
 }
 
 func (e *Endpoint) RemoveInboundForward(listenPort int, proto string) error {
@@ -635,6 +644,10 @@ func copyUntilIdle(
 			// is a worse bug than the one it was fixing.
 			var timeout net.Error
 			if errors.As(readErr, &timeout) && timeout.Timeout() && seen.idleFor() < idle {
+				// The deadline on the socket has passed, so every read until it is
+				// re-armed fails at once: without this the loop spins and leaves
+				// arriving data unread until the pair is reaped.
+				armed = time.Time{}
 				continue
 			}
 			return

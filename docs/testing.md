@@ -48,6 +48,26 @@ Alongside it: a port-collision failure injection (the preferred port is
 occupied; the phone must fall back and still work) and a UI-follows-service
 check.
 
+`vpn-reply-path.sh` runs first, on both levels. The test APK contains a real
+`VpnService`; the host plays the PC, and the script checks for each kind of VPN
+whether the PC's packet reaches Relay's UID and which way the answer leaves. Its
+results are in [`vpn-compat.md`](vpn-compat.md) → "What Android does with a
+PC's packet".
+
+`shizuku-e2e.sh` comes next, under the same VPN, and runs Relay itself. It starts
+Shizuku's real server with adb, then Shevery's, and plays the PC from the host:
+probe, pair, handshake, and one packet out through the VPN and back. Each VPN
+round with Shizuku runs without the LAN helper first, and there the PC has to fail. One round
+kills the helper and requires Relay's own ports back. `LanHelperSessionTest`
+holds the phone's half, and the script fails if it does not pass.
+
+The same script then does the USB cable, under the full tunnel and under lockdown. In
+one session the PC is turned away on the network and gets in over `adb forward`, with
+`AdbCable` and `PairingClient` as the Windows app runs them (`CableTests`). A second
+test reports the battery unplugged and requires both loopback ports to close, then to
+come back. Both are required by name. `TestTheTunnelRunsOverTheCableBridge` does the
+Windows half of the tunnel on a real adapter.
+
 Every run uploads an artifact with a screenshot of each state, the exact
 pairing payload the app issued, a journal of what the test did, and `logcat`.
 
@@ -104,7 +124,7 @@ after uninstall.
 | USB tethering end to end: the cable carrying the tunnel, and the laptop choosing the cable address over the Wi-Fi one when both are live | An emulator has no USB host on the other end, and the two ends of a cable are two machines. The ranking and the per-link payload are unit-tested on both sides against `beaconPaths` in `/shared/test-vectors.json`; the cable itself is not | **BLOCKED — infrastructure.** Runbook: `docs/local-device-testing.md` → The cable check |
 | Physical camera scanning a QR off a real screen | No camera on either runner; `-camera-back none` | **BLOCKED — infrastructure** |
 | The WinUI window's own controls (clicking Connect, reading the popover) | No reliable UI automation for unpackaged WinUI 3 on a GitHub runner | **BLOCKED — infrastructure** |
-| Full Mode's *Windows* client | Creating a WinTun adapter needs elevation and a real machine; the hosted runner has neither | **BLOCKED — infrastructure** |
+| The Windows app starting its tunnel client through the elevation prompt | The client itself runs on a real WinTun adapter in `e2e.yml`; the prompt and the app around it do not | **BLOCKED — infrastructure** |
 | Real Wi-Fi/hotspot radio behaviour, screen-off survival, battery | Emulated networking only | **Manual matrix below** |
 | Windows sleep/resume | Not available on a hosted runner | **BLOCKED — infrastructure** |
 | Play Protect blocking a sideloaded install | Emulator images carry no Play Store | **BLOCKED — infrastructure** |
@@ -114,6 +134,14 @@ after uninstall.
 | **That the stale-build gate works on a phone** (`scripts/device-verify.sh`, 2026-09-21) | Verified without a device: it parses, exits 1 with nothing attached, exits 1 on a missing file, refuses when two devices are present, and its hash comparison separates identical from one-byte-different input | **PARTIALLY VERIFIED.** The half that needs hardware is untested: whether `adb shell sha256sum $(pm path io.relay.app)` returns a hash on a real phone, and whether the mismatch branch exits 2. One run settles both: `scripts/device-verify.sh <the apk you installed>`, then again against a *different* APK, which must exit 2 |
 | **That Relay really does stand down when a repository installed it** (`InstallSource`, 2.9.0) | The JVM suite covers the decision — sideload, each listed repository client, and the fail-safe direction for an installer nobody listed. What it cannot cover is the platform call: whether `getInstallSourceInfo` returns what this expects on a real device, and therefore whether the check is actually skipped | **UNVERIFIED — and it is asserted to a third party.** The IzzyOnDroid request in [`docs/store/`](store/izzyondroid-request.md) tells them the copy they serve never fetches a binary. One command settles it, and it does not need F-Droid installed: `adb install -i org.fdroid.fdroid -r Relay-android-arm64-v8a.apk`, launch, and the activity log must read `Updates are the installer's job, not ours installer=org.fdroid.fdroid`. Reinstall without `-i` afterwards and the update banner must come back |
 | **That the proxy scan finds a real VPN's port on a real phone** (`ProxyScan`, 2.8.8) | The JVM suite drives the probe against fake servers over real loopback sockets — granted, refused, auth-demanding, accepts-and-never-answers, nothing listening — so the protocol and the refusals are covered. What CI has no copy of is a phone with a VPN client on it | **PARTIALLY VERIFIED.** The exact byte sequence `ProxyScan` sends was mirrored in Python and run against Oblivion's own port through `adb forward` on 2026-09-16: `1819` → granted, bound `127.0.0.1:33311`; `1820` → read timeout, correctly refused. **The Kotlin itself has not run on the phone**, so what is unproven is the app reaching loopback from its own UID and the line appearing under the field |
+| **That the Shizuku helper gets a PC through on a real phone** (`net/lan`, ADR-0013) | Proved on the API 30 and 34 emulators with the real Shizuku and Shevery servers, a full-tunnel `VpnService`, and lockdown. The tethered link there is a virtual pair, permission was given with `pm grant`, and the server was started by adb | **NOT TESTED.** Needs a phone with a real VPN app: over Wi-Fi, its own hotspot and USB tethering; Shizuku started by wireless debugging; the permission asked for from Relay's own switch; and other Android versions and makers |
+| **That the USB cable gets a PC through on a real phone** (`AdbCable`, ADR-0014) | Proved in two halves: the phone's on the API 30 and 34 emulators over the real adb server, under a full-tunnel `VpnService` and lockdown; the PC's on a Windows runner with a real adapter. No run had both, and an emulator has no USB | **NOT TESTED.** Needs a phone with USB debugging on, a data cable and the Windows app: the button; the automatic turn to the cable with a strict VPN on, including the second Windows prompt; pulling the cable and plugging it back in; a PC port the phone reports as a charger; Windows without adb installed |
+| **DNS over HTTPS, port forwards, traffic caps and the ping relay** (ADR-0015) | The Go suite runs each through a real tunnel on loopback, except that no test measures a speed cap | **NOT TESTED** on a phone |
+| **Wi-Fi Direct** (`WifiDirectLink`, ADR-0015) | Nothing. An emulator has no Wi-Fi Direct | **NOT TESTED.** Needs a phone: the button, the permission, joining from Windows with the passphrase, and the group being taken away |
+| **IPv6 inside the tunnel** | The Go suite carries it over loopback. Neither runner has an IPv6 route, so IPv6 escaping around the tunnel is not measured | **NOT TESTED.** Needs a phone whose connection has IPv6 |
+| **Several PCs at once** | The Go suite runs two peers, and the pairing suites check that each gets its own key and address | **NOT TESTED** with two real PCs |
+| **A crash with "Keep kill switch across crashes" on** (ADR-0016) | The runner checks that the filters are cleared by the next tunnel; the window, the prompt and a reboot are not run | **NOT TESTED** |
+| **That the pipe to the elevated client opens when another administrator answers the prompt** | The pipe's access list is tested; the prompt is not | **NOT TESTED** |
 | **That `Settings.Secure.always_on_vpn_lockdown` survives the `@Readable` gate** (`VpnLockdown`, shipped 2.8.3) | Read successfully from Relay's own UID on a Samsung SM-A307FN, 2026-09-16: forcing the key to `1` put `blocked: "replies"` on the beacon within a second and `logcat -s RelayVpnLockdown` stayed empty, so nothing threw. **But that phone is Android 11 — API 30 — and the gate only exists from API 31.** The read was never actually gated, so the interesting half is untested | **PARTIALLY VERIFIED.** Needs one phone on Android 12+, ideally a second manufacturer. Checks 1, 2 below pass; 3 is the open one |
 
 #### The four checks that would settle `VpnLockdown` (2.8.3)

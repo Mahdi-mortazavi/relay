@@ -100,20 +100,23 @@ code, or QR, always with on-phone approval; tunnel re-pointing when the phone's
 address changes (DHCP renewal, Wi-Fi change, NAT rebinding); tested behaviour
 under 5% packet loss, a full outage and a mid-transfer path change; DNS and IPv6
 leak protection via Windows Filtering Platform rules that live in a session
-Windows tears down when the tunnel process ends, measured at 22 µs per new
-connection and nothing per byte; self-update on Windows (installs at the next
+Windows tears down when the tunnel process ends, unless the person turned on
+"Keep kill switch across crashes" (off by default, ADR-0016); self-update on Windows (installs at the next
 moment the tunnel is down, or on close) and offered updates on Android (the
-platform forbids silent install for a sideloaded app); twenty-one error codes,
-each with a human explanation in `docs/errors.md`; English and Persian
+platform forbids silent install for a sideloaded app); error codes, each
+with a human explanation in `docs/errors.md`; English and Persian
 throughout with correct RTL.
 
 **Constraints and known limits, as the project states them.**
 
-- The tunnel is IPv4 only today; IPv6 inside the tunnel is later.
-- The tunnel is all-or-nothing; split tunnelling / per-app routing is next.
-- One PC per sharing session, by design (ADR-0009). More is not planned.
+- The tunnel carries IPv4 and IPv6; IPv6 sites open only when the phone's own
+  connection has it.
+- Everything goes through the tunnel except private IPv4 networks (which can be
+  blocked too) and the addresses a person excludes. There is no per-app routing.
+- Several PCs can pair by code and be connected at once. One QR serves one PC.
 - If the phone's own VPN captures Relay's UID, that VPN swallows the tunnel's
-  traffic. Relay detects and explains this; it cannot fix it from inside the app
+  traffic. Relay detects and explains this. A USB cable (ADR-0014) or the opt-in
+  Shizuku helper (ADR-0013) gets the PC in; proved on emulators only
   (`docs/vpn-compat.md`).
 - The Windows installer is not code-signed yet, so Windows warns on first run.
   Signing is the next priority and is described as a cost-and-paperwork problem.
@@ -177,9 +180,10 @@ the only mode), *leak protection*, *diagnostic report*. Connection states are
   WireGuard handshake is verified across a real WinTun adapter; the published APK
   is then installed on Android 11–16.
 - **A written record of what is *not* proven** in `docs/testing.md`, and a
-  decision log in `docs/adr/` (ADR-0001 … ADR-0009).
-- **Measured figure:** leak protection costs 22 µs per new connection and
-  nothing per byte.
+  decision log in `docs/adr/` (ADR-0001 … ADR-0016).
+- **Leak protection's cost** is held to a limit on every CI run
+  (`TestWhatLeakProtectionCosts`). The rules were rewritten since 22 µs per new
+  connection was measured, so that figure is not to be quoted.
 
 **Absences future work must not fill by invention:** there are no user counts,
 no download statistics, no testimonials beyond the one named walkthrough, no
@@ -200,7 +204,8 @@ and no third-party security audit.
    wire format, state machine, pairing rules and design tokens; editing one
    platform to match the other is how the two apps drift.
 5. **Nothing outlives the process.** Relay changes no system-wide setting
-   permanently; a crash cannot strand the machine in a broken state.
+   permanently; a crash cannot strand the machine in a broken state. The one
+   exception is asked for by name: a kill switch kept across crashes (ADR-0016).
 
 ## Accessibility & Inclusion
 

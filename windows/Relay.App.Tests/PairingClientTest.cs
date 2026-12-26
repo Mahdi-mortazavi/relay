@@ -51,7 +51,7 @@ public class PairingClientTest
         Assert.Equal(expected, PairingClient.Request("MAHDI-LAPTOP"));
 
         // The name is optional, and the phone's suite accepts it either way.
-        Assert.Equal("""{"v":1,"pair":1}""", PairingClient.Request(null));
+        Assert.Equal("""{"v":1,"pair":1,"addr":1}""", PairingClient.Request(null));
     }
 
     [Fact]
@@ -69,10 +69,12 @@ public class PairingClientTest
         Assert.DoesNotContain(name, char.IsControl);
     }
 
-    [Fact]
-    public void AnAllowedExchangeYieldsTheConfigurationFromTheVector()
+    [Theory]
+    [InlineData("allowed")]
+    [InlineData("allowedByAnOlderPhone")]
+    public void AnAllowedExchangeYieldsTheConfigurationFromTheVector(string vector)
     {
-        var allowed = Vectors.GetProperty("allowed");
+        var allowed = Vectors.GetProperty(vector);
         var result = PairingClient.Parse(allowed.GetProperty("response").GetString()!);
 
         Assert.True(result.Ok);
@@ -87,6 +89,9 @@ public class PairingClientTest
         Assert.Equal(wg.GetProperty("allowedIps").GetString(), result.Wg.AllowedIps);
         Assert.Equal(wg.GetProperty("endpointPort").GetInt32(), result.Wg.EndpointPort);
         Assert.Equal(wg.GetProperty("dns").GetString(), result.Wg.Dns);
+        // The optional fields too, absent as well as present: a dropped
+        // clientAddress is a tunnel that connects and carries nothing.
+        Assert.Equal(wg.Deserialize<WgParams>(), result.Wg);
     }
 
     [Fact]
@@ -147,6 +152,7 @@ public class PairingClientTest
         // decides whether the user retries or goes looking for the prompt.
         var result = new PairingClient(new Scripted(null)).Fetch("192.168.1.14", 47655);
         Assert.Equal("ERR_HOST_UNREACHABLE", result.ErrorCode);
+        Assert.StartsWith("connected, and", result.Detail);
     }
 
     [Fact]
@@ -154,5 +160,6 @@ public class PairingClientTest
     {
         var result = new PairingClient(new Unreachable()).Fetch("192.168.1.14", 47655);
         Assert.Equal("ERR_HOST_UNREACHABLE", result.ErrorCode);
+        Assert.StartsWith("could not connect", result.Detail);
     }
 }

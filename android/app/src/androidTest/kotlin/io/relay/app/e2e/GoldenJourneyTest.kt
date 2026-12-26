@@ -14,12 +14,14 @@ import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.QrPayloadCodec
 import io.relay.app.core.TypedCode
+import io.relay.app.core.WgConfig
 import io.relay.app.net.PairingServer
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.SharingService
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,7 +136,11 @@ class GoldenJourneyTest {
         assertEquals(payload.port, offered.getInt("port"))
         val wg = offered.getJSONObject("wg")
         assertEquals(payload.wg!!.serverPublicKey, wg.getString("serverPublicKey"))
-        assertEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
+        // Every pairing gets its own peer (PeerPool), so the private key must be a valid,
+        // DIFFERENT key: one key shared by two laptops would let them impersonate each other.
+        assertEquals(64, WgConfig.toHex(wg.getString("clientPrivateKey")).length)
+        assertNotEquals(payload.wg!!.clientPrivateKey, wg.getString("clientPrivateKey"))
+        assertNotEquals("10.13.37.2", wg.getString("clientAddress").substringBefore("/"))
         assertEquals(payload.wg!!.endpointPort, wg.getInt("endpointPort"))
         DeviceEvidence.note("Pairing by code returned the same tunnel the QR describes")
 
@@ -242,7 +248,9 @@ class GoldenJourneyTest {
                 socket.connect(InetSocketAddress(host, PairingServer.DEFAULT_PORT), 5_000)
                 socket.soTimeout = 30_000
                 // One line, newline-terminated, exactly as the contract says.
-                val request = """{"v":1,"pair":1,"name":"Relay E2E"}""" + Char(10)
+                // "addr" says this client uses the tunnel address it is given; without it the
+                // phone hands out the QR peer, because older PCs ignore the address.
+                val request = """{"v":1,"pair":1,"name":"Relay E2E","addr":1}""" + Char(10)
                 socket.getOutputStream().write(request.toByteArray())
                 socket.getOutputStream().flush()
                 socket.getInputStream().bufferedReader().readLine()

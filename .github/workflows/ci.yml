@@ -72,7 +72,7 @@ jobs:
         #
         # The endpoint package only: the client's tests need a Windows machine
         # and Administrator, and run in the E2E workflow instead.
-        run: go test -race -count=1 .
+        run: go test -race -count=1 . ./internal/...
 
       # The same script a developer runs, so the library the app ships is built
       # the way the one on a desk is. The NDK comes from the runner image; an
@@ -172,7 +172,12 @@ jobs:
             BeaconProbeTest \
             QrPayloadCodecTest \
             ConnectionRulesTest \
-            ReconnectPolicyTest
+            ReconnectPolicyTest \
+            PeerPoolTest \
+            PcPathTest \
+            LanCarrierTest \
+            VpnPreFlightTest \
+            EndpointStatsTest
           do
             if [ ! -f "$reports/TEST-io.relay.app.$class.xml" ]; then
               echo "::error::$class did not run — this job proves nothing without it"

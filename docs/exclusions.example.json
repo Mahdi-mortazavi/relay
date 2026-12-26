@@ -1,8 +1,7 @@
 {
-  "allowLan": false,
-  "allowDiscovery": false,
+  "blockLan": false,
+  "allowDiscovery": true,
   "strictLeakBlock": true,
   "persistKillSwitch": false,
-  "excludeApps": [],
   "excludeCidrs": []
 }

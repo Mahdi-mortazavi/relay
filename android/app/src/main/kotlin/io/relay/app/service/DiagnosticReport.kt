@@ -45,6 +45,8 @@ object DiagnosticReport {
          * claiming the app's version was the lockdown state.
          */
         vpnLockdown: String = "unknown",
+        /** See [io.relay.app.net.VpnStatus.describeInternet]. */
+        internet: String = "unknown",
     ): String = buildString {
         appendLine("Relay diagnostic report")
         appendLine("=======================")
@@ -62,6 +64,7 @@ object DiagnosticReport {
         appendLine("ABIs:     ${Build.SUPPORTED_ABIS?.joinToString(", ") ?: UNKNOWN}")
         appendLine("State:    ${describe(state)}")
         appendLine("Lockdown: $vpnLockdown  (Android's \"Block connections without VPN\")")
+        appendLine("Internet: $internet")
         appendLine()
         // "since sharing started" is what this said, and it was wrong: the clock
         // runs from the moment the app's process started, so a report from a

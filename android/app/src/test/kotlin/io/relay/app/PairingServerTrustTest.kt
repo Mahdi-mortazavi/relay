@@ -131,7 +131,8 @@ class PairingServerTrustTest {
                 val answer = r.readLine()
                 assertEquals("1", answer.field("ok"))
             }
-            assertTrue("the address is allowed for this session", rig.gate.isKnown("127.0.0.1"))
+            // The key is trusted, loopback is not: any app on the phone has that address.
+            assertFalse("loopback must not be allowed along with it", rig.gate.isKnown("127.0.0.1"))
             assertNull("nobody was asked", rig.gate.pending.value)
             assertNotNull("the use is recorded", rig.trust.devices.value.single().lastUsedAtMs)
         }

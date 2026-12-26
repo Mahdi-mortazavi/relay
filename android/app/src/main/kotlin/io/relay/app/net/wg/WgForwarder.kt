@@ -19,6 +19,9 @@ interface WgForwarder {
 
     fun bytesSent(): Long
 
+    /** How many of the PC's connections this phone could not open. */
+    fun failedDials(): Long = 0L
+
     // --- Multi-peer support ---
     fun addPeer(publicKeyBase64OrHex: String, allowedIps: String): Boolean = false
 
@@ -45,7 +48,14 @@ interface WgForwarder {
     fun enableIcmpRelay(enabled: Boolean): Boolean = false
 
     // --- Inbound LAN-to-PC port forwarding ---
-    fun addInboundForward(proto: String, listenPort: Int, targetHost: String, targetPort: Int): Boolean = false
+    /** [listenHost] is one of this phone's own addresses; the port opens there and nowhere else. */
+    fun addInboundForward(
+        listenHost: String,
+        proto: String,
+        listenPort: Int,
+        targetHost: String,
+        targetPort: Int,
+    ): Boolean = false
 
     fun removeInboundForward(proto: String, listenPort: Int): Boolean = false
 

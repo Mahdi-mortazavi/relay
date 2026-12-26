@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 const dnsInterceptTimeout = 8 * time.Second
@@ -21,6 +23,7 @@ type dnsConfig struct {
 	customDNS string
 	dohURL    string
 	client    *http.Client
+	newClient func() *http.Client
 }
 
 // tunnelDNS intercepts DNS queries addressed to Relay's tunnel resolver (port 53)
@@ -40,9 +43,7 @@ func (t *tunnelDNS) configure(customDNS, dohURL string, dial func(network, addre
 	dohURL = strings.TrimSpace(dohURL)
 
 	if customDNS == "" && dohURL == "" {
-		t.mu.Lock()
-		t.cfg = nil
-		t.mu.Unlock()
+		t.replace(nil)
 		return nil
 	}
 
@@ -55,50 +56,83 @@ func (t *tunnelDNS) configure(customDNS, dohURL string, dial func(network, addre
 		}
 	}
 
-	var client *http.Client
+	t.mu.RLock()
+	same := t.cfg != nil && t.cfg.customDNS == normalizedDNS && t.cfg.dohURL == dohURL
+	t.mu.RUnlock()
+	if same {
+		return nil // Keeps the DoH connection, which costs a handshake to replace.
+	}
+
+	cfg := &dnsConfig{customDNS: normalizedDNS, dohURL: dohURL}
 	if dohURL != "" {
 		u, err := url.Parse(dohURL)
 		if err != nil || u.Scheme != "https" || u.Host == "" {
 			return fmt.Errorf("relaywg: invalid DoH URL %q (must be https://...)", dohURL)
 		}
-		transport := &http.Transport{
-			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-				host, port, err := net.SplitHostPort(addr)
-				if err != nil {
-					return nil, err
-				}
-				if ip := net.ParseIP(host); ip != nil {
-					return dial(network, net.JoinHostPort(ip.String(), port))
-				}
-				// Bootstrap hostname via customDNS (or standard DNS through upstream)
-				bootstrapDNS := normalizedDNS
-				if bootstrapDNS == "" {
-					bootstrapDNS = "1.1.1.1:53"
-				}
-				resolved, err := lookupHostAOrAAAA(ctx, dial, bootstrapDNS, host)
-				if err != nil {
-					return nil, err
-				}
-				return dial(network, net.JoinHostPort(resolved, port))
-			},
-			ForceAttemptHTTP2:   true,
-			IdleConnTimeout:     30 * time.Second,
-			TLSHandshakeTimeout: 8 * time.Second,
+		dialContext := func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			if ip := net.ParseIP(host); ip != nil {
+				return dial(network, net.JoinHostPort(ip.String(), port))
+			}
+			// Bootstrap hostname via customDNS (or standard DNS through upstream)
+			bootstrapDNS := normalizedDNS
+			if bootstrapDNS == "" {
+				bootstrapDNS = "1.1.1.1:53"
+			}
+			resolved, err := lookupHostAOrAAAA(ctx, dial, bootstrapDNS, host)
+			if err != nil {
+				return nil, err
+			}
+			return dial(network, net.JoinHostPort(resolved, port))
 		}
-		client = &http.Client{
-			Transport: transport,
-			Timeout:   dnsInterceptTimeout,
+		cfg.newClient = func() *http.Client {
+			return &http.Client{
+				Transport: &http.Transport{
+					DialContext:         dialContext,
+					ForceAttemptHTTP2:   true,
+					IdleConnTimeout:     30 * time.Second,
+					TLSHandshakeTimeout: 8 * time.Second,
+				},
+				Timeout: dnsInterceptTimeout,
+			}
 		}
+		cfg.client = cfg.newClient()
 	}
 
-	t.mu.Lock()
-	t.cfg = &dnsConfig{
-		customDNS: normalizedDNS,
-		dohURL:    dohURL,
-		client:    client,
-	}
-	t.mu.Unlock()
+	t.replace(cfg)
 	return nil
+}
+
+// replace swaps the configuration and lets go of the old one's connections.
+func (t *tunnelDNS) replace(cfg *dnsConfig) {
+	t.mu.Lock()
+	old := t.cfg
+	t.cfg = cfg
+	t.mu.Unlock()
+	if old != nil && old.client != nil {
+		old.client.CloseIdleConnections()
+	}
+}
+
+// reroute makes the next DoH query dial again. A busy HTTP/2 connection never
+// goes idle, so without this DNS would stay on the route it was opened on
+// while everything else moved to the new one.
+func (t *tunnelDNS) reroute() {
+	if t == nil {
+		return
+	}
+	t.mu.RLock()
+	cfg := t.cfg
+	t.mu.RUnlock()
+	if cfg == nil || cfg.newClient == nil {
+		return
+	}
+	next := *cfg
+	next.client = cfg.newClient()
+	t.replace(&next)
 }
 
 func (t *tunnelDNS) active() bool {
@@ -121,7 +155,9 @@ func (t *tunnelDNS) hasDoH() bool {
 	return has
 }
 
-func (t *tunnelDNS) resolveWire(ctx context.Context, query []byte, dial func(network, address string) (net.Conn, error)) ([]byte, error) {
+// resolveWire answers one query. network is what the PC asked over: a TCP
+// question is a retry of a truncated UDP answer, so it has to go out over TCP.
+func (t *tunnelDNS) resolveWire(ctx context.Context, network string, query []byte, dial func(network, address string) (net.Conn, error)) ([]byte, error) {
 	t.mu.RLock()
 	cfg := t.cfg
 	t.mu.RUnlock()
@@ -133,15 +169,15 @@ func (t *tunnelDNS) resolveWire(ctx context.Context, query []byte, dial func(net
 	}
 
 	if cfg.dohURL != "" && cfg.client != nil {
-		resp, err := queryDoH(ctx, cfg.client, cfg.dohURL, query)
-		if err == nil {
-			return resp, nil
-		}
-		if cfg.customDNS == "" {
-			return nil, err
-		}
+		// No fallback to customDNS: someone who chose encrypted DNS must not get
+		// plain DNS because the encrypted one was blocked. With DoH on, customDNS
+		// only finds the DoH server.
+		return queryDoH(ctx, cfg.client, cfg.dohURL, query)
 	}
 	if cfg.customDNS != "" {
+		if network == "tcp" {
+			return queryTCPWire(ctx, dial, cfg.customDNS, query)
+		}
 		return queryUDPWire(ctx, dial, cfg.customDNS, query)
 	}
 	return nil, errors.New("relaywg: no DNS resolver configured")
@@ -175,10 +211,11 @@ func (t *tunnelDNS) serveUDP(tun *netTun, clientConn net.Conn, entry *flowEntry)
 			defer wg.Done()
 			ctx, cancel := context.WithTimeout(tun.ctx, dnsInterceptTimeout)
 			defer cancel()
-			ans, err := t.resolveWire(ctx, payload, tun.dial)
+			ans, err := t.resolveWire(ctx, "udp", payload, tun.dial)
 			if err != nil || len(ans) == 0 {
 				return
 			}
+			ans = fitUDP(payload, ans)
 			if err := tun.limiter.consume(tun.ctx, dirDown, len(ans)); err != nil {
 				return
 			}
@@ -186,6 +223,52 @@ func (t *tunnelDNS) serveUDP(tun *netTun, clientConn net.Conn, entry *flowEntry)
 			_, _ = clientConn.Write(ans)
 		}(q)
 	}
+}
+
+// fitUDP is answer, or the question with the truncated bit when answer is longer
+// than the PC said it takes over UDP. A DoH server has no such limit, and a PC that
+// is not told to ask again over TCP is left with an answer it cannot use.
+func fitUDP(query, answer []byte) []byte {
+	if len(answer) <= 512 {
+		return answer
+	}
+	limit := 512
+	var p dnsmessage.Parser
+	if _, err := p.Start(query); err != nil {
+		return answer
+	}
+	question, err := p.Question()
+	if err != nil {
+		return answer
+	}
+	if p.SkipAllQuestions() == nil && p.SkipAllAnswers() == nil && p.SkipAllAuthorities() == nil {
+		for {
+			h, err := p.AdditionalHeader()
+			if err != nil {
+				break
+			}
+			if h.Type == dnsmessage.TypeOPT {
+				limit = max(limit, int(h.Class))
+			}
+			if p.SkipAdditional() != nil {
+				break
+			}
+		}
+	}
+	if len(answer) <= limit {
+		return answer
+	}
+	var said dnsmessage.Parser
+	header, err := said.Start(answer)
+	if err != nil {
+		return answer
+	}
+	header.Truncated = true
+	cut, err := (&dnsmessage.Message{Header: header, Questions: []dnsmessage.Question{question}}).Pack()
+	if err != nil {
+		return answer
+	}
+	return cut
 }
 
 func (t *tunnelDNS) serveTCP(tun *netTun, clientConn net.Conn, entry *flowEntry) {
@@ -212,7 +295,7 @@ func (t *tunnelDNS) serveTCP(tun *netTun, clientConn net.Conn, entry *flowEntry)
 		}
 
 		ctx, cancel := context.WithTimeout(tun.ctx, dnsInterceptTimeout)
-		ans, err := t.resolveWire(ctx, query, tun.dial)
+		ans, err := t.resolveWire(ctx, "tcp", query, tun.dial)
 		cancel()
 		if err != nil || len(ans) == 0 || len(ans) > 65535 {
 			return
@@ -284,6 +367,35 @@ func queryUDPWire(ctx context.Context, dial func(network, address string) (net.C
 		return nil, errors.New("relaywg: truncated UDP DNS response")
 	}
 	return buf[:n], nil
+}
+
+func queryTCPWire(ctx context.Context, dial func(network, address string) (net.Conn, error), server string, query []byte) ([]byte, error) {
+	conn, err := dial("tcp", server)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(dnsInterceptTimeout)
+	}
+	_ = conn.SetDeadline(deadline)
+	if _, err := conn.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(query))), query...)); err != nil {
+		return nil, err
+	}
+	var size [2]byte
+	if _, err := io.ReadFull(conn, size[:]); err != nil {
+		return nil, err
+	}
+	answer := make([]byte, binary.BigEndian.Uint16(size[:]))
+	if _, err := io.ReadFull(conn, answer); err != nil {
+		return nil, err
+	}
+	if len(answer) < 12 {
+		return nil, errors.New("relaywg: truncated TCP DNS response")
+	}
+	return answer, nil
 }
 
 func normalizeDNSAddr(raw string) (string, error) {

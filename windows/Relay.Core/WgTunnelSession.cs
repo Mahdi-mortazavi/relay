@@ -20,10 +20,18 @@ namespace Relay.Core;
 public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 {
     /// <summary>Error codes are the stable identifiers from docs/errors.md.</summary>
-    public sealed record Result(bool Ok, string? ErrorCode = null)
+    public sealed record Result(bool Ok, string? ErrorCode = null, string? Detail = null)
     {
         public static readonly Result Success = new(true);
-        public static Result Fail(string code) => new(false, code);
+        /// <param name="cause">What was thrown, for the log: the code alone hides it.</param>
+        public static Result Fail(string code, Exception? cause = null) => new(false, code, Describe(cause));
+
+        private static string? Describe(Exception? cause) => cause?.GetBaseException() switch
+        {
+            null => null,
+            System.ComponentModel.Win32Exception windows => $"Windows error {windows.NativeErrorCode}",
+            var other => other.Message,
+        };
     }
 
     /// <summary>
@@ -64,6 +72,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         void Kill();
 
         bool HasExited { get; }
+
+        /// <summary>Only meaningful once it has exited.</summary>
+        int ExitCode { get; }
     }
 
     /// <summary>Thrown when the person answered No to the elevation prompt.</summary>
@@ -119,9 +130,6 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// <summary>Exclusion: allow Relay UI UDP port 47654 discovery/roaming beacons.</summary>
     public const string AllowDiscoveryArgument = "-allow-discovery";
 
-    /// <summary>Exclusion: comma-separated absolute .exe paths permitted outside the tunnel.</summary>
-    public const string ExcludeAppsArgument = "-exclude-apps";
-
     /// <summary>Exclusion: comma-separated CIDR prefixes permitted outside the tunnel.</summary>
     public const string ExcludeCidrsArgument = "-exclude-cidrs";
 
@@ -141,6 +149,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// app must never show "protected" over a tunnel that is not.
     /// </summary>
     public const string LeakProtectionFailedLine = "LEAK-PROTECTION-FAILED";
+
+    /// <summary>
+    /// The helper's exit code when a kill switch may still be in Windows. Its
+    /// other half is <c>exitFiltersLeft</c> in <c>wg/cmd/relaywg-client/main.go</c>.
+    /// </summary>
+    public const int FiltersLeftExitCode = 3;
 
     /// <summary>
     /// The kill switch (#165): the client keeps the tunnel, and with it the
@@ -205,6 +219,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public bool IsRunning => _tunnel is { HasExited: false };
 
     /// <summary>
+    /// True when the last tunnel to stop was already dead, had to be killed or said
+    /// it failed to, so it never undid what outlives it. See <see cref="PersistentLockdown"/>.
+    /// </summary>
+    public bool HelperDied { get; private set; }
+
+    /// <summary>
     /// Brings the tunnel up from the QR's <c>wg</c> block.
     ///
     /// Nothing on this machine is changed before the child starts, and
@@ -222,6 +242,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         bool emitStats = false)
     {
         if (IsRunning) return Result.Fail("ERR_WG_ALREADY_RUNNING");
+        HelperDied = false;
 
         string config;
         try
@@ -241,17 +262,17 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         {
             tunnel = processHost.Start(Arguments(wg, blockLeaks, holdOnLoss, cleanExclusions, wgTcpBridgeEndpoint, emitStats));
         }
-        catch (ElevationDeclined)
+        catch (ElevationDeclined ex)
         {
-            return Result.Fail("ERR_WG_ELEVATION_DECLINED");
+            return Result.Fail("ERR_WG_ELEVATION_DECLINED", ex);
         }
-        catch (ElevationUnavailable)
+        catch (ElevationUnavailable ex)
         {
-            return Result.Fail("ERR_WG_ELEVATION_UNAVAILABLE");
+            return Result.Fail("ERR_WG_ELEVATION_UNAVAILABLE", ex);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return Result.Fail("ERR_WG_START_FAILED");
+            return Result.Fail("ERR_WG_START_FAILED", ex);
         }
 
         try
@@ -407,6 +428,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         _persistKillSwitchActive = false;
         PeerLost = false;
         LatestTunnelStats = null;
+        HelperDied = tunnel is null;
         if (tunnel is null) return Result.Success;
 
         return Stop(tunnel, sendDisconnect) ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
@@ -416,11 +438,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// Closing stdin is the ordinary way out; when persistent kill switch is
     /// active, DISCONNECT is sent first so intentional teardown disarms WFP rules.
     /// </summary>
-    private static bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
+    private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
     {
         try
         {
-            if (!tunnel.HasExited)
+            HelperDied = tunnel.HasExited;
+            if (!HelperDied)
             {
                 if (sendDisconnectCommand)
                 {
@@ -429,8 +452,13 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                 tunnel.CloseInput();
                 if (!tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
                 {
+                    HelperDied = true;
                     tunnel.Kill();
                     if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
+                }
+                else
+                {
+                    HelperDied = tunnel.ExitCode == FiltersLeftExitCode;
                 }
             }
             return true;
@@ -455,7 +483,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             // Null means the child's stdout ended: it exited without ever being
             // ready, which is what a refused adapter looks like from here.
             var line = tunnel.ReadLine();
-            if (line is null) return "ERR_WG_START_FAILED";
+            if (line is null) return unprotected ? "ERR_WG_LEAK_PROTECTION" : "ERR_WG_START_FAILED";
             var trimmed = line.Trim();
             if (trimmed == LeakProtectionFailedLine)
             {
@@ -472,7 +500,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// The client's arguments. The DNS server and the tunnel address come from
     /// the payload and the shared contract rather than being repeated here.
     /// </summary>
-    internal static string Arguments(
+    public static string Arguments(
         WgParams wg,
         bool blockLeaks = true,
         bool holdOnLoss = false,
@@ -493,25 +521,26 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             if (route.Contains(':')) routes6List.Add(route);
             else routes4List.Add(route);
         }
-        var routes4 = routes4List.Count > 0 ? string.Join(',', routes4List) : wg.AllowedIps.Trim();
 
         var arguments = new List<string>
         {
             "-name", "Relay",
             "-address", address,
-            "-routes", routes4,
+            "-routes", string.Join(',', routes4List),
         };
         if (!string.IsNullOrWhiteSpace(wg.Dns))
         {
             arguments.Add("-dns");
             arguments.Add(wg.Dns.Trim());
         }
-        if (!string.IsNullOrWhiteSpace(wg.ClientIpv6))
+        // Both or neither: an address with no route, or a route with no address,
+        // is an IPv4 tunnel (pairing-beacon.md, "Addresses inside the tunnel").
+        if (!string.IsNullOrWhiteSpace(wg.ClientIpv6) && routes6List.Count > 0)
         {
             arguments.Add(Address6Argument);
             arguments.Add(wg.ClientIpv6.Trim());
             arguments.Add(Routes6Argument);
-            arguments.Add(routes6List.Count > 0 ? string.Join(',', routes6List) : "::/0");
+            arguments.Add(string.Join(',', routes6List));
             if (!string.IsNullOrWhiteSpace(wg.DnsIpv6))
             {
                 arguments.Add(Dns6Argument);
@@ -537,13 +566,8 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             var clean = exclusions.Sanitize();
             if (!clean.StrictLeakBlock) arguments.Add(DisableStrictLeakBlockArgument);
             if (holdOnLoss && clean.PersistKillSwitch) arguments.Add(PersistKillSwitchArgument);
-            if (clean.AllowLan) arguments.Add(AllowLanArgument);
+            if (!clean.BlockLan) arguments.Add(AllowLanArgument);
             if (clean.AllowDiscovery) arguments.Add(AllowDiscoveryArgument);
-            if (clean.ExcludeApps.Count > 0)
-            {
-                arguments.Add(ExcludeAppsArgument);
-                arguments.Add(string.Join(',', clean.ExcludeApps));
-            }
             if (clean.ExcludeCidrs.Count > 0)
             {
                 arguments.Add(ExcludeCidrsArgument);
@@ -553,8 +577,16 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         return string.Join(' ', arguments.Select(Quote));
     }
 
-    private static string Quote(string argument) =>
-        argument.Contains(' ') ? $"\"{argument}\"" : argument;
+    /// <summary>
+    /// One argument, whatever is in it: the rules CommandLineToArgvW and Go
+    /// both read by. Backslashes only matter in front of a quote.
+    /// </summary>
+    private static string Quote(string argument)
+    {
+        if (argument.Length > 0 && !argument.Any(c => char.IsWhiteSpace(c) || c == '"')) return argument;
+        var escaped = System.Text.RegularExpressions.Regex.Replace(argument, @"(\\*)""", @"$1$1\""");
+        return $"\"{System.Text.RegularExpressions.Regex.Replace(escaped, @"(\\+)\z", "$1$1")}\"";
+    }
 }
 
 /// <summary>
@@ -595,12 +627,7 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         // One instance, and the elevated child is the only thing that will ever
         // connect. In only means "the app writes"; the client's readiness comes
         // back the other way, so this is duplex.
-        var pipe = new System.IO.Pipes.NamedPipeServerStream(
-            name,
-            System.IO.Pipes.PipeDirection.InOut,
-            maxNumberOfServerInstances: 1,
-            System.IO.Pipes.PipeTransmissionMode.Byte,
-            System.IO.Pipes.PipeOptions.Asynchronous);
+        var pipe = CreatePipe(name);
 
         Process process;
         try
@@ -664,6 +691,36 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
     }
 
     /// <summary>
+    /// The pipe the client's private key goes through. Windows' default lets every
+    /// account on the machine read it, and pipe names can be listed. Administrators
+    /// are let in because the elevation prompt can be answered with another account.
+    /// </summary>
+    public static System.IO.Pipes.NamedPipeServerStream CreatePipe(string name)
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var security = new System.IO.Pipes.PipeSecurity();
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        foreach (var who in new[]
+        {
+            me.User!,
+            new(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null),
+        })
+        {
+            security.AddAccessRule(new(who, System.IO.Pipes.PipeAccessRights.FullControl,
+                System.Security.AccessControl.AccessControlType.Allow));
+        }
+        return System.IO.Pipes.NamedPipeServerStreamAcl.Create(
+            name,
+            System.IO.Pipes.PipeDirection.InOut,
+            maxNumberOfServerInstances: 1,
+            System.IO.Pipes.PipeTransmissionMode.Byte,
+            System.IO.Pipes.PipeOptions.Asynchronous,
+            inBufferSize: 0,
+            outBufferSize: 0,
+            security);
+    }
+
+    /// <summary>
     /// Runs <c>relaywg-client.exe -clear-killswitch</c> elevated to remove any
     /// persisted WFP lockdown filters left behind by an abnormal crash.
     /// </summary>
@@ -707,6 +764,8 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         }
 
         public bool HasExited => _process.HasExited;
+
+        public int ExitCode => _process.ExitCode;
 
         public void WriteLine(string line) => _writer.WriteLine(line);
 

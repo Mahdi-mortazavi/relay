@@ -52,6 +52,13 @@ for want in arm64-v8a armeabi-v7a x86 x86_64; do
     *)           fail "apk.contains.$want" "missing from the universal APK" ;;
   esac
 done
+# Shizuku loads this by name in another process (ADR-0013), so only the keep rule
+# stands between it and R8, and a debug build would never show it missing.
+if [ "$(unzip -p "$APK" 'classes*.dex' | grep -ac 'Lio/relay/app/net/lan/LanHelper;')" -gt 0 ]; then
+  pass "apk.contains.lan-helper"
+else
+  fail "apk.contains.lan-helper" "R8 removed or renamed the class Shizuku loads"
+fi
 echo "::endgroup::"
 
 echo "::group::Install on an x86_64 device"

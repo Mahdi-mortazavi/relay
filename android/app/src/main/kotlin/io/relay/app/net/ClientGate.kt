@@ -56,12 +56,15 @@ class ClientGate(
          * here, so a key cannot be enrolled by someone who does not own it.
          */
         val provenKey: String? = null,
+        /** Which prompt this is: two askers can share an address, as everything on loopback does. */
+        val id: Long = 0,
     )
 
     private val decisions = ConcurrentHashMap<String, Decision>()
 
     /**
-     * One promise per waiting client.
+     * The prompt on screen and the promise it answers, held together: found by
+     * address, an answer could reach the next asker on loopback.
      *
      * Deliberately a CompletableDeferred rather than a raw continuation. A
      * continuation resumed by hand runs the rest of the coroutine *inline, on
@@ -72,8 +75,16 @@ class ClientGate(
      * NetworkOnMainThreadException. Completing a deferred instead wakes the
      * waiter on its own dispatcher, where it belongs.
      */
-    private val waiters = ConcurrentHashMap<String, CompletableDeferred<Decision>>()
+    private class Asked(val prompt: Pending, val answer: CompletableDeferred<Decision>)
+
+    @Volatile
+    private var asked: Asked? = null
     private val queue = Mutex()
+
+    /** Loopback prompts since a person last allowed one. See [MAX_LOOPBACK_PROMPTS]. */
+    @Volatile
+    private var loopbackPrompts = 0
+    private var lastId = 0L
 
     private val _pending = MutableStateFlow<Pending?>(null)
 
@@ -95,9 +106,11 @@ class ClientGate(
         // person was never shown.
         return queue.withLock {
             decisions[address]?.let { return@withLock it == Decision.ALLOWED }
+            if (isLoopback(address) && loopbackPrompts++ >= MAX_LOOPBACK_PROMPTS) return@withLock false
             val answer = CompletableDeferred<Decision>()
-            waiters[address] = answer
-            _pending.value = Pending(address, name, provenKey?.let(TrustProof::encode))
+            val prompt = Pending(address, name, provenKey?.let(TrustProof::encode), ++lastId)
+            asked = Asked(prompt, answer)
+            _pending.value = prompt
             var answered = true
             val decision = try {
                 withTimeout(timeoutMs) { answer.await() }
@@ -105,8 +118,7 @@ class ClientGate(
                 answered = false
                 Decision.DENIED
             } finally {
-                waiters.remove(address)
-                _pending.value = null
+                _pending.compareAndSet(prompt, null)
             }
             // Only a person's answer is remembered.
             //
@@ -122,7 +134,8 @@ class ClientGate(
             // came back ERR_PAIRING_DENIED in 0.03s with no dialog. The only
             // way out was restarting sharing, which is what toggling a VPN
             // happens to do -- which is why this was reported as a VPN bug.
-            if (answered) decisions[address] = decision
+            if (answered) keep(address, decision)
+            if (isLoopback(address) && decision == Decision.ALLOWED) loopbackPrompts = 0
             decision == Decision.ALLOWED
         }
     }
@@ -131,18 +144,23 @@ class ClientGate(
      * Called by the UI when the person answers. Returns immediately: completing
      * the promise hands the waiting coroutine back to its own dispatcher rather
      * than running it here.
+     *
+     * [id] is the prompt that was on screen. An answer that lands after another
+     * asker took its place is dropped, not given to that one.
      */
-    fun resolve(address: String, allowed: Boolean, remember: Boolean = false) {
+    fun resolve(address: String, allowed: Boolean, remember: Boolean = false, id: Long? = null) {
+        val now = asked?.takeIf { it.prompt.address == address && (id == null || it.prompt.id == id) }
+        if (id != null && now == null) return
         val decision = if (allowed) Decision.ALLOWED else Decision.DENIED
         // Read before the prompt is cleared below. Remembering needs a key that
         // was proven for *this* prompt: nothing else can make a computer trusted.
-        val pending = _pending.value?.takeIf { it.address == address }
+        val prompt = now?.prompt?.takeIf { it == _pending.value }
         if (allowed && remember) {
-            pending?.provenKey?.let(TrustProof::decode)?.let { onRemember(it, pending.name) }
+            prompt?.provenKey?.let(TrustProof::decode)?.let { onRemember(it, prompt.name) }
         }
-        decisions[address] = decision
-        waiters.remove(address)?.complete(decision)
-        if (_pending.value?.address == address) _pending.value = null
+        keep(address, decision)
+        now?.answer?.complete(decision)
+        now?.let { _pending.compareAndSet(it.prompt, null) }
     }
 
     /**
@@ -152,7 +170,16 @@ class ClientGate(
      * the person had tapped Allow.
      */
     fun admit(address: String) {
-        decisions[address] = Decision.ALLOWED
+        keep(address, Decision.ALLOWED)
+    }
+
+    /**
+     * Remembers an answer for the session, unless the address is loopback: that is
+     * the PC on an `adb forward` cable and also every app on this phone, and an
+     * answer about one must not hand a key to the other.
+     */
+    private fun keep(address: String, decision: Decision) {
+        if (!isLoopback(address)) decisions[address] = decision
     }
 
     /** True when [address] has already been decided, either way. */
@@ -161,11 +188,22 @@ class ClientGate(
     /** Forgets every decision. Called when sharing stops. */
     fun reset() {
         decisions.clear()
-        waiters.keys.toList().forEach { waiters.remove(it)?.complete(Decision.DENIED) }
+        loopbackPrompts = 0
+        asked?.answer?.complete(Decision.DENIED)
         _pending.value = null
     }
 
     companion object {
         const val TIMEOUT_MS = 60_000L
+
+        /**
+         * How many loopback requests in a row may go unallowed before they stop
+         * reaching the person. Their answers are not remembered, so without a limit
+         * any app on the phone could keep a prompt on screen.
+         */
+        const val MAX_LOOPBACK_PROMPTS = 3
+
+        /** The PC on a USB cable, or any app on this phone: they cannot be told apart. */
+        fun isLoopback(address: String): Boolean = address.startsWith("127.") || address == "::1"
     }
 }

@@ -63,6 +63,17 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 adb shell run-as "$PKG" rm -rf "$EVIDENCE" 2>/dev/null || true
 echo "::endgroup::"
 
+# Its own verdicts and exit status, so it is not in the class list below: what
+# it needs is two UIDs, a VPN app and a host that asks, not a test runner.
+echo "::group::What a VPN does to Relay's answers"
+.github/scripts/vpn-reply-path.sh "$OUT"
+echo "::endgroup::"
+
+# The same VPN, with Relay itself, a real Shizuku server and the USB cable. Also its own verdict:
+# every session in it, including the ones that must fail, is named there.
+echo "Relay's LAN helper and USB cable under a VPN"
+.github/scripts/shizuku-e2e.sh "$OUT"
+
 echo "::group::Instrumented tests"
 # The host-harness test needs the host side of the workflow driving it; it runs
 # in the cross-platform job instead.

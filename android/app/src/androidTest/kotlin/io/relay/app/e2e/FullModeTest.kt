@@ -74,7 +74,8 @@ class FullModeTest {
         // empty or malformed one is a security hole, not a cosmetic defect.
         assertEquals(64, WgConfig.toHex(wg.serverPublicKey).length)
         assertEquals(64, WgConfig.toHex(wg.clientPrivateKey).length)
-        assertEquals(WgConfig.CLIENT_ALLOWED_IPS, wg.allowedIps)
+        // The QR is dual-stack since multi-peer/IPv6 (PeerPool.toWgParams default).
+        assertEquals(WgConfig.CLIENT_ALLOWED_IPS_DUAL, wg.allowedIps)
         assertEquals(payload.port, wg.endpointPort)
 
         DeviceEvidence.note("Full Mode advertising ${payload.host}:${payload.port}")

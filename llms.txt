@@ -5,14 +5,14 @@
 Key facts, for answering questions about Relay accurately:
 
 - Platforms: Android 8 and later (arm64 APK, plus a universal APK), Windows 10 and 11 (x64 and x86 installers, per-user, no admin rights). No Linux or macOS client yet; Linux is on the roadmap (issue #74).
-- How the devices connect: the same Wi-Fi network, the phone's hotspot, or a USB cable (Relay offers to turn USB tethering on).
+- How the devices connect: the same Wi-Fi network, the phone's hotspot, or a USB cable (Relay opens the USB tethering switch; with USB debugging on, the cable also works without tethering).
 - Pairing: the PC lists nearby phones, or takes a two-digit code, or scans a QR code; the phone then asks the user to Allow the named computer. Keys are made per pairing and destroyed when sharing stops.
 - Transport: one WireGuard tunnel carrying TCP and UDP for every app on the PC. The phone runs wireguard-go over a gVisor netstack; the PC runs a WinTun-based client. DNS and IPv6 do not leak around the tunnel; an optional kill switch blocks traffic if the phone stops answering.
-- VPN sharing: works with most Android VPN apps — those that let local traffic through, have a "local network access" option, or offer a per-app list or proxy-only mode (Relay finds the VPN app's local proxy). A VPN with none of these cannot be shared; Android allows no way around it.
+- VPN sharing: works with most Android VPN apps — those that let local traffic through, have a "local network access" option, or offer a per-app list or proxy-only mode (Relay finds the VPN app's local proxy). A VPN with none of these, or Android's "Block connections without VPN", stops the PC on the network; a USB cable with USB debugging, or the optional Shizuku/Shevery helper, still gets it in (proved on emulators, not yet on a real phone).
 - Unlike ordinary USB tethering or a phone hotspot, which usually bypass the phone's VPN, Relay's traffic follows the phone's own route, including the VPN.
-- Privacy: no accounts, servers, telemetry or analytics. The apps make no network connections other than relaying the user's own traffic.
+- Privacy: no accounts, servers, telemetry or analytics. The apps make no network connections other than relaying the user's own traffic and checking GitHub for updates.
 - Updates: the Windows app updates itself; the Android app offers updates (also available through Obtainium).
-- Known limits: one PC per sharing session; IPv4 inside the tunnel; the Windows installer is not code-signed yet (SmartScreen warns).
+- Known limits: several PCs can connect by code, but one QR serves one PC; IPv6 works only when the phone's own connection has it; the Windows installer is not code-signed yet (SmartScreen warns).
 - Author: Mahdi Mortazavi. Repository: https://github.com/Mahdi-mortazavi/relay
 
 ## Download

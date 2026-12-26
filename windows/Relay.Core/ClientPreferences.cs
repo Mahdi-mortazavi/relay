@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,8 +8,6 @@ namespace Relay.Core;
 /// </summary>
 public sealed record ClientPreferences
 {
-    public const string DefaultAdbTcpEndpoint = "127.0.0.1:51821";
-    public const int DefaultAdbPairingPort = 47655;
 
     [JsonPropertyName("enableIpv6Tunnel")]
     public bool EnableIpv6Tunnel { get; init; } = true;
@@ -37,10 +34,9 @@ public sealed record ClientPreferences
         if (!string.IsNullOrWhiteSpace(CustomDnsOverride))
         {
             var candidate = CustomDnsOverride.Trim();
-            if (IPAddress.TryParse(candidate, out var addr) &&
-                addr.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            if (StrictIp.IsV4(candidate))
             {
-                dns = addr.ToString();
+                dns = candidate;
             }
             else
             {
@@ -108,7 +104,9 @@ public sealed record ClientPreferences
         var updated = wg;
         if (!string.IsNullOrWhiteSpace(CustomDnsOverride))
         {
-            updated = updated with { Dns = CustomDnsOverride.Trim() };
+            // The phone's IPv6 resolver goes too: Windows would keep asking it,
+            // and the override would be a preference rather than an override.
+            updated = updated with { Dns = CustomDnsOverride.Trim(), DnsIpv6 = null };
         }
         if (!EnableIpv6Tunnel)
         {
@@ -118,7 +116,7 @@ public sealed record ClientPreferences
                     .Where(s => s.Length > 0 && !s.Contains(':')));
             updated = updated with
             {
-                AllowedIps = string.IsNullOrWhiteSpace(v4Only) ? "0.0.0.0/0" : v4Only,
+                AllowedIps = v4Only,
                 ClientIpv6 = null,
                 DnsIpv6 = null,
             };

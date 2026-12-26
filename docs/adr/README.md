@@ -16,3 +16,7 @@ Short, immutable records of significant decisions. New decision → new numbered
 | [0010](0010-forward-through-a-local-proxy.md) | Let the phone forward through a local proxy | Accepted |
 | [0011](0011-automatic-route.md) | Choose the PC's route automatically, and keep choosing | Accepted |
 | [0012](0012-trusted-computers.md) | Trusted computers — remember a PC by a key it holds, not a name it types | Accepted |
+| [0013](0013-shizuku-lan-helper.md) | A helper under the shell's UID stands on the LAN when a VPN will not let Relay | Accepted |
+| [0014](0014-usb-cable-and-choosing-a-path.md) | A USB cable gets past a VPN, and Relay chooses the path by itself | Accepted |
+| [0015](0015-optional-doors.md) | DNS over HTTPS, port forwards and Wi-Fi Direct are doors a person opens | Accepted |
+| [0016](0016-kill-switch-across-crashes.md) | A kill switch may outlive Relay, when someone asks for that | Accepted |

@@ -33,6 +33,7 @@ import io.relay.app.core.ConnectionState
 import io.relay.app.service.HomeScreenExtras
 import io.relay.app.service.Settings as RelaySettings
 import io.relay.app.net.VpnLockdown
+import io.relay.app.net.VpnStatus
 import io.relay.app.service.DiagnosticReport
 import io.relay.app.ui.HomeScreen
 import io.relay.app.ui.MainViewModel
@@ -62,12 +63,15 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
 
+    /** Which way of sharing the permission prompts on screen are leading to. */
+    private var startHow: () -> Unit = { viewModel.startSharing() }
+
     /** The rest of the way to sharing once local-network access has been dealt with. */
     private fun requestStart(askNotifications: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
             askNotifications(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            viewModel.startSharing()
+            startHow()
         }
     }
 
@@ -102,32 +106,15 @@ class MainActivity : ComponentActivity() {
                     val quotaMb by viewModel.quotaMb.collectAsState()
                     val inboundForwardsSpec by viewModel.inboundForwardsSpec.collectAsState()
                     val adbBridgeEnabled by viewModel.adbBridgeEnabled.collectAsState()
+                    val lanHelper by viewModel.lanHelper.collectAsState()
+                    val shizuku by viewModel.shizuku.collectAsState()
                     val batteryExempt by viewModel.batteryExempt.collectAsState()
                     val warnings by viewModel.warnings.collectAsState()
                     val logs by viewModel.logs.collectAsState()
 
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { viewModel.startSharing() } // start regardless; the notification just may not show
-
-                    val wifiDirectPermission = rememberLauncherForActivityResult(
-                        ActivityResultContracts.RequestPermission(),
-                    ) { granted ->
-                        if (granted) viewModel.startWifiDirect()
-                    }
-
-                    val startWifiDirectWithPerm = {
-                        val perm = if (Build.VERSION.SDK_INT >= 33) {
-                            Manifest.permission.NEARBY_WIFI_DEVICES
-                        } else {
-                            Manifest.permission.ACCESS_FINE_LOCATION
-                        }
-                        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
-                            viewModel.startWifiDirect()
-                        } else {
-                            wifiDirectPermission.launch(perm)
-                        }
-                    }
+                    ) { startHow() } // start regardless; the notification just may not show
 
                     // Android 17 blocks local-network traffic for an app that targets
                     // API 37 until the person allows it, and does so silently: the
@@ -138,11 +125,35 @@ class MainActivity : ComponentActivity() {
                     val localNetworkPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { requestStart { notificationPermission.launch(it) } }
-                    val startSharing = {
+                    val start = { how: () -> Unit ->
+                        startHow = how
                         if (needsLocalNetworkPermission()) {
                             localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                         } else {
                             requestStart { notificationPermission.launch(it) }
+                        }
+                    }
+                    val startSharing = { start { viewModel.startSharing() } }
+
+                    val wifiDirectPermission = rememberLauncherForActivityResult(
+                        ActivityResultContracts.RequestPermission(),
+                    ) { granted ->
+                        if (granted) {
+                            start { viewModel.startWifiDirect() }
+                        } else {
+                            Toast.makeText(this@MainActivity, R.string.wifi_direct_denied, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    val startWifiDirectWithPerm = {
+                        val perm = if (Build.VERSION.SDK_INT >= 33) {
+                            Manifest.permission.NEARBY_WIFI_DEVICES
+                        } else {
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        }
+                        if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
+                            start { viewModel.startWifiDirect() }
+                        } else {
+                            wifiDirectPermission.launch(perm)
                         }
                     }
 
@@ -161,7 +172,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val pendingClient by ConnectionRepository.clientGate.pending.collectAsState()
+                    val pendingNow by ConnectionRepository.clientGate.pending.collectAsState()
+                    // A copy, so a tap answers the prompt that was drawn.
+                    val pendingClient = pendingNow
                     val trustedDevices by viewModel.trustedDevices.collectAsState()
                     val updateAvailable by viewModel.updateAvailable.collectAsState()
                     val cable by viewModel.cable.collectAsState()
@@ -233,6 +246,7 @@ class MainActivity : ComponentActivity() {
                                 vpnLockdown = VpnLockdown.describe(
                                     VpnLockdown.read(this@MainActivity)
                                 ),
+                                internet = VpnStatus.describeInternet(this@MainActivity),
                             )
                             startActivity(DiagnosticReport.shareIntent(this@MainActivity, report))
                         },
@@ -242,7 +256,7 @@ class MainActivity : ComponentActivity() {
                         pendingClientCanTrust = pendingClient?.provenKey != null,
                         onApproveClientAlways = {
                             pendingClient?.let {
-                                ConnectionRepository.clientGate.resolve(it.address, allowed = true, remember = true)
+                                ConnectionRepository.clientGate.resolve(it.address, allowed = true, remember = true, id = it.id)
                             }
                         },
                         trustedDevices = trustedDevices,
@@ -251,7 +265,7 @@ class MainActivity : ComponentActivity() {
                         onOpenNetworkSettings = ::openNetworkSettings,
                         onApproveClient = { allowed ->
                             pendingClient?.let {
-                                ConnectionRepository.clientGate.resolve(it.address, allowed)
+                                ConnectionRepository.clientGate.resolve(it.address, allowed, id = it.id)
                             }
                         },
                         cable = cable,
@@ -279,8 +293,11 @@ class MainActivity : ComponentActivity() {
                         onAddInboundForward = viewModel::addInboundForwardRule,
                         onRemoveInboundForward = viewModel::removeInboundForwardRule,
                         adbBridgeEnabled = adbBridgeEnabled,
+                        lanHelper = lanHelper,
+                        onSetLanHelper = viewModel::setLanHelper,
+                        shizuku = shizuku,
                         onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
-                        onStartAdbBridge = viewModel::startAdbBridge,
+                        onStartAdbBridge = { start { viewModel.startAdbBridge() } },
                         onStartWifiDirect = startWifiDirectWithPerm,
                     )
                 }

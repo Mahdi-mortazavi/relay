@@ -50,6 +50,9 @@ routes were tried on hardware and are recorded in `vpn-compat.md`.
 address leaves the UID rule deciding the interface, and `SO_BINDTODEVICE` needs
 `CAP_NET_RAW`. The real escape needs
 `CONNECTIVITY_USE_RESTRICTED_NETWORKS`, which is signature-level.
+*(Corrected 2026-12-26: from Linux 5.7 `SO_BINDTODEVICE` no longer needs it, and
+the conclusion still holds for a VPN that takes the default route, for a
+different reason. See `vpn-compat.md` → "What Android does with a PC's packet".)*
 
 **Ask the VPN for a local-network exemption.** This is the best outcome where it
 exists — Relay's replies escape, its forwarded traffic still goes through the
