@@ -122,7 +122,7 @@ later when the helper does:
 
 | Line | Meaning |
 |---|---|
-| `LAN helper carries the PC's packets` | The PC talks to the helper. `started_by` is `cable` for Relay's own, or `shizuku`. `Reply path checked` is about Relay's own sockets and says nothing about this session |
+| `LAN helper carries the PC's packets` | The PC talks to the helper. `started_by` is `relay` for Relay's own, or `shizuku`. `Reply path checked` is about Relay's own sockets and says nothing about this session |
 | `LAN helper not running; Relay answers the PC itself` | `shizuku` says why: `NOT_RUNNING`, `ROOT`, `NEEDS_PERMISSION`. `READY` means Shizuku was there but the helper did not start, or could not take the ports |
 | `LAN helper is gone; Relay answers the PC itself` | `why` says whether it ended, was turned off, or had no VPN left to get past. If it ended under a strict VPN, the PC is cut off until it is back |
 

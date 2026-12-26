@@ -33,7 +33,7 @@ import io.relay.app.net.ClientGate
  */
 object ApprovalNotice {
 
-    private const val CHANNEL_ID = "approval"
+    internal const val CHANNEL_ID = "approval"
     private const val NOTIFICATION_ID = 3
     private const val HELPER_NOTIFICATION_ID = 4
 
@@ -115,7 +115,7 @@ object ApprovalNotice {
         runCatching { NotificationManagerCompat.from(context).cancel(HELPER_NOTIFICATION_ID) }
     }
 
-    private fun createChannel(context: Context): Boolean {
+    internal fun createChannel(context: Context): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(

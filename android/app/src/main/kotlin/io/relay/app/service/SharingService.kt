@@ -590,7 +590,7 @@ class SharingService : Service() {
         }
         LocalLog.info(
             LocalLog.Area.LINK, "LAN helper carries the PC's packets",
-            "host" to host, "started_by" to if (session?.own == true) "cable" else "shizuku",
+            "host" to host, "started_by" to if (session?.own == true) "relay" else "shizuku",
         )
         return true
     }

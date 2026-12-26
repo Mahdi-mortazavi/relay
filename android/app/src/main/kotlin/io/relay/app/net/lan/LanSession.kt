@@ -8,11 +8,11 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** A helper that has started, by Shizuku ([ShizukuLink]) or from the cable ([OwnHelper]). */
+/** A helper that has started, by Shizuku ([ShizukuLink]) or without it ([OwnHelper]). */
 class LanSession internal constructor(
     private val helper: ILanHelper,
     private val gone: AtomicBoolean,
-    /** Whether it is the one a PC started over the cable (ADR-0017). */
+    /** Whether it is Relay's own, started without Shizuku (ADR-0017, ADR-0018). */
     val own: Boolean,
     private val release: () -> Unit,
 ) {

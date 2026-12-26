@@ -143,6 +143,7 @@ fun HomeScreen(
     onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
     lanHelper: Boolean = false,
     onSetLanHelper: (Boolean) -> Unit = {},
+    onStartHelperHere: () -> Unit = {},
     shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
     onStartAdbBridge: () -> Unit = {},
     onStartWifiDirect: () -> Unit = {},
@@ -255,7 +256,7 @@ fun HomeScreen(
                 inboundForwardsSpec, onAddInboundForward, onRemoveInboundForward,
                 adbBridgeEnabled, onSetAdbBridgeEnabled,
                 ownHelper, onSetOwnHelper,
-                lanHelper, onSetLanHelper, shizuku,
+                lanHelper, onSetLanHelper, onStartHelperHere, shizuku,
                 telemetry,
             )
         }

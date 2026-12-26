@@ -257,6 +257,13 @@ jobs:
           - api: 34
             target: google_apis
             suite: own-helper
+          # The same helper, started on the phone itself (ADR-0018).
+          - api: 30
+            target: default
+            suite: phone-start
+          - api: 34
+            target: google_apis
+            suite: phone-start
     steps:
       - uses: actions/checkout@v7
 

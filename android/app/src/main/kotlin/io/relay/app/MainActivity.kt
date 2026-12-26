@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.relay.app.service.ConnectionRepository
+import io.relay.app.service.HelperSetupService
 import io.relay.app.core.ConnectionState
 import io.relay.app.service.HomeScreenExtras
 import io.relay.app.service.Settings as RelaySettings
@@ -300,6 +301,7 @@ class MainActivity : ComponentActivity() {
                         onSetOwnHelper = viewModel::setOwnHelper,
                         lanHelper = lanHelper,
                         onSetLanHelper = viewModel::setLanHelper,
+                        onStartHelperHere = { start { HelperSetupService.start(this@MainActivity) } },
                         shizuku = shizuku,
                         onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
                         onStartAdbBridge = { start { viewModel.startAdbBridge() } },

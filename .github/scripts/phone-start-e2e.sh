@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Relay's own helper, started on the phone itself (ADR-0018): no PC, no cable, no Shizuku.
+#
+# The finger is phone-ui.py's: Relay's own button, Android's real Settings, its real
+# pairing screen, and the code typed in Relay's notification. The helper that comes of it
+# then has to get a PC through a full-tunnel VPN and through lockdown, and the phone is
+# really restarted once.
+#
+# Usage: phone-start-e2e.sh <output-directory>   (after both APKs are installed)
+set -uo pipefail
+
+OUT="${1:?usage: phone-start-e2e.sh <output-directory>}"
+LOG=phone-start-e2e.log
+HERE="$(dirname "$0")"
+. "${HERE}/vpn-lab.sh"
+
+STARTER='[r]elay-helper-starter'
+CODE_SCREEN='Pair device with pairing code'
+build_the_pc
+
+ui() { python3 "${HERE}/phone-ui.py" "$OUT" "$@"; }
+# A step the rest cannot do without.
+need() { ui "$@" || { fail "the phone never showed '$2'"; finish; }; }
+starter() { adb shell "pgrep -f '$STARTER'" | tr -d '\r' | head -1; }
+starter_comes() {
+  for _ in $(seq 1 "$1"); do [ -n "$(starter)" ] && return; sleep 1; done
+  fail "$2"; finish
+}
+finish() {
+  adb exec-out screencap -p > "${OUT}/last-screen.png"
+  adb logcat -d -s RelayLocalAdb RelayLanHelper RelayOwnHelper RelayLanSession Relay adbd NsdService AdbDebuggingManager > "${OUT}/phone-start-logcat.txt" 2>/dev/null
+  exit "$FAILED"
+}
+wifi_on() {
+  adb shell svc wifi enable
+  for _ in $(seq 1 40); do
+    adb shell ip -4 -o addr show wlan0 2>/dev/null | grep -q inet && return
+    sleep 1
+  done
+  fail "the emulator's Wi-Fi did not come up"; finish
+}
+wifi_off() {
+  adb shell svc wifi disable
+  for _ in $(seq 1 20); do
+    adb shell ip route get 10.0.2.2 2>/dev/null | grep -q '10\.0\.2\.15' && return
+    sleep 1
+  done
+}
+# Relay's button, found the way a person finds it.
+press_start() {
+  adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
+  ui tap 'Done' 2 2>/dev/null
+  ui see 'Start on this phone' 2 2>/dev/null || need tap 'Advanced' 20 --scroll
+  need tap 'Start on this phone' 90 --scroll
+}
+# Android's own switch, and the question it asks about the network.
+wireless_on() {
+  adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
+  need tap 'Wireless debugging' 90 --scroll
+  sleep 1
+  need tap 'Use wireless debugging|Off' 20
+  ui tap 'Allow' 8 2>/dev/null
+  sleep 2
+}
+wireless() { adb shell settings get global adb_wifi_enabled | tr -d '\r'; }
+# $1 the code, into Relay's notification, with Android's own screen left where it is.
+type_code() {
+  adb shell cmd statusbar expand-notifications; sleep 1
+  need tap 'Enter code' 30
+  sleep 1
+  adb shell input text "$1"
+  need tap 'Send' 10
+}
+
+echo "== $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+adb shell settings put global development_settings_enabled 1
+adb shell settings put system screen_off_timeout 1800000
+adb shell appops set "$VPN" ACTIVATE_VPN allow
+wifi_on
+[ -z "$(starter)" ] || fail "a starter is there before anybody asked for one"
+
+echo "::group::The first time, with Android's code, inside a full-tunnel VPN"
+must up UP --es shape full; sleep 2
+press_start
+need see 'In developer options, turn on USB debugging, then Wireless debugging\.' 20
+adb exec-out screencap -p > "${OUT}/step-switches.png"
+wireless_on
+[ "$(wireless)" = 1 ] || fail "wireless debugging did not turn on"
+need tap "$CODE_SCREEN" 20 --scroll
+CODE="$(ui see '\d{6}' 20)" || { fail "Android showed no code"; finish; }
+# Another code first: Relay has to say so, and the right one has to work after it.
+type_code "$(printf '%06d' $(( (10#$CODE + 1) % 1000000 )))"
+need see 'That code did not match\..*' 30
+[ -z "$(starter)" ] || fail "a wrong code started the helper"
+adb exec-out screencap -p > "${OUT}/step-wrong-code.png"
+adb shell cmd statusbar collapse; sleep 1
+ui tap 'OK|Got it|Close' 3 2>/dev/null
+ui see '\d{6}' 3 2>/dev/null || need tap "$CODE_SCREEN" 20 --scroll
+sleep 2
+CODE="$(ui see '\d{6}' 20)" || { fail "Android showed no second code"; finish; }
+type_code "$CODE"
+starter_comes 60 "the helper's starter did not come"
+need see 'The helper is ready.*' 30
+adb exec-out screencap -p > "${OUT}/step-ready.png"
+adb shell cmd statusbar collapse
+adb shell run-as "$PKG" ls -la no_backup | tr -d '\r' | grep -q 'local-adb.key' || fail "the pairing was not kept"
+adb shell ps -A -o USER,PID,PPID,ARGS | tr -d '\r' | grep -E "$STARTER|47656" | grep -v grep
+echo "::endgroup::"
+
+echo "::group::A PC, with wireless debugging and Wi-Fi off again"
+adb shell settings put global adb_wifi_enabled 0; sleep 3
+[ "$(wireless)" = 0 ] || fail "wireless debugging did not turn off"
+open_the_link
+sleep 2
+[ -n "$(starter)" ] || fail "the starter went with wireless debugging or Wi-Fi"
+session "started on the phone" own-allowed "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+[ -n "$(starter)" ] || fail "the starter did not outlive the session"
+echo "::endgroup::"
+
+echo "::group::Again, already paired, under lockdown"
+adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"; sleep 2
+[ -z "$(starter)" ] || fail "the starter would not go, so what follows proves nothing"
+adb shell dpm set-device-owner "${VPN}/io.relay.app.testvpn.TestVpnAdmin"
+must lockdown LOCKDOWN; sleep 3
+session "lockdown, nothing started" own-allowed "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
+wifi_on
+wireless_on
+# The switch is on already, so the button has to be the only tap.
+press_start
+starter_comes 60 "one tap did not start the helper of a phone that is paired"
+need see 'The helper is ready.*' 30 --scroll
+wifi_off
+session "lockdown, started on the phone" own-allowed "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+must down DOWN
+must unlocked UNLOCK
+echo "::endgroup::"
+
+echo "::group::Another app"
+adb shell am startservice -n "${PKG}/.service.HelperSetupService" -a io.relay.app.action.HELPER_SETUP_START 2>&1 | tr -d '\r' | tee "${WORK}/outside"
+grep -qi 'not exported' "${WORK}/outside" || fail "something outside Relay could start this"
+must refused ASK_HELPER
+echo "::endgroup::"
+
+echo "::group::After a real restart of the phone"
+adb logcat -d > "${OUT}/before-restart-logcat.txt" 2>/dev/null
+adb reboot
+sleep 5
+timeout 240 adb wait-for-device || { fail "the emulator did not come back"; finish; }
+for _ in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+sleep 10
+adb shell input keyevent 82
+wifi_on
+[ -z "$(starter)" ] || fail "a starter outlived a restart, which cannot be"
+echo "wireless debugging after the restart: $(wireless)"
+press_start
+if [ "$(wireless)" != 1 ]; then wireless_on; fi
+starter_comes 60 "after a restart the switch alone did not start the helper"
+echo "::endgroup::"
+
+echo "::group::Forgetting the pairing"
+adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 2
+need tap 'Forget the pairing with this phone' 90 --scroll
+sleep 1
+adb shell run-as "$PKG" ls no_backup | grep -q 'local-adb' && fail "the key is still there"
+echo "::endgroup::"
+finish

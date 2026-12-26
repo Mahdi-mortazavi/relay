@@ -53,7 +53,8 @@ daemon stops and takes the starter with it. So Relay asks for both switches.
 - **Connecting proves only Relay.** adb has never let a client check the daemon, so an
   app holding a false port could be sent the start command. It holds an APK path and a
   class name, and nothing secret; the app gains nothing, and Relay does not find a helper.
-  Success is therefore reported only when the starter's port answers.
+  Success is therefore reported only when the starter's port answers too. An app that
+  holds both ports can make Relay say "ready" when it is not, and no more than that.
 
 ### The protocol is in the Go library
 

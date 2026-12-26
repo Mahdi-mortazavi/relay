@@ -57,8 +57,10 @@ import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
+import io.relay.app.net.lan.LocalAdb
 import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
+import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -108,6 +110,7 @@ internal fun AdvancedSection(
     onSetOwnHelper: (Boolean) -> Unit = {},
     lanHelper: Boolean = false,
     onSetLanHelper: (Boolean) -> Unit = {},
+    onStartHelperHere: () -> Unit = {},
     shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
     telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
 ) {
@@ -348,6 +351,7 @@ internal fun AdvancedSection(
                     onSetOwnHelper = onSetOwnHelper,
                     lanHelper = lanHelper,
                     onSetLanHelper = onSetLanHelper,
+                    onStartHelperHere = onStartHelperHere,
                     shizuku = shizuku,
                     telemetry = telemetry,
                 )
@@ -540,6 +544,7 @@ private fun PowerUserControls(
     onSetOwnHelper: (Boolean) -> Unit,
     lanHelper: Boolean,
     onSetLanHelper: (Boolean) -> Unit,
+    onStartHelperHere: () -> Unit,
     shizuku: ShizukuLink.State,
     telemetry: ConnectionRepository.LiveTelemetry,
 ) {
@@ -625,6 +630,7 @@ private fun PowerUserControls(
                 style = MaterialTheme.typography.labelSmall,
                 color = glass.textTertiary,
             )
+            if (LocalAdb.supported && WgForwarderProvider.isAvailable) HelperOnThisPhone(onStartHelperHere)
         }
 
         ToggleOptionChip(stringResource(R.string.lan_helper_toggle), lanHelper, onSetLanHelper)

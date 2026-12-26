@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Relay's side of the helper that a PC starts over the cable (ADR-0017): what a PC
+ * Relay's side of its own helper, which a PC starts over the cable (ADR-0017) or the
+ * person on the phone (ADR-0018): what a PC
  * is answered, what the person is asked, and the helper that has come.
  * Contract: /shared/pairing-beacon.md → "Relay's own helper, started over the cable".
  */
@@ -92,6 +93,23 @@ object OwnHelper {
     /** The person's answer to [asked], from the dialog or the notification. */
     fun answer(asked: Question?, allowed: Boolean) {
         asked?.answer?.complete(allowed)
+    }
+
+    /** The person started it on the phone itself (ADR-0018), which says yes to it. */
+    fun allowed(remember: (Consent) -> Unit) {
+        remember(Consent.ALLOWED)
+        _consent.update { it + 1 }
+    }
+
+    /** Whether a starter that was just started is there. */
+    suspend fun starterAnswers(): Boolean {
+        // A session that wants the helper calls it by itself, and one touch more would be in its way.
+        if (sharing?.wantsHelper() == true && await() != NO) return true
+        repeat(STARTER_LOOKS) {
+            if (touch()) return true
+            delay(LOOK_MS)
+        }
+        return false
     }
 
     /** Answers "is it there yet?", when it is or after a while. */
@@ -195,6 +213,7 @@ object OwnHelper {
     private const val START_MS = 10_000L
     private const val LOOK_MS = 200L
     private const val TOUCH_MS = 300
+    private const val STARTER_LOOKS = 40
     private const val DISMISS_TRIES = 30
     private const val DISMISS_PAUSE_MS = 500L
 }

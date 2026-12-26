@@ -122,6 +122,17 @@
                 android:value="Keeps the user-initiated local hotspot connection sharing session alive while devices are paired" />
         </service>
 
+        <!-- Starting Relay's own helper on this phone (ADR-0018): the person is in
+             Android's Settings while it works, and types a code in its notification. -->
+        <service
+            android:name=".service.HelperSetupService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Guides the person through pairing with this phone's own wireless debugging, for a few minutes after they ask for it" />
+        </service>
+
         <!-- Where Shizuku introduces itself. The permission is one only the
              system and the shell hold, so no other app can call it. -->
         <provider
