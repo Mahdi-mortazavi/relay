@@ -39,6 +39,12 @@ by the UID that binder reports, and no secret is in a command line. The PC runs 
 until it has found Relay's release certificate in the APK on the phone. A small script
 stays on the phone until it restarts; any app can wake it, and that gains nothing.
 
+On Android 11 and later Relay can also start it by itself, through the phone's own wireless
+debugging ([ADR-0018](adr/0018-own-helper-started-on-the-phone.md)). That takes an adb key,
+which could do much more than this. It is encrypted by a key that cannot leave the Android
+Keystore, is not backed up, and can be deleted in Advanced. Relay's code can pair with it
+and start the helper, and has no call for anything else. It connects to this phone only.
+
 ## Upgrade path (designed now, implemented later)
 
 Pairing sits behind a `PairingStrategy` interface and the payload is versioned (`v`), so stronger schemes slot in without touching transport code:

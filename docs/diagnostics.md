@@ -127,7 +127,13 @@ later when the helper does:
 | `LAN helper is gone; Relay answers the PC itself` | `why` says whether it ended, was turned off, or had no VPN left to get past. If it ended under a strict VPN, the PC is cut off until it is back |
 
 No line at all means that neither was asked for, or that Relay's own is allowed and
-nothing on the phone was there to start it: plug the phone into the PC once more.
+nothing on the phone was there to start it: plug the phone into the PC once more, or start
+it on the phone.
+
+`Starting the helper on this phone` follows someone who does that (ADR-0018). `step` is
+what they were being asked: `DEVELOPER`, `WIFI`, `SWITCHES`, `PAIR`, `CODE`, `WRONG_CODE`,
+or `FAILED`. `ended` is `READY`, or `without it` when they stopped or ten minutes passed.
+A long `SWITCHES` with both switches on means that Android announced no port.
 
 In the Windows log, `The phone's helper was not started: …` gives the phone's answer
 ([pairing-beacon.md](../shared/pairing-beacon.md), "Relay's own helper"), and `The phone's

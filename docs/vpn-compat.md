@@ -160,6 +160,12 @@ app's own code. The PC cannot pair before, and gets an answer through the VPN af
 a default-route VPN and under lockdown. "The cable comes out" there means that the adb
 server was stopped: no real cable, phone or VPN app was measured.
 
+On Android 11 and later the same helper can be started on the phone, with no PC and no cable
+([ADR-0018](adr/0018-own-helper-started-on-the-phone.md)): Advanced → "Start on this phone".
+It needs a Wi-Fi network while it starts, because Android turns on wireless debugging only
+then, and USB debugging has to stay on. `.github/scripts/phone-start-e2e.sh` measures it on
+the two emulators, under the same VPN and lockdown.
+
 ### The USB cable (ADR-0014)
 
 `adb forward` ends on the phone's loopback, which neither the VPN's filter nor

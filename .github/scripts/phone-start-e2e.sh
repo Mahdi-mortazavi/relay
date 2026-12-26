@@ -46,6 +46,26 @@ wifi_off() {
     sleep 1
   done
 }
+# These images let any adb key in ("auth not required" in adbd's log), so on them a phone
+# that is paired and one that is not look the same. A phone from a shop has ro.adb.secure=1,
+# and its list of keys belongs to the system; the emulator leaves that file to root, and
+# Android then cannot add a key to it. A restart undoes the first, so this runs after one too.
+lock_adbd() {
+  root setprop ro.adb.secure 1
+  root chown system:shell /data/misc/adb/adb_keys
+  root ls -l /data/misc/adb/
+  adb logcat -c
+  root setprop ctl.restart adbd
+  sleep 3
+  timeout 60 adb wait-for-device || { fail "the phone does not know this computer's key"; finish; }
+  [ "$(adb shell getprop ro.adb.secure | tr -d '\r')" = 1 ] || { fail "adbd still lets any key in"; finish; }
+}
+# Relay's key, let in without being asked for, would make every line below worth nothing.
+keys_were_checked() {
+  local seen; seen="$(adb logcat -d -s adbd | tr -d '\r')"
+  grep -q 'Initializing adbwifi TlsConnection\|Starting adbwifi tls handshake\|auth_key=' <<< "$seen" || fail "$1: adbd's log shows no connection at all"
+  ! grep -q 'auth not required\|authentication not required' <<< "$seen" || fail "$1: adbd did not check the key"
+}
 # Relay's button, found the way a person finds it.
 press_start() {
   adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
@@ -92,6 +112,7 @@ echo "== $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
 adb shell settings delete global development_settings_enabled
 adb shell settings put system screen_off_timeout 1800000
 adb shell appops set "$VPN" ACTIVATE_VPN allow
+lock_adbd
 wifi_on
 [ -z "$(starter)" ] || fail "a starter is there before anybody asked for one"
 
@@ -142,7 +163,7 @@ adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"; sleep 2
 [ -z "$(starter)" ] || fail "the starter would not go, so what follows proves nothing"
 adb shell dpm set-device-owner "${VPN}/io.relay.app.testvpn.TestVpnAdmin"
 must lockdown LOCKDOWN; sleep 3
-session "lockdown, nothing started" own-allowed "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
+session "lockdown, nothing started" own-absent "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
 wifi_on
 wireless_on
 # The switch is on already, so the button has to be the only tap.
@@ -163,12 +184,14 @@ echo "::endgroup::"
 
 echo "::group::After a real restart of the phone"
 adb logcat -d > "${OUT}/before-restart-logcat.txt" 2>/dev/null
+keys_were_checked "before the restart"
 adb reboot
 sleep 5
 timeout 240 adb wait-for-device || { fail "the emulator did not come back"; finish; }
 for _ in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 sleep 10
 adb shell input keyevent 82
+lock_adbd
 wifi_on
 [ -z "$(starter)" ] || fail "a starter outlived a restart, which cannot be"
 echo "wireless debugging after the restart: $(wireless)"
@@ -195,5 +218,6 @@ adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 2
 need tap 'Forget the pairing with this phone' 90 --scroll
 sleep 1
 adb shell run-as "$PKG" ls no_backup | grep -q 'local-adb' && fail "the key is still there"
+keys_were_checked "after the restart"
 echo "::endgroup::"
 finish

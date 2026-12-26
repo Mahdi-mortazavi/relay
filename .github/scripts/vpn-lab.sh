@@ -54,6 +54,7 @@ memory() {
 # One session. $1 label, $2 whether the helper is on, $3 what the PC must end in,
 # $4... the PC's command. The helper is true or false for Shizuku's, and for Relay's own
 # (ADR-0017) own-ask, own-allowed or own-denied: what the person has said when the session starts.
+# own-absent is allowed too, with nothing on the phone that has started it.
 session() {
   local label="$1" helper="$2" want="$3" ready="" said="${WORK}/pc" runner; shift 3
   echo "=================== $label (helper: $helper)"

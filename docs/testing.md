@@ -76,6 +76,16 @@ what can go wrong: the adb server stopped, the helper killed, the VPN gone, anot
 that touches the port, calls the provider or holds the helper's binder, the helper turned
 off, Relay force-stopped and updated. The universal APK job starts it in the minified build.
 
+`phone-start-e2e.sh` runs on two more, and starts the same helper with no PC (ADR-0018).
+`phone-ui.py` is the person: it taps Relay's button and Android's own switches, reads the
+code from Android's pairing screen and types it in Relay's notification, a wrong one first.
+Then wireless debugging and Wi-Fi go off, and a PC has to get through the full tunnel. It
+starts the helper again under lockdown with no code, after a real restart of the phone,
+and once with a key that Android was told to forget. The emulators let any adb key in as they
+come, so the script first turns on the check that a phone from a shop has, and fails if
+adbd's log says a key went unchecked. `/wg/internal/localadb` has the
+protocol's own tests, in which Google's `adb` pairs with this code.
+
 Every run uploads an artifact with a screenshot of each state, the exact
 pairing payload the app issued, a journal of what the test did, and `logcat`.
 
@@ -164,6 +174,7 @@ the same process, over the same files and registry; no app is killed and started
 | **That the proxy scan finds a real VPN's port on a real phone** (`ProxyScan`, 2.8.8) | The JVM suite drives the probe against fake servers over real loopback sockets — granted, refused, auth-demanding, accepts-and-never-answers, nothing listening — so the protocol and the refusals are covered. What CI has no copy of is a phone with a VPN client on it | **PARTIALLY VERIFIED.** The exact byte sequence `ProxyScan` sends was mirrored in Python and run against Oblivion's own port through `adb forward` on 2026-09-16: `1819` → granted, bound `127.0.0.1:33311`; `1820` → read timeout, correctly refused. **The Kotlin itself has not run on the phone**, so what is unproven is the app reaching loopback from its own UID and the line appearing under the field |
 | **That the Shizuku helper gets a PC through on a real phone** (`net/lan`, ADR-0013) | Proved on the API 30 and 34 emulators with the real Shizuku and Shevery servers, a full-tunnel `VpnService`, and lockdown. The tethered link there is a virtual pair, permission was given with `pm grant`, and the server was started by adb | **NOT TESTED.** Needs a phone with a real VPN app: over Wi-Fi, its own hotspot and USB tethering; Shizuku started by wireless debugging; the permission asked for from Relay's own switch; and other Android versions and makers |
 | **That Relay's own helper works on a real phone, and outlives the cable** (ADR-0017) | Proved on the API 30 and 34 emulators: started by the Windows app's own code through the real adb server, under a full-tunnel `VpnService` and lockdown, and still there after that server was stopped | **NOT TESTED.** An emulator has no USB. Restarting adbd ends the helper, and a phone in file transfer mode may do that when the cable comes out. Needs a phone with a real VPN app: unplug in both "No data transfer" and "File transfer" mode, then lock the screen for an hour, then connect again |
+| **That the helper can be started on a real phone without a PC** (`HelperSetupService`, ADR-0018) | Proved on the API 30 and 34 emulators with Android's own Settings, under a full-tunnel `VpnService` and lockdown, and after a restart | **NOT TESTED.** Needs a phone on real Wi-Fi with a real VPN app. The makers' own Settings may name or place the switches differently, or stop the helper when wireless debugging goes off; Android 12, 13 and 15 to 17 were not run; and nobody who had not seen it before has followed the steps |
 | **That the USB cable gets a PC through on a real phone** (`AdbCable`, ADR-0014) | Proved in two halves: the phone's on the API 30 and 34 emulators over the real adb server, under a full-tunnel `VpnService` and lockdown; the PC's on a Windows runner with a real adapter. No run had both, and an emulator has no USB | **NOT TESTED.** Needs a phone with USB debugging on, a data cable and the Windows app: the button; the automatic turn to the cable with a strict VPN on, including the second Windows prompt; pulling the cable and plugging it back in; a PC port the phone reports as a charger; Windows without adb installed |
 | **DNS over HTTPS, port forwards, traffic caps and the ping relay** (ADR-0015) | The Go suite runs each through a real tunnel on loopback, except that no test measures a speed cap | **NOT TESTED** on a phone |
 | **Wi-Fi Direct** (`WifiDirectLink`, ADR-0015) | Nothing. An emulator has no Wi-Fi Direct | **NOT TESTED.** Needs a phone: the button, the permission, joining from Windows with the passphrase, and the group being taken away |
