@@ -61,10 +61,16 @@ snapshot() {
 # VPN's list is told apart by port. A mode starting with "shell:" runs as the
 # shell's UID instead of Relay's: same socket, same moment, another app.
 probe() {
-  local mode="${1#shell:}" port="$2" as="run-as $PKG ./vpnlab" kind
+  local mode="${1#shell:}" port="$2" as="run-as $PKG ./vpnlab" kind reply
   kind="${mode%%-*}"
   [ "$1" = "$mode" ] || as="$LAB"
-  adb emu redir add "${kind}:${port}:${port}" >/dev/null
+  # Without the redirect nothing is sent, which reads as "dropped".
+  for _ in 1 2 3; do
+    reply="$(adb emu redir add "${kind}:${port}:${port}" 2>&1 | tr -d '\r')"
+    grep -q '^OK' <<< "$reply" && break
+    echo "$1 on ${port}: no redirect: $(tr '\n' ' ' <<< "$reply")"
+    sleep 1
+  done
   # Nothing is asked until the listener is up: one that did not start measured
   # nothing, so it is started again, and what stopped it is in the log.
   for _ in 1 2 3; do
@@ -165,8 +171,9 @@ must() {
 }
 
 adb shell appops set "$VPN" ACTIVATE_VPN allow
-round none 42000
-port=42010
+# Below 32768: above it, any outgoing connection may already hold the port.
+round none 22000
+port=22010
 shapes="full halves bypass without-lan"
 # VpnService.Builder.excludeRoute is new in Android 13.
 [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ] && shapes="$shapes exclude-lan"
