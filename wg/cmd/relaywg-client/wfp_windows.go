@@ -312,15 +312,6 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 		return nil, errors.New("tunnel LUID is zero")
 	}
 
-	// Clear any leftover persistent lockdown from an earlier crash before
-	// applying fresh rules.
-	if !opts.persistent {
-		// Not best effort: READY tells the app that nothing is left to clear.
-		if err := clearPersistentKillSwitch(); err != nil {
-			return nil, fmt.Errorf("clearing an earlier kill switch: %w", err)
-		}
-	}
-
 	var sessionFlags uint32
 	desc := "Relay leak protection (dynamic)"
 	if opts.persistent {
@@ -394,10 +385,12 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 		}
 
 		const (
-			weightMax     uint8 = 15
-			weightBlockNS uint8 = 14
-			weightPermit  uint8 = 12
-			weightBlock   uint8 = 0
+			weightMax      uint8 = 15
+			weightBlockNS  uint8 = 14
+			weightTunnel   uint8 = 13
+			weightBlockTLS uint8 = 12 // DNS over TLS outside: under the tunnel, over what is open
+			weightPermit   uint8 = 11
+			weightBlock    uint8 = 0
 		)
 
 		// 1. Loopback (v4 + v6, connect + recv-accept).
@@ -427,11 +420,11 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 		// 5. Permit IPv4 traffic inside WinTun interface. Permit WinTun IPv6
 		//    traffic ONLY when dual-stack IPv6 tunnel is enabled; off-tunnel
 		//    IPv6 remains strictly blocked in blockAll below.
-		if err := ctx.permitInterfaceIPv4(weightPermit, opts.tunLUID); err != nil {
+		if err := ctx.permitInterfaceIPv4(weightTunnel, opts.tunLUID); err != nil {
 			return err
 		}
 		if opts.ipv6Tunnel {
-			if err := ctx.permitInterfaceIPv6(weightPermit, opts.tunLUID); err != nil {
+			if err := ctx.permitInterfaceIPv6(weightTunnel, opts.tunLUID); err != nil {
 				return err
 			}
 		}
@@ -447,7 +440,7 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 				return err
 			}
 		}
-		if err := ctx.blockEncryptedDNS(weightBlockNS, slices.Concat(lanPrefixes, opts.excludePrefixes)); err != nil {
+		if err := ctx.blockEncryptedDNS(weightBlockTLS, slices.Concat(lanPrefixes, opts.excludePrefixes)); err != nil {
 			return err
 		}
 		if opts.allowLAN {
@@ -983,8 +976,9 @@ func (c *wfpRuleContext) blockNameResolution(weight uint8, allowLAN bool) error 
 }
 
 // blockEncryptedDNS keeps DNS over TLS and QUIC from a resolver on the LAN or in an
-// excluded range, as port 53 is kept from them. By address, so that the same port still works through the tunnel. DNS over HTTPS
-// looks like any other HTTPS and cannot be told apart here.
+// excluded range, as port 53 is kept from them. It weighs less than the tunnel's own
+// permit, so the same address still answers through the tunnel. DNS over HTTPS looks
+// like any other HTTPS and cannot be told apart here.
 func (c *wfpRuleContext) blockEncryptedDNS(weight uint8, outside []netip.Prefix) error {
 	for _, p := range outside {
 		p = p.Masked()

@@ -315,9 +315,10 @@ func run(cfg runConfig) error {
 		}
 	}()
 
-	if !cfg.blockLeaks {
+	if !persistent {
 		// A lockdown an earlier crash left behind only permits an adapter that is
-		// gone. Unless it is cleared this tunnel handshakes and carries nothing.
+		// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
+		// READY would tell the app that nothing is left to clear.
 		if err := clearPersistentKillSwitch(); errors.Is(err, errNoFilterEngine) {
 			// Then no filter is in force either.
 			fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
