@@ -37,9 +37,13 @@ class LocalAdb(private val context: Context) {
         val key = library.getMethod("newLocalAdbKey").invoke(null) as ByteArray
         // Before the phone is asked: one it accepted and Relay could not keep would be no use.
         val half = seal(key)
-        library.getMethod("pairLocalAdb", Long::class.java, String::class.java, ByteArray::class.java)
-            .invoke(null, port.toLong(), code, key)
-        keep(half)
+        try {
+            library.getMethod("pairLocalAdb", Long::class.java, String::class.java, ByteArray::class.java)
+                .invoke(null, port.toLong(), code, key)
+            keep(half)
+        } finally {
+            half.delete() // Gone already when it is the one in use.
+        }
     }
 
     fun start(port: Int): Result {

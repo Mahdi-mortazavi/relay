@@ -62,6 +62,22 @@ wireless_on() {
   ui tap 'Allow' 8 2>/dev/null
   sleep 2
 }
+# "Build number" is the last row of a screen whose "Up time" changes every second, and
+# uiautomator waits for a screen that stands still. So this one is tapped by its place.
+build_number_seven_times() {
+  local size w h share
+  size="$(adb shell wm size | tr -d '\r' | tail -1)"; size="${size##* }"; w="${size%x*}"; h="${size#*x}"
+  for share in 90 87 93 84; do
+    adb shell am start -a android.settings.DEVICE_INFO_SETTINGS >/dev/null; sleep 2
+    for _ in 1 2 3 4 5 6; do adb shell input swipe $((w / 2)) $((h * 7 / 10)) $((w / 2)) $((h * 2 / 10)) 150; done
+    sleep 1
+    adb exec-out screencap -p > "${OUT}/build-number.png"
+    adb shell "for i in 1 2 3 4 5 6 7 8; do input tap $((w / 2)) $((h * share / 100)); done"
+    sleep 1
+    [ "$(adb shell settings get global development_settings_enabled | tr -d '\r')" = 1 ] && return
+  done
+  fail "tapping the build number did not turn developer options on"; finish
+}
 wireless() { adb shell settings get global adb_wifi_enabled | tr -d '\r'; }
 # $1 the code, into Relay's notification, with Android's own screen left where it is.
 type_code() {
@@ -84,8 +100,7 @@ must up UP --es shape full; sleep 2
 press_start
 need see 'Turn on developer options:.*' 20
 # Android opens that screen only to someone who has really tapped seven times.
-adb shell am start -a android.settings.DEVICE_INFO_SETTINGS >/dev/null; sleep 2
-for _ in 1 2 3 4 5 6 7; do need tap 'Build number' 60 --scroll; done
+build_number_seven_times
 adb shell am start -n "${PKG}/.MainActivity" >/dev/null
 need see 'In developer options, turn on USB debugging, then Wireless debugging\..*' 20
 adb exec-out screencap -p > "${OUT}/step-switches.png"

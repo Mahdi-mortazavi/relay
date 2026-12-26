@@ -26,6 +26,9 @@ def screen():
         return list(ET.fromstring(said[start:].strip()).iter("node")) if start >= 0 else []
     except ET.ParseError:
         return []
+    finally:
+        if start < 0:
+            print("no picture of the screen: " + said.strip()[:200], file=sys.stderr)
 
 
 def main():
