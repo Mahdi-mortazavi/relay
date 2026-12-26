@@ -37,14 +37,14 @@ class PairingServerTest {
     private val config = PairingServer.Configuration(
         host = "192.168.1.14",
         port = 51820,
-        wg = WgParams(
-            serverPublicKey = "j8f7dEXAMPLEserverPublicKeyBase64Padding0123=",
-            clientPrivateKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-            allowedIps = "0.0.0.0/0",
-            endpointPort = 51820,
-            dns = "1.1.1.1",
+        wg = Json.decodeFromJsonElement(
+            WgParams.serializer(),
+            vectors.getValue("allowed").jsonObject.getValue("wg"),
         ),
     )
+
+    /** Every client the server asked a configuration for. */
+    private val configured = java.util.concurrent.CopyOnWriteArrayList<PairingServer.Client>()
 
     /** Starts a server on an ephemeral port with a gate that answers [allow]. */
     private fun serving(
@@ -56,7 +56,7 @@ class PairingServerTest {
         val server = PairingServer(
             preferredPort = 0,
             gate = gate,
-            configuration = { _ -> config },
+            configuration = { client -> configured += client; config },
             idleTimeoutMs = idleTimeoutMs,
         )
         server.start()
@@ -141,14 +141,32 @@ class PairingServerTest {
             // The wg block must be the one from qr-payload.schema.json, field for
             // field: the QR path and this path hand the client the same
             // structure, or the two ways in stop being the same product.
-            val expected = vectors.getValue("allowed").jsonObject.getValue("wg").jsonObject
-            val actual = response.getValue("wg").jsonObject
+            assertEquals(vectors.getValue("allowed").jsonObject.getValue("response").jsonPrimitive.content, raw)
+        }
+    }
+
+    @Test
+    fun `knows which pcs use the address they are given`() {
+        val cases = vectors.getValue("tunnelAddress").jsonObject.getValue("cases").jsonArray
+        for (case in cases.map { it.jsonObject }) {
+            val request = case.getValue("request").jsonPrimitive.content
             assertEquals(
-                "the wg block must match the shared vector's fields",
-                expected.keys.sorted(),
-                actual.keys.sorted(),
+                request,
+                case.getValue("peer").jsonPrimitive.content == "own",
+                PairingServer.usesItsAddress(request),
             )
         }
+        serving(allow = true) { port, _ -> exchange(port, vectors.getValue("request").jsonPrimitive.content) }
+        assertEquals(listOf(true), configured.map { it.usesItsAddress })
+    }
+
+    @Test
+    fun `a refused pc is never given a peer`() {
+        // Asking for the configuration is what adds one to the endpoint.
+        serving(allow = false) { port, _ ->
+            assertNotNull(exchange(port, vectors.getValue("request").jsonPrimitive.content))
+        }
+        assertTrue("$configured", configured.isEmpty())
     }
 
     @Test

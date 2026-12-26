@@ -100,6 +100,34 @@ public sealed class CrossPlatformPairingTests
         Assert.NotEqual(fromQr.ClientPrivateKey, result.Wg.ClientPrivateKey);
         Assert.Equal(fromQr.EndpointPort, result.Wg.EndpointPort);
         Assert.Equal(fromQr.AllowedIps, result.Wg.AllowedIps);
+        Assert.NotNull(result.Wg.ClientAddress);
+        Assert.NotEqual(fromQr.ClientAddress, result.Wg.ClientAddress);
+    }
+
+    /// <summary>
+    /// A PC up to 2.12 is always 10.13.37.2 inside the tunnel, whatever it is
+    /// told. A phone that gives it any other peer has it connect and carry
+    /// nothing, and phones update before PCs do.
+    /// </summary>
+    [Fact]
+    public void AnOlderWindowsClientIsGivenTheAddressItWillUse()
+    {
+        using var socket = new TcpClient();
+        socket.Connect("127.0.0.1", Config.PairingPort);
+        socket.ReceiveTimeout = 75_000;
+
+        var writer = new StreamWriter(socket.GetStream())
+        {
+            AutoFlush = true,
+            NewLine = ((char)10).ToString(),
+        };
+        writer.WriteLine("""{"v":1,"pair":1,"name":"relay-2.12"}""");
+        var result = PairingClient.Parse(new StreamReader(socket.GetStream()).ReadLine()!);
+
+        Assert.True(result.Ok, $"pairing failed: {result.ErrorCode}");
+        Assert.Equal("10.13.37.2/32", result.Wg!.ClientAddress);
+        // The QR's peer: the only one whose address is .2.
+        Assert.Equal(QrPayloadCodec.Decode(Device.Qr).Payload!.Wg!.ClientPrivateKey, result.Wg.ClientPrivateKey);
     }
 
     /// <summary>

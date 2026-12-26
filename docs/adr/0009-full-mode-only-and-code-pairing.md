@@ -67,7 +67,9 @@ for a laptop with no camera, or a phone the camera cannot focus on.
 - **The proxy risk is gone**, and with it `ProxySession`, `WinInetProxyStore`,
   `ShutdownRecoveryHook`, `--restore-proxy`, and the uninstaller step that calls
   it. Nothing Relay does now outlives its process.
-- **One client at a time.** `WgConfig.serverConfig` configures the endpoint with
+- **One client at a time.** *(No longer: a PC that pairs by code now gets a peer
+  of its own. The rule is `shared/pairing-beacon.md`, "Addresses inside the
+  tunnel".)* `WgConfig.serverConfig` configures the endpoint with
   a single peer, so the QR and the exchange deliver the *same* client key: two
   ways to receive one configuration, not two configurations. Fast Mode could
   serve several computers at once and this cannot. That is a real loss, accepted

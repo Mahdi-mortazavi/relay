@@ -184,8 +184,8 @@ Relay's error screens say what it already tried and what to do next — <a href=
 
 ## Known limits
 
-- One PC per sharing session, by design.
-- IPv4 inside the tunnel; IPv6 comes later.
+- Several PCs can pair by code and be connected at once. Two PCs that scan the *same QR* take the tunnel from each other.
+- The tunnel carries IPv6 only when the phone's own connection has it.
 - The Windows installer is unsigned for now; signing is next on the [roadmap](ROADMAP.md).
 - What real hardware hasn't proved yet is listed in [`docs/testing.md`](docs/testing.md), not hidden.
 

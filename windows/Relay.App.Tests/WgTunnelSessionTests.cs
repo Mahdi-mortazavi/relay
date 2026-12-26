@@ -402,6 +402,64 @@ public class WgTunnelSessionTests
         Assert.True(process.InputClosed);
     }
 
+    private static readonly System.Text.Json.JsonElement Addressing =
+        SharedContracts.Json("test-vectors.json").RootElement.GetProperty("wgAddressing");
+
+    private static WgParams WithAddressing(System.Text.Json.JsonElement wg)
+    {
+        string? Text(string name) => wg.TryGetProperty(name, out var value) ? value.GetString() : null;
+        return Params() with
+        {
+            AllowedIps = Text("allowedIps")!,
+            Dns = Text("dns")!,
+            ClientAddress = Text("clientAddress"),
+            ClientIpv6 = Text("clientIpv6"),
+            DnsIpv6 = Text("dnsIpv6"),
+        };
+    }
+
+    [Fact]
+    public void TheTunnelIsAddressedTheWayTheContractSays()
+    {
+        foreach (var vector in Addressing.GetProperty("valid").EnumerateArray())
+        {
+            var process = new StubProcess { Output = new(["READY"]) };
+            var host = new StubHost(process);
+            var name = vector.GetProperty("description").GetString();
+
+            Assert.True(new WgTunnelSession(host).Connect(WithAddressing(vector.GetProperty("wg")), "192.168.1.13").Ok, name);
+
+            var arguments = host.Arguments!.Split(' ');
+            string? After(string flag) => arguments.SkipWhile(a => a != flag).Skip(1).FirstOrDefault();
+            Assert.Equal(vector.GetProperty("address").GetString(), After("-address"));
+            Assert.Equal(vector.GetProperty("routes").GetString(), After("-routes"));
+            Assert.Equal(vector.GetProperty("routes6").GetString(), After("-routes6"));
+            Assert.Equal(After("-routes6") is null, After("-address6") is null);
+        }
+    }
+
+    [Fact]
+    public void AnAddressingFieldThatIsNotAnAddressNeverReachesTheElevatedProcess()
+    {
+        foreach (var vector in Addressing.GetProperty("invalid").EnumerateArray())
+        {
+            var host = new StubHost(new StubProcess { Output = new(["READY"]) });
+            var result = new WgTunnelSession(host).Connect(WithAddressing(vector.GetProperty("wg")), "192.168.1.13");
+
+            var name = vector.GetProperty("description").GetString();
+            Assert.True(result.ErrorCode == "ERR_QR_INVALID", $"{name}: {result.ErrorCode ?? "accepted"}");
+            Assert.True(host.Arguments is null, $"{name}: the helper was started");
+        }
+    }
+
+    [Fact]
+    public void AnArgumentWithAQuoteInItStaysOneArgument()
+    {
+        var args = WgTunnelSession.Arguments(Params(), wgTcpBridgeEndpoint: "a\" -x \"b\\");
+
+        Assert.EndsWith("-wg-tcp-bridge \"a\\\" -x \\\"b\\\\\"", args);
+    }
+
     [Fact]
     public void DualStackAndAdbBridgeArgumentsAreForwardedCleanly()
     {

@@ -493,25 +493,26 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             if (route.Contains(':')) routes6List.Add(route);
             else routes4List.Add(route);
         }
-        var routes4 = routes4List.Count > 0 ? string.Join(',', routes4List) : wg.AllowedIps.Trim();
 
         var arguments = new List<string>
         {
             "-name", "Relay",
             "-address", address,
-            "-routes", routes4,
+            "-routes", string.Join(',', routes4List),
         };
         if (!string.IsNullOrWhiteSpace(wg.Dns))
         {
             arguments.Add("-dns");
             arguments.Add(wg.Dns.Trim());
         }
-        if (!string.IsNullOrWhiteSpace(wg.ClientIpv6))
+        // Both or neither: an address with no route, or a route with no address,
+        // is an IPv4 tunnel (pairing-beacon.md, "Addresses inside the tunnel").
+        if (!string.IsNullOrWhiteSpace(wg.ClientIpv6) && routes6List.Count > 0)
         {
             arguments.Add(Address6Argument);
             arguments.Add(wg.ClientIpv6.Trim());
             arguments.Add(Routes6Argument);
-            arguments.Add(routes6List.Count > 0 ? string.Join(',', routes6List) : "::/0");
+            arguments.Add(string.Join(',', routes6List));
             if (!string.IsNullOrWhiteSpace(wg.DnsIpv6))
             {
                 arguments.Add(Dns6Argument);
@@ -553,8 +554,16 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         return string.Join(' ', arguments.Select(Quote));
     }
 
-    private static string Quote(string argument) =>
-        argument.Contains(' ') ? $"\"{argument}\"" : argument;
+    /// <summary>
+    /// One argument, whatever is in it: the rules CommandLineToArgvW and Go
+    /// both read by. Backslashes only matter in front of a quote.
+    /// </summary>
+    private static string Quote(string argument)
+    {
+        if (argument.Length > 0 && !argument.Any(c => char.IsWhiteSpace(c) || c == '"')) return argument;
+        var escaped = System.Text.RegularExpressions.Regex.Replace(argument, @"(\\*)""", @"$1$1\""");
+        return $"\"{System.Text.RegularExpressions.Regex.Replace(escaped, @"(\\+)\z", "$1$1")}\"";
+    }
 }
 
 /// <summary>

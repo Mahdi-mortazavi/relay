@@ -47,9 +47,10 @@ class PairingServer(
      * captured host would send the laptop to where the phone used to be.
      *
      * Built for the client that asked, so the caller can also judge whether this
-     * particular PC can be reached back at all.
+     * particular PC can be reached back at all. Only called once that client has
+     * been allowed: it adds a peer to the endpoint.
      */
-    private val configuration: (client: String) -> Configuration?,
+    private val configuration: (client: Client) -> Configuration?,
     /** Overridable so a test can prove the idle close without waiting it out. */
     private val idleTimeoutMs: Int = IDLE_TIMEOUT_MS,
     /**
@@ -62,6 +63,15 @@ class PairingServer(
 ) {
     /** Everything a client needs, matching the `wg` block in qr-payload.schema.json. */
     data class Configuration(val host: String, val port: Int, val wg: WgParams)
+
+    /** The PC a configuration is for. */
+    data class Client(
+        val address: String,
+        /** The base64 key it proved it holds, or null. */
+        val provenKey: String?,
+        /** Whether it uses the tunnel address it is given (`addr` in the request). */
+        val usesItsAddress: Boolean,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var socket: ServerSocket? = null
@@ -162,8 +172,12 @@ class PairingServer(
                         )
                     }
                     val allowed = trusted || gate.authorize(address, name, proven)
-                    val config = configuration(address)
-                    if (!allowed || config == null) {
+                    val config = if (allowed) {
+                        configuration(Client(address, proven?.let(TrustProof::encode), usesItsAddress(line)))
+                    } else {
+                        null
+                    }
+                    if (config == null) {
                         writer.appendLine(error(ERR_DENIED)); writer.flush()
                         // Warn, not error: the overwhelmingly common reason is
                         // that the person tapped Deny, which is the feature
@@ -268,6 +282,17 @@ class PairingServer(
             TrustProof.decodeKey(raw)
         } catch (_: Exception) {
             null
+        }
+
+        /**
+         * Whether the PC uses the `clientAddress` it is given. Only the number 1
+         * says so; every PC up to 2.12 says nothing and does not.
+         */
+        internal fun usesItsAddress(text: String): Boolean = try {
+            Json.parseToJsonElement(text).jsonObject["addr"]?.jsonPrimitive
+                ?.takeIf { !it.isString }?.intOrNull == 1
+        } catch (_: Exception) {
+            false
         }
 
         /** The proof's 64 bytes from a `{"v":1,"proof":"…"}` line, or null. */

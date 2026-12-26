@@ -375,8 +375,13 @@ connection, UTF-8 JSON, one object per line, `\n`-terminated.
 **The PC asks:**
 
 ```json
-{"v":1,"pair":1,"name":"MAHDI-LAPTOP"}
+{"v":1,"pair":1,"addr":1,"name":"MAHDI-LAPTOP"}
 ```
+
+`addr` is `1` when this PC uses the `clientAddress` it is given instead of always
+being `10.13.37.2`. Every PC after 2.12 sends it; absent, or anything but the
+number `1`, means it does not. What that decides is in
+[Addresses inside the tunnel](#addresses-inside-the-tunnel).
 
 `name` is optional, ≤ 32 chars, and is shown to the person being asked so the
 prompt names a computer rather than only an address. It is attacker-controlled
@@ -388,7 +393,7 @@ that does not know the field ignores it, and a PC that sends none is served
 exactly as before, so neither side needs the other to be new.
 
 ```json
-{"v":1,"pair":1,"name":"MAHDI-LAPTOP","key":"BCTS…"}
+{"v":1,"pair":1,"addr":1,"name":"MAHDI-LAPTOP","key":"BCTS…"}
 ```
 
 **If the request carries a well-formed `key`, the phone answers with a challenge
@@ -422,7 +427,9 @@ that does not know about keys, and waits for the final reply as before.
 ```json
 {"v":1,"ok":1,"host":"192.168.1.14","port":51820,
  "wg":{"serverPublicKey":"…","clientPrivateKey":"…",
-       "allowedIps":"0.0.0.0/0","endpointPort":51820,"dns":"1.1.1.1"}}
+       "allowedIps":"0.0.0.0/0,::/0","endpointPort":51820,"dns":"1.1.1.1",
+       "clientAddress":"10.13.37.3/32","clientIpv6":"fd13:37::3/128",
+       "dnsIpv6":"fd13:37::1"}}
 ```
 
 The `wg` object is **exactly** the one in
@@ -440,13 +447,16 @@ Rules:
 
 - The phone MUST NOT send keys before the person has allowed it. A request that
   is denied or times out learns nothing beyond the fact that something is
-  listening, which the beacon already said.
-- **One client per sharing session.** The endpoint is configured with a single
-  peer, so the QR and this exchange hand out the *same* client key — they are
-  two ways to receive one configuration, not two configurations. A second
-  computer pairing while a first is connected takes the tunnel over rather than
-  joining it. Fast Mode allowed several clients at once; this does not, and a
-  listener MUST NOT present it as though it does.
+  listening, which the beacon already said. It leaves nothing behind either: no
+  key is minted and no peer is added for it.
+- **One peer per computer.** A PC that sent `addr` gets a WireGuard peer of its
+  own: its own key and its own address. Several can be connected at once. Pairing
+  again replaces that computer's peer, so the key it had before stops working. If
+  the endpoint will not take the peer, or there is no address left, the phone
+  refuses rather than sending a configuration that can never handshake.
+- **The QR is one peer.** Two computers that scan the same QR share a key, and the
+  second takes the tunnel over from the first. So does a PC that did not send
+  `addr`, because it is given the QR's peer.
 - The phone MUST answer a `v` it does not know with
   `{"v":1,"error":"ERR_PAIRING_VERSION"}` rather than silence, so a newer PC
   learns it is talking to an older phone instead of waiting out a timeout.
@@ -460,6 +470,36 @@ Rules:
 - Keys are per pairing. Stopping sharing discards them, so a configuration
   fetched in a previous session is dead — which surfaces as
   `ERR_WG_NO_HANDSHAKE`, not as a successful connection.
+
+### Addresses inside the tunnel
+
+| | |
+|---|---|
+| `10.13.37.1`, `fd13:37::1` | the phone |
+| `10.13.37.2`, `fd13:37::2` | the QR's peer, and any PC that did not send `addr` |
+| `10.13.37.3`–`.253`, `fd13:37::3`–`::fd` | one per computer that paired by code |
+
+The phone drops a packet whose source is not the address of the peer that sent
+it. So a PC using a different address from the one its key was issued for has a
+tunnel that handshakes and then carries nothing. PCs up to 2.12 do not read
+`clientAddress` and always use `10.13.37.2`; that is the whole reason `addr`
+exists, and why a phone MUST NOT give such a PC any other peer.
+
+`allowedIps` is what the client routes into the tunnel, comma-separated:
+
+- It MUST contain at least one IPv4 prefix.
+- IPv6 is in the tunnel when `allowedIps` has an IPv6 prefix **and** `clientIpv6`
+  is present. With only one of the two, the client builds an IPv4 tunnel. A phone
+  sends both or neither.
+- A client whose tunnel has no IPv6 treats IPv6 as traffic that would leak, not as
+  traffic it may send some other way.
+- `clientAddress` absent means `10.13.37.2/32`.
+
+Every address, prefix and resolver MUST be written in full (`192.168.0.0/16`,
+never `192.168/16`), and a client MUST check each one before using it. They come
+from another device and they end up as arguments of an elevated process.
+
+Vectors: `test-vectors.json` → `pairingExchange.tunnelAddress` and `wgAddressing`.
 
 **What this is worth, and what it is not.** Anything on the LAN can open this
 port, exactly as anything on the LAN could open Fast Mode's SOCKS port. The code
@@ -528,8 +568,8 @@ Reinstalling makes a new identity, and the phone asks about it afresh.
 5. **Unproven** → the ordinary prompt, with Allow and Deny only.
 
 **What a trusted key buys, and nothing more.** It skips the prompt for the
-pairing exchange. Everything else is unchanged: one client per sharing session,
-keys per pairing and discarded when sharing stops, the QR path, and an address
+pairing exchange. Everything else is unchanged: one peer per computer, keys per
+pairing and discarded when sharing stops, the QR path, and an address
 decided as allowed or denied for the session only.
 
 **Where trust comes from.** Only a person, by tapping Always allow, on a prompt

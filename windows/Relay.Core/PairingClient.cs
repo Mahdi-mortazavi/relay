@@ -120,6 +120,7 @@ public sealed class PairingClient(
 
     /// <summary>
     /// The request from the contract. Asserted byte-for-byte by the shared vectors.
+    /// <c>addr</c> says this PC uses the tunnel address it is given.
     /// <paramref name="key"/> is this PC's public key (65 bytes, base64) and is
     /// left out unless it is exactly that: it goes into the JSON as written, so
     /// it has to be known to need no escaping, and a malformed one would only
@@ -130,8 +131,8 @@ public sealed class PairingClient(
         var name = Sanitize(clientName);
         var keyPart = key is not null && KeyShape.IsMatch(key) ? $",\"key\":\"{key}\"" : "";
         return name is null
-            ? $$"""{"v":{{Version}},"pair":1{{keyPart}}}"""
-            : $$"""{"v":{{Version}},"pair":1,"name":{{JsonSerializer.Serialize(name)}}{{keyPart}}}""";
+            ? $$"""{"v":{{Version}},"pair":1,"addr":1{{keyPart}}}"""
+            : $$"""{"v":{{Version}},"pair":1,"addr":1,"name":{{JsonSerializer.Serialize(name)}}{{keyPart}}}""";
     }
 
     /// <summary>65 bytes is 22 base64 groups with one pad: 87 characters and an '='.</summary>

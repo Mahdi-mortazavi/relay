@@ -52,7 +52,7 @@
       "properties": {
         "serverPublicKey": { "type": "string", "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$", "description": "Server Curve25519 public key, base64." },
         "clientPrivateKey": { "type": "string", "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$", "description": "Per-pairing client private key, base64. Discarded on disconnect." },
-        "allowedIps": { "type": "string", "description": "Comma-separated CIDR list routed through the tunnel." },
+        "allowedIps": { "type": "string", "description": "Comma-separated CIDR list routed through the tunnel. At least one IPv4 prefix. An IPv6 prefix counts only together with clientIpv6. See pairing-beacon.md, 'Addresses inside the tunnel'." },
         "endpointPort": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "WireGuard UDP listen port on the phone." },
         "dns": { "type": "string", "description": "DNS server the client should use while tunneled." },
         "clientAddress": { "type": "string", "description": "Assigned client IPv4 tunnel CIDR (defaults to 10.13.37.2/32 when omitted)." },

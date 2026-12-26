@@ -425,8 +425,9 @@ class SharingService : Service() {
             fail(ErrorCode.WG_START_FAILED)
             return null
         }
-        // Enable dual-stack IPv6 allowed-ip on the primary peer cleanly without breaking canonical WgConfig.serverConfig.
-        forwarder.addPeer(keys.clientPublicKey, pool.initialAllocation.allowedIpsForServer)
+        // WgConfig.serverConfig is IPv4 only; this adds IPv6 to the QR's peer. If
+        // it does not take, the QR must not promise IPv6 either.
+        val qrHasIpv6 = forwarder.addPeer(keys.clientPublicKey, pool.initialAllocation.allowedIpsForServer)
         applyPowerUserSettings(forwarder, force = true)
         noteRoute("Route chosen", route)
         wgKeys = keys
@@ -462,6 +463,7 @@ class SharingService : Service() {
                 allocation = pool.initialAllocation,
                 dns = settings.customDns,
                 dohUrl = settings.dohUrl.ifBlank { null },
+                dualStackIpv6 = qrHasIpv6,
             ),
         ).copy(transport = transport)
     }
@@ -671,32 +673,34 @@ class SharingService : Service() {
                 // pairing and 35 MB of traffic, so it is worth having in a report
                 // and not worth alarming anyone with.
                 if (host != null && !adbTransportOnly) {
-                    val swallowed = VpnCapture.wouldSwallow(client = client, advertisedHost = host)
+                    val swallowed = VpnCapture.wouldSwallow(client = client.address, advertisedHost = host)
                     LocalLog.info(
                         LocalLog.Area.LINK, "Reply path checked for the PC that asked",
-                        "pc" to client,
+                        "pc" to client.address,
                         "advertised" to host,
                         "verdict" to if (swallowed) "would-leave-by-vpn" else "leaves-by-the-link",
                     )
                 }
                 val pool = peerPool
-                if (keys == null || host == null || pool == null) {
+                val forwarder = wgForwarder
+                val allocation = if (host == null || pool == null || forwarder == null) {
                     null
                 } else {
-                    val (allocation, created) = pool.allocateFor(client)
-                    if (created) {
-                        val added = wgForwarder?.addPeer(
-                            allocation.clientPublicKey,
-                            allocation.allowedIpsForServer,
-                        ) ?: false
-                        LocalLog.info(
-                            LocalLog.Area.TUNNEL,
-                            "Allocated multi-peer WireGuard slot",
-                            "pc" to client,
-                            "slot_ip" to allocation.ipv4,
-                            "added" to added.toString(),
-                        )
-                    }
+                    pool.pair(
+                        clientId = client.provenKey ?: client.address,
+                        usesItsAddress = client.usesItsAddress,
+                        addPeer = forwarder::addPeer,
+                        removePeer = { forwarder.removePeer(it) },
+                    )
+                }
+                LocalLog.info(
+                    LocalLog.Area.TUNNEL, "Tunnel peer for the PC that asked",
+                    "pc" to client.address,
+                    "tunnel_ip" to (allocation?.ipv4 ?: "none"),
+                )
+                if (keys == null || host == null || pool == null || allocation == null) {
+                    null
+                } else {
                     PairingServer.Configuration(
                         host = host,
                         port = keys.endpointPort,

@@ -121,6 +121,41 @@ public static class WgClientConfig
         {
             throw new ArgumentException("no DNS server — names would not resolve inside the tunnel", nameof(wg));
         }
+
+        // These came from another device and become arguments of an elevated
+        // process, so each has to be exactly an address before anyone is asked
+        // to elevate. Contract: test-vectors.json -> wgAddressing.
+        var hasV4Route = false;
+        foreach (var route in wg.AllowedIps.Split(','))
+        {
+            if (!StrictIp.TryPrefix(route.Trim(), out var isV6))
+            {
+                throw new ArgumentException($"not a route: '{route}'", nameof(wg));
+            }
+            hasV4Route |= !isV6;
+        }
+        if (!hasV4Route)
+        {
+            throw new ArgumentException("no IPv4 route — the tunnel would carry nothing", nameof(wg));
+        }
+        if (!StrictIp.IsV4(wg.Dns.Trim()) && !StrictIp.IsV6(wg.Dns.Trim()))
+        {
+            throw new ArgumentException($"not a DNS server address: '{wg.Dns}'", nameof(wg));
+        }
+        if (!string.IsNullOrWhiteSpace(wg.ClientAddress)
+            && (!StrictIp.TryPrefix(wg.ClientAddress.Trim(), out var addressIsV6) || addressIsV6))
+        {
+            throw new ArgumentException($"not an IPv4 tunnel address: '{wg.ClientAddress}'", nameof(wg));
+        }
+        if (!string.IsNullOrWhiteSpace(wg.ClientIpv6)
+            && (!StrictIp.TryPrefix(wg.ClientIpv6.Trim(), out var address6IsV6) || !address6IsV6))
+        {
+            throw new ArgumentException($"not an IPv6 tunnel address: '{wg.ClientIpv6}'", nameof(wg));
+        }
+        if (!string.IsNullOrWhiteSpace(wg.DnsIpv6) && !StrictIp.IsV6(wg.DnsIpv6.Trim()))
+        {
+            throw new ArgumentException($"not an IPv6 DNS server address: '{wg.DnsIpv6}'", nameof(wg));
+        }
         // Throws with a precise message if either key is malformed.
         ToHex(wg.ClientPrivateKey);
         ToHex(wg.ServerPublicKey);

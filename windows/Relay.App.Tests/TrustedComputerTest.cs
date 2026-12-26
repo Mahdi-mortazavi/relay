@@ -114,9 +114,9 @@ public class TrustedComputerTest
     {
         // The request is built by hand so the key needs no escaping; that is only
         // safe because anything that is not exactly 65 bytes of base64 never gets in.
-        Assert.Equal("""{"v":1,"pair":1}""", PairingClient.Request(null, "AAAA"));
-        Assert.Equal("""{"v":1,"pair":1}""", PairingClient.Request(null, "\"},\"x\":{\""));
-        Assert.Equal("""{"v":1,"pair":1}""", PairingClient.Request(null, null));
+        Assert.Equal("""{"v":1,"pair":1,"addr":1}""", PairingClient.Request(null, "AAAA"));
+        Assert.Equal("""{"v":1,"pair":1,"addr":1}""", PairingClient.Request(null, "\"},\"x\":{\""));
+        Assert.Equal("""{"v":1,"pair":1,"addr":1}""", PairingClient.Request(null, null));
     }
 
     [Fact]
