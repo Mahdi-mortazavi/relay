@@ -101,6 +101,7 @@ if a platform behaves differently. Not measured on a real phone.
 | Lockdown | **dropped before Relay sees it** | — | — | — |
 | Covers everything as `0.0.0.0/1` + `128.0.0.0/1` | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Takes the default route and calls `allowBypass` | arrives | goes into the VPN | reaches the PC | reaches the PC |
+| Leaves the LAN out (its routes skip it, or `excludeRoute` on Android 13+) | arrives | reaches the PC | reaches the PC | reaches the PC |
 
 In the first two rows a listener under another UID (the shell's) got the PC's
 packets on the same link at the same moment. Android isolates the apps inside
@@ -114,8 +115,10 @@ What follows:
 - **This is group 3.** No SYN reaches Relay, so there is no `accept()`, no prompt
   and no warning. The reply path is not involved.
 - **Turning lockdown off is not enough** under a VPN that takes the default route.
+- **A VPN that leaves the LAN out needs nothing from Relay**, and the PC still gets
+  the VPN. That is what "allow local network access" does.
 - **Binding the reply sockets is not a fix**, so Relay does not do it. It would
-  help only in the last two rows and on phones whose kernel has no such filter.
+  help only in the `/1` and `allowBypass` rows and on phones whose kernel has no such filter.
   The SM-A307FN measured below, where inbound did arrive, is probably one of
   those; that is inferred, not checked.
 - If it is ever wanted for those, `IP_PKTINFO` or `IP_UNICAST_IF` is the way:
