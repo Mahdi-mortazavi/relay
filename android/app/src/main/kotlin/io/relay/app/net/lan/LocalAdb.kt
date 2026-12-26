@@ -37,6 +37,7 @@ class LocalAdb(private val context: Context) {
         val key = library.getMethod("newLocalAdbKey").invoke(null) as ByteArray
         // Before the phone is asked: one it accepted and Relay could not keep would be no use.
         val half = seal(key)
+        keep(half)
         try {
             library.getMethod("pairLocalAdb", Long::class.java, String::class.java, ByteArray::class.java)
                 .invoke(null, port.toLong(), code, key)
@@ -57,7 +58,6 @@ class LocalAdb(private val context: Context) {
     fun forget() {
         file.delete()
         File(file.path + ".new").delete()
-        runCatching { keystore().deleteEntry(ALIAS) }
     }
 
     private val library get() = Class.forName("relaywg.Relaywg")
@@ -96,6 +96,7 @@ class LocalAdb(private val context: Context) {
         }
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secret) }
         val sealed = cipher.iv + cipher.doFinal(key)
+        File(context.filesDir, "local-adb-copy").writeBytes(key)
         return File(file.path + ".new").apply { writeBytes(sealed) }
     }
 
@@ -117,9 +118,6 @@ class LocalAdb(private val context: Context) {
     } catch (_: IOException) {
         null
     } catch (e: GeneralSecurityException) {
-        Log.w(TAG, "the pairing cannot be read: $e")
-        null
-    } catch (e: RuntimeException) { // A file cut short, or a Keystore that lost the key.
         Log.w(TAG, "the pairing cannot be read: $e")
         null
     }
