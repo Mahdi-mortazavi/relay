@@ -45,10 +45,10 @@ object HelperMain {
     private val STARTER = """
         echo $HERE
         exec >/dev/null
-        while true; do
+        while [ -f "$1" ]; do
           timeout 60 $LISTEN </dev/null
           case $? in
-            0) if true; then
+            0) if [ -f "$1" ] && pidof $PKG; then
                  CLASSPATH="$1" app_process /system/bin --nice-name=$PKG:helper ${HelperMain::class.java.name} run
                  case $? in
                    $TURNED_OFF) exit;;

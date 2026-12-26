@@ -22,7 +22,7 @@ class HelperProvider : ContentProvider() {
     /** Runs on a binder thread, so it may wait for the person. */
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         // The platform's own word for who is calling. Root is refused too: nothing here needs it.
-        if (Binder.getCallingUid() == -5) throw SecurityException("Not the shell")
+        if (Binder.getCallingUid() != Process.SHELL_UID) throw SecurityException("Not the shell")
         val settings = Settings(requireNotNull(context))
         return Bundle().apply {
             when (method) {
@@ -36,7 +36,7 @@ class HelperProvider : ContentProvider() {
                 ATTACH -> {
                     val helper = extras?.getBinder(HELPER)?.let(ILanHelper.Stub::asInterface)
                     if (settings.ownHelper != OwnHelper.Consent.ALLOWED) {
-                        putString(ANSWER, OwnHelper.NO)
+                        putString(ANSWER, END)
                     } else if (helper != null && OwnHelper.arrived(helper)) {
                         putString(ANSWER, STAY)
                         putBinder(LIFE, OwnHelper.life)
