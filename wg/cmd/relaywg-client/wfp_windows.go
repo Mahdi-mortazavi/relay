@@ -170,7 +170,7 @@ const (
 	mdnsPort      = 5353
 	llmnrPort     = 5355
 	discoveryPort = 47654
-	pairingPort   = 47657
+	pairingPort   = 47655
 )
 
 var (
