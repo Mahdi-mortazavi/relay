@@ -332,9 +332,6 @@ func run(cfg runConfig) (failure error) {
 		}
 	}()
 
-	if err := clearEarlierLockdown(clearPersistentKillSwitch, channel); err != nil {
-		return err
-	}
 	if cfg.blockLeaks {
 		stop, err := enableLeakProtection(leakOptions{
 			tunLUID:         uint64(luid),
