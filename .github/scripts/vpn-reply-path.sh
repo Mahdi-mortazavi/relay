@@ -65,11 +65,24 @@ probe() {
   kind="${mode%%-*}"
   [ "$1" = "$mode" ] || as="$LAB"
   adb emu redir add "${kind}:${port}:${port}" >/dev/null
-  # shellcheck disable=SC2086
-  timeout 9 adb shell $as listen "$port" "$mode" "$IFACE" "$INDEX" > "${WORK}/${port}.device" 2>&1 &
-  sleep 2
-  "${WORK}/vpnlab" ask "$kind" "127.0.0.1:${port}" > "${WORK}/${port}.host" 2>&1
-  wait
+  # Nothing is asked until the listener is up: one that did not start measured
+  # nothing, so it is started again, and what stopped it is in the log.
+  for _ in 1 2 3; do
+    : > "${WORK}/${port}.host"
+    # shellcheck disable=SC2086
+    timeout 9 adb shell $as listen "$port" "$mode" "$IFACE" "$INDEX" > "${WORK}/${port}.device" 2>&1 &
+    for _ in $(seq 1 25); do
+      grep -q '^listening' "${WORK}/${port}.device" && break
+      sleep 0.2
+    done
+    if grep -q '^listening' "${WORK}/${port}.device"; then
+      "${WORK}/vpnlab" ask "$kind" "127.0.0.1:${port}" > "${WORK}/${port}.host" 2>&1
+      wait
+      return
+    fi
+    wait
+    echo "$1 on ${port}: the listener did not start: $(tr -d '\r' < "${WORK}/${port}.device" | tr '\n' ' ')"
+  done
 }
 
 MODES="udp-plain udp-bindtodevice udp-unicastif udp-pktinfo tcp-plain tcp-bindtodevice shell:udp-plain shell:udp-pktinfo shell:tcp-plain"

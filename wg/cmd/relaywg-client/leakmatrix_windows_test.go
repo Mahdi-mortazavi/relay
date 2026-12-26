@@ -217,6 +217,18 @@ func TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS(t *testing.T) {
 func lanNeighbour(t *testing.T) string {
 	t.Helper()
 	const here, there = "192.168.213.1/24", "192.168.213.2"
+	// The library looks for wintun.dll beside the program, which here is this test.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dll, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("RELAYWG_CLIENT")), "wintun.dll"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(self), "wintun.dll"), dll, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	adapter, err := tun.CreateTUN("RelayTestLan", mtu)
 	if err != nil {
 		t.Fatalf("a second adapter (Administrator required): %v", err)
