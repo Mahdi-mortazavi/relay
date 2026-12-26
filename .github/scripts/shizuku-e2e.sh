@@ -125,7 +125,22 @@ for _ in $(seq 1 20); do
   adb shell ip route get 10.0.2.2 2>/dev/null | grep -q '10\.0\.2\.15' && break
   sleep 1
 done
-for forward in udp:47654 tcp:47655 udp:51820 udp:51822; do adb emu redir add "${forward}:${forward#*:}" >/dev/null; done
+# These are inside the range the host hands out to any socket that asks, and a port
+# somebody holds is a redirect the emulator refuses. That read as "NO HANDSHAKE".
+sudo sysctl -qw net.ipv4.ip_local_reserved_ports=47654,47655,51820,51822
+redirect() {
+  local reply
+  for _ in $(seq 1 10); do
+    reply="$(adb emu redir add "$1:${1#*:}" 2>&1 | tr -d '\r')"
+    grep -q '^OK' <<< "$reply" && return
+    echo "no redirect for $1: $(tr '\n' ' ' <<< "$reply")"
+    sleep 2
+  done
+  ss -anup | grep ":${1#*:} "
+  fail "the emulator would not redirect $1; nothing below would mean anything"
+  exit 1
+}
+for forward in udp:47654 tcp:47655 udp:51820 udp:51822; do redirect "$forward"; done
 adb shell appops set "$VPN" ACTIVATE_VPN allow
 
 # A second link that is Android's own, as a tethered one is: an address the
