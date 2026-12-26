@@ -402,6 +402,31 @@ public class WgTunnelSessionTests
         Assert.True(process.InputClosed);
     }
 
+    [Fact]
+    public void RefusingToRunUnprotectedIsReportedAsThat()
+    {
+        // "Close any other VPN" would be advice about something else entirely.
+        var process = new StubProcess { Output = new([WgTunnelSession.LeakProtectionFailedLine]) };
+
+        var result = new WgTunnelSession(new StubHost(process)).Connect(Params(), "192.168.1.13");
+
+        Assert.Equal("ERR_WG_LEAK_PROTECTION", result.ErrorCode);
+    }
+
+    [Fact]
+    public void AHelperThatDiedByItselfIsNotTakenForACleanStop()
+    {
+        var process = ReadyProcess();
+        var session = new WgTunnelSession(new StubHost(process));
+        Assert.True(session.Connect(Params(), "192.168.1.13").Ok);
+        Assert.True(session.Disconnect().Ok);
+        Assert.False(session.HelperDied);
+
+        // Nothing left to stop: whatever it installed, it did not remove.
+        Assert.True(session.Disconnect().Ok);
+        Assert.True(session.HelperDied);
+    }
+
     private static readonly System.Text.Json.JsonElement Addressing =
         SharedContracts.Json("test-vectors.json").RootElement.GetProperty("wgAddressing");
 

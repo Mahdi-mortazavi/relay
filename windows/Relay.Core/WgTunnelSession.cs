@@ -205,6 +205,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public bool IsRunning => _tunnel is { HasExited: false };
 
     /// <summary>
+    /// True when the last tunnel to stop was already dead or had to be killed, so
+    /// it never undid what outlives it. See <see cref="PersistentLockdown"/>.
+    /// </summary>
+    public bool HelperDied { get; private set; }
+
+    /// <summary>
     /// Brings the tunnel up from the QR's <c>wg</c> block.
     ///
     /// Nothing on this machine is changed before the child starts, and
@@ -233,6 +239,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             return Result.Fail("ERR_QR_INVALID");
         }
 
+        HelperDied = false;
         var cleanExclusions = exclusions?.Sanitize();
         var persistKillSwitch = blockLeaks && holdOnLoss && (cleanExclusions?.PersistKillSwitch ?? false);
 
@@ -407,6 +414,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         _persistKillSwitchActive = false;
         PeerLost = false;
         LatestTunnelStats = null;
+        HelperDied = tunnel is null;
         if (tunnel is null) return Result.Success;
 
         return Stop(tunnel, sendDisconnect) ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
@@ -416,11 +424,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// Closing stdin is the ordinary way out; when persistent kill switch is
     /// active, DISCONNECT is sent first so intentional teardown disarms WFP rules.
     /// </summary>
-    private static bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
+    private bool Stop(IProcessHandle tunnel, bool sendDisconnectCommand)
     {
         try
         {
-            if (!tunnel.HasExited)
+            HelperDied = tunnel.HasExited;
+            if (!HelperDied)
             {
                 if (sendDisconnectCommand)
                 {
@@ -429,6 +438,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                 tunnel.CloseInput();
                 if (!tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
                 {
+                    HelperDied = true;
                     tunnel.Kill();
                     if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
                 }
@@ -455,7 +465,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             // Null means the child's stdout ended: it exited without ever being
             // ready, which is what a refused adapter looks like from here.
             var line = tunnel.ReadLine();
-            if (line is null) return "ERR_WG_START_FAILED";
+            if (line is null) return unprotected ? "ERR_WG_LEAK_PROTECTION" : "ERR_WG_START_FAILED";
             var trimmed = line.Trim();
             if (trimmed == LeakProtectionFailedLine)
             {

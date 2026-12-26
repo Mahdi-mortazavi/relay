@@ -49,9 +49,12 @@ public sealed record LeakExclusions
     [JsonPropertyName("allowLan")]
     public bool AllowLan { get; init; }
 
-    /// <summary>Allow Relay UI UDP port 47654 on physical NICs for pairing beacons and roaming updates.</summary>
+    /// <summary>
+    /// Allow Relay UI UDP port 47654 on physical NICs for pairing beacons and roaming updates. On by default:
+    /// without it a phone whose address changes takes the tunnel down (pairing-beacon.md, "Following a phone").
+    /// </summary>
     [JsonPropertyName("allowDiscovery")]
-    public bool AllowDiscovery { get; init; }
+    public bool AllowDiscovery { get; init; } = true;
 
     /// <summary>Fail closed and refuse to connect if WFP filters fail to install (recommended: true).</summary>
     [JsonPropertyName("strictLeakBlock")]
@@ -177,6 +180,8 @@ public sealed record LeakExclusions
         return true;
     }
 
+    private const int MinExcludedBits = 8;
+
     public static bool TryValidateCidr(string? raw, out string normalized, out string reason)
     {
         normalized = string.Empty;
@@ -197,12 +202,12 @@ public sealed record LeakExclusions
 
         var addrPart = trimmed[..slash];
         var lenPart = trimmed[(slash + 1)..];
-        if (!IPAddress.TryParse(addrPart, out var ip) ||
-            ip.AddressFamily is not (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6))
+        if (!StrictIp.IsV4(addrPart) && !StrictIp.IsV6(addrPart))
         {
-            reason = "invalid IP address";
+            reason = "invalid IP address (write it in full, like 192.168.0.0/16)";
             return false;
         }
+        var ip = IPAddress.Parse(addrPart);
 
         if (!int.TryParse(lenPart, System.Globalization.NumberStyles.None,
                 System.Globalization.CultureInfo.InvariantCulture, out var prefixLen))
@@ -212,14 +217,11 @@ public sealed record LeakExclusions
         }
 
         var maxBits = ip.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
-        if (prefixLen == 0)
+        // 0.0.0.0/1 and 128.0.0.0/1 are together every address there is. The
+        // same number is minExcludedBits in wfp_windows.go.
+        if (prefixLen < MinExcludedBits || prefixLen > maxBits)
         {
-            reason = "default /0 prefix would disable leak protection";
-            return false;
-        }
-        if (prefixLen < 0 || prefixLen > maxBits)
-        {
-            reason = $"prefix length must be between 1 and {maxBits}";
+            reason = $"prefix length must be between {MinExcludedBits} and {maxBits}";
             return false;
         }
 
@@ -249,7 +251,13 @@ public sealed record LeakExclusions
         return new IPAddress(bytes);
     }
 
-    /// <summary>Splits user-entered app paths or CIDR prefixes on newlines, commas, or semicolons.</summary>
+    /// <summary>Splits app paths on newlines only: a comma or a semicolon is a legal character in one.</summary>
+    public static IReadOnlyList<string> SplitPaths(string? text) =>
+        SplitEntries(text?.Replace(',', '\u0001').Replace(';', '\u0002'))
+            .Select(s => s.Replace('\u0001', ',').Replace('\u0002', ';'))
+            .ToArray();
+
+    /// <summary>Splits user-entered CIDR prefixes on newlines, commas, or semicolons.</summary>
     public static IReadOnlyList<string> SplitEntries(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return Array.Empty<string>();

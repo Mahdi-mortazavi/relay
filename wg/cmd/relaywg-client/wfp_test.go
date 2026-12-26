@@ -50,7 +50,7 @@ func TestParsePrefixExclusions(t *testing.T) {
 		t.Errorf("got[1] = %s, want fd00::/64", got[1])
 	}
 
-	for _, bad := range []string{"0.0.0.0/0", "::/0", "not-a-cidr", "192.168.1.1"} {
+	for _, bad := range []string{"0.0.0.0/0", "::/0", "0.0.0.0/1", "128.0.0.0/1", "8000::/1", "8.0.0.0/7", "not-a-cidr", "192.168.1.1"} {
 		if _, err := parsePrefixExclusions(bad); err == nil {
 			t.Errorf("parsePrefixExclusions(%q) succeeded, expected error", bad)
 		}

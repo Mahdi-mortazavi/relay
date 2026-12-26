@@ -10,7 +10,10 @@ public class LeakExclusionsTests
     {
         var d = LeakExclusions.Default;
         Assert.False(d.AllowLan);
-        Assert.False(d.AllowDiscovery);
+        // Open on purpose, to one program and one port: pairing-beacon.md says a
+        // client MUST keep listening while the tunnel is up, or a phone whose
+        // address changes ends the session.
+        Assert.True(d.AllowDiscovery);
         Assert.True(d.StrictLeakBlock);
         Assert.False(d.PersistKillSwitch);
         Assert.Empty(d.ExcludeApps);
@@ -136,6 +139,23 @@ public class LeakExclusionsTests
             try { File.Delete(temp + ".tmp"); } catch { }
         }
     }
+
+    [Theory]
+    [InlineData("10/8")]          // .NET reads 0.0.0.10
+    [InlineData("192.168/16")]    // 192.0.0.168
+    [InlineData("010.0.0.0/8")]   // octal: 8.0.0.0
+    [InlineData("0.0.0.0/1")]     // with 128.0.0.0/1, every address there is
+    [InlineData("128.0.0.0/1")]
+    [InlineData("8000::/1")]
+    [InlineData("fe80::1%5/64")]
+    public void ACidrThatWouldOpenSomethingElseIsRefused(string cidr) =>
+        Assert.False(LeakExclusions.TryValidateCidr(cidr, out var normalized, out _), $"accepted as {normalized}");
+
+    [Fact]
+    public void ACommaInAPathIsNotTheEndOfIt() =>
+        Assert.Equal(
+            new[] { @"C:\Foo, Inc\app.exe", @"C:\Apps\b.exe" },
+            LeakExclusions.SplitPaths("\"C:\\Foo, Inc\\app.exe\"\r\nC:\\Apps\\b.exe"));
 
     [Fact]
     public void SplitEntriesHandlesNewlinesCommasAndQuotes()

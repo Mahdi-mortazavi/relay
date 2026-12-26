@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -172,6 +173,10 @@ func TestReadyIsWithheldWhenThePeerNeverAnswers(t *testing.T) {
 		"-name", "RelayTestDead",
 		"-address", "10.13.37.2/32",
 		"-routes", "198.51.100.0/24",
+		// This is about READY, and it lasts the whole handshake timeout. With the
+		// default-deny filters on, that is 20 s in which the CI runner cannot reach
+		// GitHub either. The leak tests cover the filters.
+		"-block-leaks=false",
 	)
 	stdin, err := client.StdinPipe()
 	if err != nil {
@@ -229,6 +234,57 @@ func TestReadyIsWithheldWhenThePeerNeverAnswers(t *testing.T) {
 
 	if adapterExists(t, "RelayTestDead") {
 		t.Error("the adapter is still there after the client gave up on the peer")
+	}
+}
+
+// A crash with the persistent kill switch leaves filters that permit only an
+// adapter that is gone. Turning protection off and reconnecting has to undo them,
+// or that tunnel handshakes and carries nothing.
+func TestTurningProtectionOffClearsAnEarlierLockdown(t *testing.T) {
+	binary := os.Getenv("RELAYWG_CLIENT")
+	if binary == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	defer clearPersistentKillSwitch() // whatever happens, the runner gets its network back
+
+	// What the crash left: installed, and its stop function never called.
+	if _, err := enableLeakProtection(leakOptions{
+		tunLUID:    1,
+		resolvers:  []netip.Addr{netip.MustParseAddr("1.1.1.1")},
+		persistent: true,
+	}); err != nil {
+		t.Fatalf("arming the lockdown: %v", err)
+	}
+	const blockAll = "Relay: block all non-tunnel traffic"
+	if !strings.Contains(installedFilters(t), blockAll) {
+		t.Fatal("the lockdown was not installed, so this would prove nothing")
+	}
+
+	clientPrivate, _ := keyPair(t)
+	_, serverPublic := keyPair(t)
+	client := exec.Command(binary, "-name", "RelayTestUnlock", "-routes", "198.51.100.0/24", "-block-leaks=false")
+	stdin, err := client.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Stderr = os.Stderr
+	if err := client.Start(); err != nil {
+		t.Fatalf("starting the client: %v", err)
+	}
+	defer func() {
+		client.Process.Kill()
+		client.Wait()
+	}()
+	fmt.Fprintf(stdin, "private_key=%s\npublic_key=%s\nendpoint=127.0.0.1:%d\nallowed_ip=0.0.0.0/0\n%s\n",
+		clientPrivate, serverPublic, freeUDPPort(t), configTerminator)
+
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(500 * time.Millisecond) {
+		if !strings.Contains(installedFilters(t), blockAll) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the earlier lockdown is still in force with leak protection off")
+		}
 	}
 }
 

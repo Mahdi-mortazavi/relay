@@ -101,6 +101,17 @@ func TestLeakProtectionInstallsUDPBlocks(t *testing.T) {
 	stop := startProtectedTunnel(t, "RelayTestFilters", "1.1.1.1")
 	defer stop()
 
+	dumped := installedFilters(t)
+	for _, name := range []string{"Relay: block mDNS", "Relay: block all non-tunnel traffic"} {
+		if !strings.Contains(dumped, name) {
+			t.Errorf("filter %q is not installed while leak protection is on", name)
+		}
+	}
+}
+
+// installedFilters is every WFP filter on the machine, as netsh describes them.
+func installedFilters(t *testing.T) string {
+	t.Helper()
 	dump := filepath.Join(t.TempDir(), "filters.xml")
 	if out, err := exec.Command("netsh", "wfp", "show", "filters", "file="+dump).CombinedOutput(); err != nil {
 		t.Fatalf("cannot dump WFP filters: %v: %s", err, out)
@@ -118,11 +129,7 @@ func TestLeakProtectionInstallsUDPBlocks(t *testing.T) {
 		}
 		dumped = string(utf16.Decode(u))
 	}
-	for _, name := range []string{"Relay: block mDNS", "Relay: block all non-tunnel traffic"} {
-		if !strings.Contains(dumped, name) {
-			t.Errorf("filter %q is not installed while leak protection is on", name)
-		}
-	}
+	return dumped
 }
 
 func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {

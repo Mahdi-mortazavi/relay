@@ -289,6 +289,11 @@ var dangerousAppNames = map[string]struct{}{
 	"backgroundtaskhost.exe": {},
 }
 
+// minExcludedBits is the widest range that can be excluded. 0.0.0.0/1 and
+// 128.0.0.0/1 are together every address there is. LeakExclusions.cs has the
+// same number.
+const minExcludedBits = 8
+
 func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 	if strings.TrimSpace(list) == "" {
 		return nil, nil
@@ -303,8 +308,8 @@ func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 		if err != nil {
 			return nil, fmt.Errorf("exclude-cidrs %q: %w", item, err)
 		}
-		if p.Bits() == 0 {
-			return nil, fmt.Errorf("exclude-cidrs %q: default /0 prefix is refused because it disables leak protection", item)
+		if p.Bits() < minExcludedBits {
+			return nil, fmt.Errorf("exclude-cidrs %q: a prefix shorter than /%d is refused because a few of them add up to everything", item, minExcludedBits)
 		}
 		out = append(out, p.Masked())
 	}

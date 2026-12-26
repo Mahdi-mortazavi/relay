@@ -475,7 +475,8 @@ public sealed partial class MainWindow : Window
                     // itself. This handler used to run anyway, so tabbing to
                     // Dismiss and pressing Enter ran the primary action, and
                     // Enter on a listed phone also opened the camera (P-26).
-                    if (FocusManager.GetFocusedElement(Root.XamlRoot) is ButtonBase or ToggleSwitch or TextBox)
+                    var focused = FocusManager.GetFocusedElement(Root.XamlRoot);
+                    if (focused is ButtonBase or ToggleSwitch || (focused is TextBox && !ReferenceEquals(focused, CodeBox)))
                     {
                         break;
                     }
@@ -805,7 +806,7 @@ public sealed partial class MainWindow : Window
             var file = await picker.PickSingleFileAsync();
             if (file is null || string.IsNullOrWhiteSpace(file.Path)) return;
 
-            var merged = LeakExclusions.SplitEntries(AdvancedExcludeAppsBox.Text)
+            var merged = LeakExclusions.SplitPaths(AdvancedExcludeAppsBox.Text)
                 .Append(file.Path)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -830,7 +831,7 @@ public sealed partial class MainWindow : Window
             AllowDiscovery = AdvancedAllowDiscoveryToggle.IsOn,
             StrictLeakBlock = _strictLeakBlock,
             PersistKillSwitch = AdvancedPersistKillSwitchToggle.IsOn,
-            ExcludeApps = LeakExclusions.SplitEntries(AdvancedExcludeAppsBox.Text),
+            ExcludeApps = LeakExclusions.SplitPaths(AdvancedExcludeAppsBox.Text),
             ExcludeCidrs = LeakExclusions.SplitEntries(AdvancedExcludeCidrsBox.Text),
         };
 
@@ -1171,6 +1172,7 @@ public sealed partial class MainWindow : Window
             // network for something they chose two seconds earlier.
             "ERR_WG_ELEVATION_DECLINED" => ("ErrTitleElevation", "ErrWgElevationDeclined", "TryAgain"),
             "ERR_WG_START_FAILED" => ("ErrTitleTunnel", "ErrWgStartFailed", "TryAgain"),
+            "ERR_WG_LEAK_PROTECTION" => ("ErrTitleTunnel", "ErrWgLeakProtection", "TryAgain"),
             "ERR_WG_ELEVATION_UNAVAILABLE" =>
                 ("ErrTitleElevationBlocked", "ErrWgElevationUnavailable", (string?)null),
             "ERR_WG_NO_HANDSHAKE" => ("ErrTitleTunnel", "ErrWgNoHandshake", "ScanQr"),
@@ -1184,6 +1186,7 @@ public sealed partial class MainWindow : Window
             "ERR_PAIRING_VERSION" => ("ErrTitlePairing", "ErrPairingVersion", "ScanQr"),
             "ERR_WG_ALREADY_RUNNING" => ("ErrTitleTunnel", "ErrWgAlreadyRunning", "Disconnect"),
             "ERR_WG_STOP_FAILED" => ("ErrTitleTunnel", "ErrWgStopFailed", "Disconnect"),
+            "ERR_WG_LOCKDOWN_LEFT" => ("ErrTitleTunnel", "ErrWgLockdownLeft", "Disconnect"),
             // A code this build has no words for. It used to borrow the
             // retired proxy's message, which told people about a system setting
             // Relay no longer touches (P-02).
@@ -1896,14 +1899,14 @@ public sealed partial class MainWindow : Window
             ShowLocalError("ERR_CODE_INVALID");
             return;
         }
-        // The fallback code carries an address and port. Since ADR-0009 that is
-        // enough: ask at that address, and the keys come back over the exchange.
+        // The fallback code carries an address and port. Since ADR-0009 the
+        // address is enough: ask there, and the keys come back over the exchange.
+        // Not at the code's port, which is the tunnel's and answers no TCP.
         _localError = null;
         var host = decoded.Value.Host;
-        var pairPort = decoded.Value.Port > 0 ? decoded.Value.Port : PairingDefaultPort;
         _lastAttempt = async () =>
         {
-            var again = await PairAsync(host, pairPort, null);
+            var again = await PairAsync(host, PairingDefaultPort, null);
             if (again is not null) await _controller.ConnectAsync(again);
         };
         await _lastAttempt();
@@ -2186,8 +2189,11 @@ public sealed partial class MainWindow : Window
     private async void OnDismissClick(object sender, RoutedEventArgs e)
     {
         // For a failed rollback the action is "retry the disconnect", not dismiss.
-        if (_localError is null && _controller.ErrorCode == "ERR_ROLLBACK_INCOMPLETE")
+        // The same when a dead tunnel left the kill switch on: giving the session
+        // up has to give this PC its internet back.
+        if ((_localError is null && _controller.ErrorCode == "ERR_ROLLBACK_INCOMPLETE") || _controller.LockdownLeft)
         {
+            _localError = null;
             await _controller.DisconnectAsync();
             return;
         }

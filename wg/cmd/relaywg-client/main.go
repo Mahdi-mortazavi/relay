@@ -36,6 +36,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -279,6 +280,8 @@ func run(cfg runConfig) error {
 		resolvers = append(resolvers, server6)
 	}
 
+	tunnelRoutes, routes6 = withResolverRoutes(tunnelRoutes, routes6, resolvers)
+
 	var bridge *udpToTcpBridge
 	if strings.TrimSpace(cfg.wgTcpBridge) != "" {
 		b, err := startUdpToTcpBridge(strings.TrimSpace(cfg.wgTcpBridge))
@@ -314,6 +317,14 @@ func run(cfg runConfig) error {
 			stopWfp()
 		}
 	}()
+
+	if !cfg.blockLeaks {
+		// A lockdown an earlier crash left behind only permits an adapter that is
+		// gone. Unless it is cleared this tunnel handshakes and carries nothing.
+		if err := clearPersistentKillSwitch(); err != nil {
+			fmt.Fprintf(os.Stderr, "could not clear an earlier kill switch: %v\n", err)
+		}
+	}
 
 	if cfg.blockLeaks {
 		stop, err := enableLeakProtection(leakOptions{
@@ -352,8 +363,14 @@ func run(cfg runConfig) error {
 	// up to 20s for handshake) so long-lived flows don't keep leaking out the
 	// physical NIC during bring-up. Existing UDP/QUIC and IPv6 sockets are
 	// simultaneously blocked via BFE ALE reauthorization above.
-	if closed := resetForeignConnections(prefix.Addr(), peerEndpointAddr(config), cfg.excludePrefixes, cfg.allowLAN); closed > 0 {
-		fmt.Fprintf(os.Stderr, "closed %d connection(s) that predated the tunnel\n", closed)
+	resetEarlier := func() {
+		allowLAN := cfg.allowLAN || !cfg.blockLeaks
+		if closed := resetForeignConnections(prefix.Addr(), peerEndpointAddr(config), cfg.excludePrefixes, allowLAN); closed > 0 {
+			fmt.Fprintf(os.Stderr, "closed %d connection(s) that predated the tunnel\n", closed)
+		}
+	}
+	if cfg.blockLeaks {
+		resetEarlier()
 	}
 
 	dev := device.NewDevice(adapter, newResilientBind(),
@@ -382,6 +399,12 @@ func run(cfg runConfig) error {
 		fmt.Fprintln(os.Stderr, "no handshake: the peer never answered")
 		io.WriteString(channel, noHandshakeLine+"\n")
 		return errors.New("the peer never completed a handshake")
+	}
+
+	if !cfg.blockLeaks {
+		// Nothing is being protected, so nothing is cut for a tunnel that might
+		// never have come up, and the LAN is left alone.
+		resetEarlier()
 	}
 
 	if _, err := io.WriteString(channel, "READY\n"); err != nil {
@@ -658,6 +681,22 @@ func emitTunnelStats(dev *device.Device, channel io.Writer, done <-chan struct{}
 	}
 }
 
+// withResolverRoutes adds a host route for each resolver. Without it an excluded
+// prefix that contains the resolver sends its queries to the physical adapter,
+// where port 53 is always blocked, and no name resolves.
+func withResolverRoutes(routes4, routes6 []netip.Prefix, resolvers []netip.Addr) ([]netip.Prefix, []netip.Prefix) {
+	for _, resolver := range resolvers {
+		host := netip.PrefixFrom(resolver, resolver.BitLen())
+		switch {
+		case resolver.Is4() && !slices.Contains(routes4, host):
+			routes4 = append(routes4, host)
+		case resolver.Is6() && len(routes6) > 0 && !slices.Contains(routes6, host):
+			routes6 = append(routes6, host)
+		}
+	}
+	return routes4, routes6
+}
+
 func parsePrefixes(list string) ([]netip.Prefix, error) {
 	parsed := []netip.Prefix{}
 	for _, item := range strings.Split(list, ",") {
@@ -682,11 +721,19 @@ func openChannel(pipe string) (io.ReadWriteCloser, error) {
 		return stdioChannel{}, nil
 	}
 	path := `\\.\pipe\` + pipe
-	handle, err := os.OpenFile(path, os.O_RDWR, 0)
+	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", path, err)
 	}
-	return handle, nil
+	// Overlapped, because Windows runs one operation at a time on a handle that
+	// is not: the read that waits for a command would hold back every PEER-LOST
+	// and STATS line until the app happened to say something.
+	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED, 0)
+	if err != nil {
+		return nil, fmt.Errorf("opening %s: %w", path, err)
+	}
+	return os.NewFile(uintptr(handle), path), nil
 }
 
 type stdioChannel struct{}
@@ -765,6 +812,13 @@ func waitForShutdown(
 	case <-peerGone:
 		return true
 	case <-closed:
-		return false
+		// The app sends DISCONNECT and closes straight after, so both can be
+		// ready by now and select picks either one.
+		select {
+		case <-disconnected:
+			return true
+		default:
+			return false
+		}
 	}
 }

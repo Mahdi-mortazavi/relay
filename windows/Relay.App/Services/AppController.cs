@@ -33,6 +33,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// the two travel together or neither works.
     /// </summary>
     private readonly WgTunnelSession _tunnel = new(new ElevatedTunnelHost(TunnelExecutablePath));
+    private readonly PersistentLockdown _lockdown = new(
+        PersistentKillSwitchMarkerPath,
+        () => ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath));
     private readonly object _gate = new();
     private readonly object _sessionLock = new(); // serializes all _session IO
     private CancellationTokenSource? _supervisor;
@@ -74,12 +77,11 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         if (recovered) LocalLog.Add("Recovered proxy from a previous crash");
         ShutdownRecoveryHook.Disarm();
 
-        if (File.Exists(PersistentKillSwitchMarkerPath))
+        if (_lockdown.Armed)
         {
-            if (ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath))
+            if (_lockdown.Clear())
             {
                 LocalLog.Add("Cleared persistent kill-switch filters from a previous crash");
-                DisarmPersistentKillSwitchMarker();
                 recovered = true;
             }
             else
@@ -188,7 +190,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
         // Full Mode first: if a tunnel is up, that is what "connected" meant,
         // and no proxy was ever applied to roll back.
-        if (_tunnel.IsRunning)
+        // Also when the helper has died and left the kill switch's filters: that
+        // PC is offline until they are removed.
+        if (_tunnel.IsRunning || _lockdown.Armed)
         {
             WgTunnelSession.Result stopped;
             try
@@ -455,6 +459,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
     public void DismissError() => Dispatch("dismiss");
 
+    /// <summary>True when a tunnel that died has left the kill switch blocking this PC.</summary>
+    public bool LockdownLeft => _lockdown.Armed && !_tunnel.IsRunning;
+
     // All ProxySession IO goes through these so a user Disconnect and the
     // reconnect supervisor can never touch the registry/backup concurrently.
     private Task<ProxySession.Result> ConnectLocked(string host, int port) =>
@@ -487,19 +494,18 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                     LocalLog.Add("Dual-stack IPv6 disabled in client preferences; staying IPv4-only");
                 }
                 if (hold) LocalLog.Add("Kill switch on — if the phone stops answering, traffic is held, not sent around the tunnel");
-                var persist = blockLeaks && hold && exclusions.PersistKillSwitch;
-                if (persist) ArmPersistentKillSwitchMarker();
-
-                var result = _tunnel.Connect(
-                    effectiveWg,
-                    host,
-                    blockLeaks,
-                    hold,
-                    exclusions,
-                    wgTcpBridgeEndpoint,
-                    emitStats: true);
-                if (!result.Ok && persist) DisarmPersistentKillSwitchMarker();
-                return result;
+                return _lockdown.Connect(blockLeaks && hold && exclusions.PersistKillSwitch, persist =>
+                {
+                    var result = _tunnel.Connect(
+                        effectiveWg,
+                        host,
+                        blockLeaks,
+                        hold,
+                        exclusions with { PersistKillSwitch = persist },
+                        wgTcpBridgeEndpoint,
+                        emitStats: true);
+                    return new(result, _tunnel.HelperDied);
+                });
             }
         });
 
@@ -508,42 +514,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         {
             lock (_sessionLock)
             {
-                var hadMarker = File.Exists(PersistentKillSwitchMarkerPath);
-                var wasRunning = _tunnel.IsRunning;
-                var result = _tunnel.Disconnect();
-                if (result.Ok)
-                {
-                    // If the tunnel process already died before Disconnect could send DISCONNECT,
-                    // clear any persisted WFP lockdown filters explicitly.
-                    if (hadMarker && !wasRunning)
-                    {
-                        ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath);
-                    }
-                    DisarmPersistentKillSwitchMarker();
-                }
-                return result;
+                return _lockdown.Disconnect(() => new(_tunnel.Disconnect(), _tunnel.HelperDied));
             }
         });
-
-    private static void ArmPersistentKillSwitchMarker()
-    {
-        try
-        {
-            var dir = Path.GetDirectoryName(PersistentKillSwitchMarkerPath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(PersistentKillSwitchMarkerPath, DateTimeOffset.UtcNow.ToString("O"));
-        }
-        catch { }
-    }
-
-    private static void DisarmPersistentKillSwitchMarker()
-    {
-        try
-        {
-            if (File.Exists(PersistentKillSwitchMarkerPath)) File.Delete(PersistentKillSwitchMarkerPath);
-        }
-        catch { }
-    }
 
     // --- reconnect supervisor (ADR-0007) -------------------------------------
 
