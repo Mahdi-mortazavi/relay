@@ -219,7 +219,7 @@
     <string name="adb_bridge_toggle">اتصال رایانه با کابل USB</string>
     <string name="path_helper">Shizuku رایانه را از سد VPN رد می‌کند.</string>
     <string name="path_network_or_cable">شاید VPN جلوی رایانه را روی وای‌فای بگیرد. در آن صورت کابل USB آماده است.</string>
-    <string name="path_vpn_may_block">اگر رایانه وصل نشد، احتمالاً VPN جلویش را گرفته است. دسترسی LAN را در برنامهٔ VPN روشن کنید، کابل USB را با USB debugging روشن وصل کنید، یا Shizuku را در بخش «پیشرفته» روشن کنید.</string>
+    <string name="path_vpn_may_block">اگر رایانه وصل نشد، احتمالاً VPN جلویش را گرفته است. در برنامهٔ VPN گزینهٔ «LAN access» را روشن کنید، کابل USB را با USB debugging روشن وصل کنید، یا Shizuku را در بخش «پیشرفته» روشن کنید.</string>
     <string name="path_cable">VPN جلوی رایانه را روی وای‌فای و هات‌اسپات می‌گیرد. کابل USB آماده است.</string>
     <string name="path_cable_only">اشتراک‌گذاری فقط از راه کابل USB است. روی رایانه «اتصال با کابل USB» را بزنید.</string>
     <string name="path_cable_missing">در انتظار کابل USB. گوشی را به رایانه وصل کنید و USB debugging را در Developer options روشن کنید.</string>

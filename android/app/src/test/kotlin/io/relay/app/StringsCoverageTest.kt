@@ -120,8 +120,8 @@ class StringsCoverageTest {
             val strings = strings(File(resources, "$language/strings.xml").readText())
             for (key in listOf("preflight_vpn_blocks_body", "path_vpn_may_block", "warning_no_reply_body")) {
                 val text = strings.getValue(key)
-                for (word in listOf("VPN", "LAN access", "USB", "Shizuku")) {
-                    assertTrue("$language/$key does not mention $word", word in text)
+                for (word in listOf("VPN|وی‌پی‌ان", "LAN access", "USB", "Shizuku")) {
+                    assertTrue("$language/$key does not mention $word", Regex(word) in text)
                 }
             }
         }

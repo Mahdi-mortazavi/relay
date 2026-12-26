@@ -184,7 +184,7 @@ adb shell appops set "$VPN" ACTIVATE_VPN allow
 # Below 32768: above it, any outgoing connection may already hold the port.
 round none 22000
 port=22010
-shapes="full halves bypass without-lan"
+shapes="full halves bypass open-ipv6 without-lan"
 # VpnService.Builder.excludeRoute is new in Android 13.
 [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ] && shapes="$shapes exclude-lan"
 for shape in $shapes; do

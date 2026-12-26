@@ -396,7 +396,8 @@ func TestReplacingAnEarlierLockdownLeavesNoGap(t *testing.T) {
 	}
 	// Windows refuses a blocked connection at once, so anything else got out.
 	getsOut := func() bool {
-		conn, err := net.DialTimeout("tcp", "1.1.1.1:443", 20*time.Millisecond)
+		// Not the resolver: that one is routed into the tunnel, where it is allowed.
+		conn, err := net.DialTimeout("tcp", "9.9.9.9:443", 20*time.Millisecond)
 		if err == nil {
 			conn.Close()
 		}

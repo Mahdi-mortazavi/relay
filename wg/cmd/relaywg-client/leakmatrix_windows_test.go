@@ -250,12 +250,16 @@ func lanNeighbour(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dll, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("RELAYWG_CLIENT")), "wintun.dll"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(filepath.Dir(self), "wintun.dll"), dll, 0o600); err != nil {
-		t.Fatal(err)
+	beside := filepath.Join(filepath.Dir(self), "wintun.dll")
+	// Once this program has loaded it, Windows does not let it be written again.
+	if _, err := os.Stat(beside); err != nil {
+		dll, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("RELAYWG_CLIENT")), "wintun.dll"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(beside, dll, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	adapter, err := tun.CreateTUN("RelayTestLan", mtu)
 	if err != nil {

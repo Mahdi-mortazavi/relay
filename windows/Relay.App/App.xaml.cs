@@ -36,9 +36,10 @@ public partial class App : Application
             try
             {
                 AppController.Instance.RecoverIfCrashed();
-                if (AppController.Instance.LockdownLeft) Environment.ExitCode = LockdownLeftExitCode;
             }
             catch { }
+            // Outside the catch: the uninstaller must hear this whatever else went wrong.
+            if (AppController.Instance.LockdownLeft) Environment.ExitCode = LockdownLeftExitCode;
             Exit();
             return;
         }

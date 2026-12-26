@@ -11,10 +11,12 @@ class VpnIsolationRulesTest {
     private fun isolates(
         sdk: Int = 34,
         kernel: String = "6.1.23-android14-4",
-        takesEverything: Boolean = true,
+        takesIpv4: Boolean = true,
+        takesIpv6: Boolean = true,
+        ownedByAnApp: Boolean = true,
         leavesSomeOut: Boolean = false,
         mayGoAround: Boolean = false,
-    ) = VpnStatus.isolates(sdk, kernel, takesEverything, leavesSomeOut) { mayGoAround }
+    ) = VpnStatus.isolates(sdk, kernel, takesIpv4, takesIpv6, ownedByAnApp, leavesSomeOut) { mayGoAround }
 
     @Test
     fun `a VPN that takes everything and lets nothing around it stops the PC`() {
@@ -24,7 +26,9 @@ class VpnIsolationRulesTest {
 
     @Test
     fun `any way out of the VPN means nothing is certain`() {
-        assertFalse(isolates(takesEverything = false))
+        assertFalse(isolates(takesIpv4 = false))
+        assertFalse("IPv6 goes around it", isolates(takesIpv6 = false))
+        assertFalse("Android's own VPN is let off", isolates(ownedByAnApp = false))
         assertFalse(isolates(leavesSomeOut = true))
         assertFalse(isolates(mayGoAround = true))
     }

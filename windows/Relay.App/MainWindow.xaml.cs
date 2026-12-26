@@ -392,6 +392,8 @@ public sealed partial class MainWindow : Window
             : Strings.Get(body);
         ErrorPrimaryButton.Content = primary is null ? string.Empty : Strings.Get(primary);
         ErrorPrimaryButton.Visibility = Show(primary is not null);
+        ErrorCodeButton.Content = Strings.Get("EnterCode");
+        ErrorCodeButton.Visibility = Show(_controller.LockdownLeft && primary != "EnterCode");
         ErrorDismissButton.Content = Strings.Get("Dismiss");
         Announce(ErrorTitle);
     }
@@ -465,7 +467,7 @@ public sealed partial class MainWindow : Window
                 OnEnterCodeClick(sender, e);
                 break;
             case "Disconnect":
-                await _controller.DisconnectAsync();
+                await DisconnectFromErrorAsync();
                 break;
             default:
                 _controller.DismissError();
@@ -484,6 +486,7 @@ public sealed partial class MainWindow : Window
         _localError = null;
         AbandonAttempt();
         StopScanning();
+        SayIfStillLocked();
     }
 
     /// <summary>
@@ -514,12 +517,33 @@ public sealed partial class MainWindow : Window
         if ((_localError is null && _controller.ErrorCode == "ERR_ROLLBACK_INCOMPLETE") || _controller.LockdownLeft)
         {
             _localError = null;
-            await _controller.DisconnectAsync();
+            await DisconnectFromErrorAsync();
             return;
         }
         _localError = null;
         _controller.DismissError();
         Render();
+    }
+
+    private void OnErrorCodeClick(object sender, RoutedEventArgs e)
+    {
+        _controller.DismissError();
+        OnEnterCodeClick(sender, e);
+    }
+
+    /// <summary>An error of the window's own has no session behind it, so no state change redraws it.</summary>
+    private async Task DisconnectFromErrorAsync()
+    {
+        await _controller.DisconnectAsync();
+        if (!SayIfStillLocked()) Render();
+    }
+
+    /// <summary>The idle screen does not say why this PC has no internet, so it is not shown instead.</summary>
+    private bool SayIfStillLocked()
+    {
+        if (_controller.StateName != "Idle" || !_controller.LockdownLeft) return false;
+        ShowLocalError("ERR_WG_LOCKDOWN_LEFT");
+        return true;
     }
 
     private void ShowLocalError(string code, string? cableError = null)

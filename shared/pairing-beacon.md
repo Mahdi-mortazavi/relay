@@ -178,8 +178,9 @@ not complete:
 - Android's **"Block connections without VPN"** reads as on. That setting drops
   every non-tunnel packet by definition, LAN replies included, so this is not an
   inference — it is what the switch does.
-- Or the VPN **isolates the apps inside it**: Relay is inside, the VPN takes the
-  IPv4 default route and leaves nothing out, it refuses Relay a socket on any other
+- Or the VPN **isolates the apps inside it**: Relay is inside a VPN app's tunnel (not
+  one of Android's own VPN types), the VPN takes the IPv4 default route and takes or
+  shuts off IPv6, it leaves nothing out, it refuses Relay a socket on any other
   network (so it did not call `allowBypass`), and the platform is one that filters by
   app. Android then drops what the PC sends before Relay sees it, as measured in
   `docs/vpn-compat.md`. If any one of these cannot be read, this is not a ground.

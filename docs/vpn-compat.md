@@ -92,6 +92,7 @@ if a platform behaves differently. Not measured on a real phone.
 |---|---|---|---|---|
 | Takes the default route (`0.0.0.0/0`) | **dropped before Relay sees it** | — | — | — |
 | Lockdown | **dropped before Relay sees it** | — | — | — |
+| Takes the IPv4 default route, with an IPv6 address of its own and no IPv6 route | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Covers everything as `0.0.0.0/1` + `128.0.0.0/1` | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Takes the default route and calls `allowBypass` | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Leaves the LAN out (its routes skip it, or `excludeRoute` on Android 13+) | arrives | reaches the PC | reaches the PC | reaches the PC |
@@ -181,7 +182,7 @@ speed. [ADR-0014](adr/0014-usb-cable-and-choosing-a-path.md) has the limits.
 While it waits for a PC, the phone shows which of these is ready. It says that the VPN
 **is** blocking the PC, and tells the PC so in its beacon, when lockdown is on or when
 `VpnStatus.isRelayIsolated` finds the first row of the table above: Relay inside, the
-default route taken, nothing left out, and no socket allowed on another network. The
+default route taken, IPv6 taken or shut off, nothing left out, and no socket allowed on another network. The
 lab asks it in every row and compares. Any other VPN is only said to be *able* to block
 the PC. That includes a phone with no second network to try a socket on (a hotspot
 without mobile data), and Android 11 and 12 on a kernel older than 5.4, where the filter

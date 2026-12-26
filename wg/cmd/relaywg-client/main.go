@@ -397,11 +397,15 @@ func run(cfg runConfig) (failure error) {
 		return fmt.Errorf("the tunnel did not come up: %w", err)
 	}
 
-	if err := configureAdapter(luid, prefix, cfg.dns, tunnelRoutesAround(tunnelRoutes, cfg.excludePrefixes, netip.IPv4Unspecified())); err != nil {
+	local, err := localNetworks(luid)
+	if err != nil {
+		return err
+	}
+	if err := configureAdapter(luid, prefix, cfg.dns, tunnelRoutesAround(tunnelRoutes, cfg.excludePrefixes, local, netip.IPv4Unspecified())); err != nil {
 		return err
 	}
 	if hasIPv6 {
-		if err := configureAdapter6(luid, prefix6, cfg.dns6, tunnelRoutesAround(routes6, cfg.excludePrefixes, netip.IPv6Unspecified())); err != nil {
+		if err := configureAdapter6(luid, prefix6, cfg.dns6, tunnelRoutesAround(routes6, cfg.excludePrefixes, local, netip.IPv6Unspecified())); err != nil {
 			return err
 		}
 	}

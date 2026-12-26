@@ -34,7 +34,10 @@ public sealed class PersistentLockdown(string markerPath, Func<bool> clear)
         // Without persistence the helper removes old filters before it reports
         // ready, or says that it could not. A failed attempt says nothing about filters that were already
         // there: a declined prompt means it never ran.
-        var gone = !outcome.HelperDied && (outcome.Result.Ok ? !persist : !alreadyArmed);
+        // One that is up and could not look put none in either.
+        var gone = outcome.HelperDied
+            ? outcome.Result.Ok && !alreadyArmed
+            : outcome.Result.Ok ? !persist : !alreadyArmed;
         if (gone) Forget();
         return outcome.Result;
     }

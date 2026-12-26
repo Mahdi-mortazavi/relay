@@ -63,5 +63,8 @@ public sealed class WindowsAppTests(ITestOutputHelper output)
         // app's pipe, brought up a real adapter, and answered on the same pipe.
         Assert.Equal("ERR_WG_NO_HANDSHAKE", Read("ErrorCode"));
         Assert.Empty(System.Diagnostics.Process.GetProcessesByName("relaywg-client"));
+        // It looked for a phone on a cable too, and the adb server that started keeps this
+        // program's output open, which the workflow step waits for.
+        foreach (var adb in System.Diagnostics.Process.GetProcessesByName("adb")) adb.Kill();
     }
 }

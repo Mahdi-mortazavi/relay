@@ -10,6 +10,7 @@ import android.system.OsConstants
 import java.io.IOException
 import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.Inet6Address
 
 /** Whether a VPN transport is currently active on the phone (for the NO_VPN_ACTIVE advisory). */
 object VpnStatus {
@@ -51,11 +52,18 @@ object VpnStatus {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
         if (!isRelayInsideVpn(context)) return false
-        val routes = cm.activeNetwork?.let(cm::getLinkProperties)?.routes ?: return false
+        val link = cm.activeNetwork?.let(cm::getLinkProperties) ?: return false
+        val routes = link.routes
+        // Of any type: a VPN that shuts IPv6 off has an unreachable route here.
+        val everything = routes.map { it.destination }.filter { it.prefixLength == 0 }
         return isolates(
             sdk = Build.VERSION.SDK_INT,
             kernel = System.getProperty("os.version").orEmpty(),
-            takesEverything = routes.any { it.isDefaultRoute && it.destination.address is Inet4Address },
+            takesIpv4 = everything.any { it.address is Inet4Address },
+            takesIpv6 = everything.any { it.address is Inet6Address },
+            // Android's own VPN types are let off, or cannot be told apart from the ones
+            // that are. An app's VpnService always gets a "tun" interface; theirs differ.
+            ownedByAnApp = link.interfaceName?.startsWith("tun") == true,
             leavesSomeOut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 routes.any { it.type == RouteInfo.RTN_THROW },
             mayGoAround = { !isHeldInside(cm) },
@@ -66,10 +74,13 @@ object VpnStatus {
     internal fun isolates(
         sdk: Int,
         kernel: String,
-        takesEverything: Boolean,
+        takesIpv4: Boolean,
+        takesIpv6: Boolean,
+        ownedByAnApp: Boolean,
         leavesSomeOut: Boolean,
         mayGoAround: () -> Boolean,
-    ): Boolean = canFilterByApp(sdk, kernel) && takesEverything && !leavesSomeOut && !mayGoAround()
+    ): Boolean = canFilterByApp(sdk, kernel) && ownedByAnApp &&
+        takesIpv4 && takesIpv6 && !leavesSomeOut && !mayGoAround()
 
     /**
      * The filter is an eBPF program. Android 13 does not run without one; before that
