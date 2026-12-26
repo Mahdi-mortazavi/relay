@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import androidx.core.app.ServiceCompat
 import io.relay.app.MainActivity
 import io.relay.app.core.ConnectionState
@@ -58,8 +57,11 @@ import java.security.SecureRandom
 
 /**
  * Foreground service owning the WireGuard endpoint (ADR-0003, ADR-0009). Runs with a
- * persistent notification from the first frame; holds a partial WakeLock only
- * while at least one client is transferring.
+ * persistent notification from the first frame.
+ *
+ * What it says is [SharingNotification]'s, the way out is [RouteKeeper]'s, and
+ * whether a PC is there is [PeerWatch]'s. The address, the helper, the cable
+ * and the pairing port stay here together: they change under one lock.
  */
 class SharingService : Service() {
 
@@ -87,11 +89,18 @@ class SharingService : Service() {
      * See /shared/pairing-beacon.md -- the code selects, the human consents.
      */
     private val clientGate get() = ConnectionRepository.clientGate
-    private var wakeLock: PowerManager.WakeLock? = null
-    private var lastTrafficPush = 0L
     private var currentHost: String? = null
     private var hotspotWatcher: Job? = null
-    private var peerWatcher: Job? = null
+
+    private val peers by lazy {
+        PeerWatch(
+            this, settings, scope,
+            onTick = ::tendCable,
+            lan = { lan },
+            path = ::pcPath,
+            wifiDirect = { wifiDirectLink },
+        )
+    }
 
     /** Where the PC's traffic goes, decided while sharing. See [RouteChoice]. */
     private val routes by lazy {
@@ -121,26 +130,7 @@ class SharingService : Service() {
     @Volatile
     private var cableOpen = false
 
-    /** Whether a connected PC is on the cable, as [startPeerWatcher] last saw it. */
-    @Volatile
-    private var pcOnCable = false
     private var qrHasIpv6 = false
-
-    /**
-     * When a PC last took a configuration, which is when a handshake starts
-     * being owed. Written on the pairing server's accept thread and read by the
-     * peer watcher's coroutine, hence volatile. See [HandshakeWatch].
-     */
-    @Volatile
-    private var configuredAtMs: Long? = null
-
-    /**
-     * Whether a PC has already taken a configuration and left the tunnel
-     * unanswered this session. Half of what the beacon's `blocked` field is
-     * built from; the other half is the lockdown setting, read fresh each time.
-     */
-    @Volatile
-    private var pcWentUnanswered = false
 
     /**
      * What the beacon should say about this phone's replies, asked once per
@@ -155,7 +145,7 @@ class SharingService : Service() {
         VpnLockdown.blockedValue(
             // Lockdown does not reach the helper, so it is no ground to turn a PC away.
             if (lan != null) VpnLockdown.State.OFF else VpnLockdown.read(this),
-            pcWentUnanswered,
+            peers.pcWentUnanswered,
         )
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -470,7 +460,7 @@ class SharingService : Service() {
         )
         if (!standOnTheLan(host, keys.endpointPort)) startPairingServer()
         tendCable(forwarder)
-        startPeerWatcher(forwarder)
+        peers.start(forwarder)
         routes.start(forwarder)
 
         val transport = when {
@@ -664,12 +654,12 @@ class SharingService : Service() {
                 val keys = wgKeys
                 val host = currentHost
                 // A PC only reaches this line because someone pressed Connect on
-                // it, so from this instant a handshake is owed. [startPeerWatcher]
+                // it, so from this instant a handshake is owed. [PeerWatch]
                 // holds the other half of the check: if none arrives within
                 // HandshakeWatch.GRACE_MS, replies are not leaving this phone,
                 // and that is an observation rather than the prediction this
                 // used to raise a banner on. See [HandshakeWatch].
-                configuredAtMs = System.currentTimeMillis()
+                peers.configured()
                 // Log-only, for the same reason as the one at start-up: the probe
                 // has been seen to say "swallowed" on a link that then carried a
                 // pairing and 35 MB of traffic, so it is worth having in a report
@@ -732,123 +722,6 @@ class SharingService : Service() {
     }
 
     /**
-     * Turns the tunnel's handshake into the "a PC is here" signal that drives
-     * the screen, the wake lock and the notification.
-     *
-     * There is nothing else to count. Its endpoint is a UDP port, which answers
-     * identically whether or not a laptop is behind it, so without this the
-     * phone would say "waiting for a PC" through an entire download. WireGuard
-     * itself provides the answer: a peer that is really there rekeys, and the
-     * client's 25-second keepalive keeps that happening even while idle.
-     */
-    private fun startPeerWatcher(forwarder: WgForwarder) {
-        peerWatcher?.cancel()
-        peerWatcher = scope.launch {
-            var lastCount = 0
-            var saidNoReply = false
-            var sayFailedAt = FAILED_DIALS_WORTH_SAYING
-            var raised: WarningCode? = null
-            while (isActive) {
-                delay(PEER_POLL_MS)
-                tendCable(forwarder)
-                val nowSec = System.currentTimeMillis() / 1000
-                val peers = EndpointStats.peers(forwarder.peersStatsJson()).map { peer ->
-                    // The helper's PCs all reach the endpoint from loopback.
-                    val port = peer.endpoint.removePrefix("127.0.0.1:").toIntOrNull()
-                    val pc = port?.let { lan?.pcBehind(it) }
-                    if (pc == null) peer else peer.copy(endpoint = pc)
-                }
-                val handshake = peers.maxOfOrNull { it.lastHandshake } ?: forwarder.lastHandshakeUnix()
-                val age = nowSec - handshake
-
-                val noReply = HandshakeWatch.replyLost(
-                    configuredAtMs = configuredAtMs,
-                    lastHandshakeUnix = handshake,
-                    nowMs = System.currentTimeMillis(),
-                )
-                pcWentUnanswered = noReply
-                if (noReply != saidNoReply) {
-                    saidNoReply = noReply
-                    if (noReply) {
-                        val lockdown = VpnLockdown.read(this@SharingService)
-                        val code = VpnLockdown.warningFor(lockdown)
-                        raised = code
-                        ConnectionRepository.setWarning(code, true)
-                        LocalLog.warn(
-                            LocalLog.Area.TUNNEL,
-                            "A PC took the settings and the tunnel never handshaked; " +
-                                "replies are not leaving this phone",
-                            "waited_s" to (HandshakeWatch.GRACE_MS / 1000).toString(),
-                            "vpn" to VpnStatus.isVpnActive(this@SharingService).toString(),
-                            "lockdown" to VpnLockdown.describe(lockdown),
-                            "shown" to code.name,
-                        )
-                    } else {
-                        raised?.let { ConnectionRepository.setWarning(it, false) }
-                        raised = null
-                    }
-                }
-
-                val alive = peers.filter { it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS }
-                // The helper's PCs were given their own address above.
-                pcOnCable = alive.any { it.endpoint.startsWith("127.") }
-                val activePeers = if (peers.isNotEmpty()) {
-                    alive.size
-                } else {
-                    if (handshake > 0 && age in 0..PEER_ALIVE_SECONDS) 1 else 0
-                }
-                if (activePeers != lastCount) {
-                    val prev = lastCount
-                    lastCount = activePeers
-                    if (prev == 0 || activePeers == 0) {
-                        onClientsChanged(activePeers)
-                    } else {
-                        ConnectionRepository.dispatch("clientCountChanged") { current ->
-                            (current as ConnectionState.Connected).copy(clientCount = activePeers)
-                        }
-                    }
-                }
-
-                // For the report of a PC that is connected and has no internet: this
-                // is the phone's side failing, not the tunnel.
-                val failed = forwarder.failedDials()
-                if (failed >= sayFailedAt) {
-                    sayFailedAt = failed * 2
-                    LocalLog.warn(
-                        LocalLog.Area.TUNNEL, "This phone could not open some of the PC's connections",
-                        "failed" to failed.toString(),
-                        "from_pc_bytes" to forwarder.bytesReceived().toString(),
-                        "to_pc_bytes" to forwarder.bytesSent().toString(),
-                        "internet" to VpnStatus.describeInternet(this@SharingService),
-                    )
-                }
-
-                val flows = EndpointStats.flows(forwarder.activeFlowsJson())
-                ConnectionRepository.setTelemetry(
-                    ConnectionRepository.LiveTelemetry(
-                        peers = peers,
-                        flows = flows,
-                        quotaUsedBytes = forwarder.quotaUsedBytes(),
-                        quotaLimitBytes = settings.quotaMb * 1024L * 1024L,
-                        quotaExceeded = forwarder.quotaExceeded(),
-                        path = pcPath(),
-                        pcOnCable = pcOnCable,
-                        lanHelper = lan != null,
-                        wifiDirect = wifiDirectLink?.state?.value ?: WifiDirectLink.State.Inactive,
-                    ),
-                )
-
-                if (activePeers > 0) {
-                    onTraffic(
-                        bytesUp = forwarder.bytesReceived(),
-                        bytesDown = forwarder.bytesSent(),
-                    )
-                }
-            }
-        }
-    }
-
-    /**
      * Watches for the hotspot interface disappearing while sharing and drives
      * the bounded reconnect policy (ADR-0007): a brief drop is absorbed
      * silently; only exhausting the budget surfaces HOTSPOT_LOST.
@@ -905,7 +778,7 @@ class SharingService : Service() {
                     continue
                 }
                 // The PC is not on the link that went away.
-                if (pcOnCable) continue
+                if (peers.pcOnCable) continue
                 if (!runReconnect()) return@launch // exhausted → Error, stop watching
             }
         }
@@ -935,7 +808,7 @@ class SharingService : Service() {
         ConnectionRepository.annotateReconnecting(true)
         for ((attempt, wait) in ReconnectPolicy.attemptDelaysMs.withIndex()) {
             delay(wait)
-            if (pcOnCable) {
+            if (peers.pcOnCable) {
                 ConnectionRepository.annotateReconnecting(false)
                 return true
             }
@@ -1103,13 +976,11 @@ class SharingService : Service() {
         // Full Mode: stop watching before stopping the endpoint, or the next
         // tick reads a torn-down session and pushes a state change after the
         // service has already said it is idle.
-        peerWatcher?.cancel()
-        peerWatcher = null
+        peers.cancel()
         routes.stop()
         AdbBridge.stop(wgForwarder)
         cableWanted = false
         cableOpen = false
-        pcOnCable = false
         cableUntilNetwork = false
         wifiDirectLink?.stopGroup()
         wifiDirectLink = null
@@ -1121,74 +992,8 @@ class SharingService : Service() {
         peerPool = null
         endpointSettings.forget()
         currentHost = null
-        configuredAtMs = null
-        pcWentUnanswered = false
-        releaseWakeLock()
+        peers.reset()
         ConnectionRepository.clearWarnings()
-    }
-
-    // --- what the tunnel reports ---------------------------------------------
-
-    /**
-     * The peer arriving or leaving, as [startPeerWatcher] observes it.
-     *
-     * Plain methods rather than a listener interface: there was one
-     * implementation of it and one caller, and the interface only existed
-     * because a separate class used to raise these.
-     */
-    private fun onClientsChanged(devices: Int) {
-        LocalLog.info(
-            LocalLog.Area.TUNNEL, "Connected client count changed",
-            "clients" to devices.toString(),
-        )
-        if (devices > 0) {
-            acquireWakeLock()
-            ConnectionRepository.dispatch("clientConnected") { current ->
-                val advertising = current as ConnectionState.Advertising
-                ConnectionState.Connected(
-                    advertising.payload,
-                    advertising.typedCode,
-                    advertising.shortCode,
-                    devices,
-                )
-            }
-            ConnectionRepository.dispatch("clientCountChanged") { current ->
-                (current as ConnectionState.Connected).copy(clientCount = devices)
-            }
-        } else {
-            releaseWakeLock()
-            ConnectionRepository.dispatch("lastClientDisconnected") { current ->
-                val connected = current as ConnectionState.Connected
-                ConnectionState.Advertising(connected.payload, connected.typedCode, connected.shortCode)
-            }
-        }
-    }
-
-    private fun onTraffic(bytesUp: Long, bytesDown: Long) {
-        // Throttle: at most one state push per second.
-        val now = System.currentTimeMillis()
-        if (now - lastTrafficPush < 1000) return
-        lastTrafficPush = now
-        ConnectionRepository.dispatch("clientCountChanged") { current ->
-            (current as ConnectionState.Connected).copy(bytesUp = bytesUp, bytesDown = bytesDown)
-        }
-    }
-
-    // --- wake lock (held only during active transfer, ADR-0003) --------------
-
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "relay:transfer")
-            .apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-    }
-
-    private fun releaseWakeLock() {
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
     }
 
     companion object {
@@ -1203,12 +1008,6 @@ class SharingService : Service() {
         const val EXTRA_CLIENT_ADDRESS = "io.relay.app.extra.CLIENT_ADDRESS"
         const val EXTRA_PROMPT_ID = "io.relay.app.extra.PROMPT_ID"
         const val HOTSPOT_POLL_MS = 2000L
-        const val PEER_POLL_MS = 1000L
-
-        /** A few failures are ordinary: hosts that are not there. */
-        const val FAILED_DIALS_WORTH_SAYING = 20L
-
-        const val PEER_ALIVE_SECONDS = 180L
 
         fun start(context: Context) {
             context.startForegroundService(
