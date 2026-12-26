@@ -6,14 +6,15 @@ import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.WarningCode
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
+import io.relay.app.service.HelperSetupService
 import io.relay.app.service.InstallSource
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -60,8 +61,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val telemetry: StateFlow<ConnectionRepository.LiveTelemetry> = ConnectionRepository.telemetry
     val preFlight: StateFlow<VpnPreFlight.Report?> = ConnectionRepository.preFlight
     val logs: StateFlow<List<LocalLog.Entry>> = LocalLog.entries
-
-    val accelCapabilities: AccelHelper.Capabilities by lazy { AccelHelper.probe() }
 
     private val _customDns = MutableStateFlow(settings.customDns)
     val customDns: StateFlow<String> = _customDns.asStateFlow()
@@ -157,6 +156,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settings.lanHelper = enabled
         _lanHelper.value = enabled
         if (enabled) ShizukuLink.requestPermission()
+    }
+
+    private val _ownHelper = MutableStateFlow(settings.ownHelper == OwnHelper.Consent.ALLOWED)
+    val ownHelper: StateFlow<Boolean> = _ownHelper.asStateFlow()
+
+    init {
+        // The answer to a PC's question changes it from outside this screen.
+        viewModelScope.launch {
+            OwnHelper.consent.collect { _ownHelper.value = settings.ownHelper == OwnHelper.Consent.ALLOWED }
+        }
+    }
+
+    /** Turning it off also ends what is waiting for Relay as the shell (ADR-0017). */
+    fun setOwnHelper(enabled: Boolean) {
+        settings.ownHelper = if (enabled) OwnHelper.Consent.ALLOWED else OwnHelper.Consent.DENIED
+        _ownHelper.value = enabled
+        if (!enabled) {
+            HelperSetupService.cancel(getApplication())
+            OwnHelper.dismiss()
+        }
     }
 
     fun refreshPreFlight() {

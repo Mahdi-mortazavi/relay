@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,10 +55,12 @@ import androidx.compose.ui.unit.dp
 import android.text.format.DateUtils
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
+import io.relay.app.net.lan.LocalAdb
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
+import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -84,7 +87,6 @@ internal fun AdvancedSection(
     trustedDevices: List<TrustedDevice>,
     onRemoveTrusted: (String) -> Unit,
     onClearTrusted: () -> Unit,
-    accelCapabilities: AccelHelper.Capabilities = AccelHelper.Capabilities(false, false),
     customDns: String = "1.1.1.1",
     onSetCustomDns: (String) -> Unit = {},
     dohUrl: String = "",
@@ -104,8 +106,11 @@ internal fun AdvancedSection(
     onRemoveInboundForward: (String, Int) -> Unit = { _, _ -> },
     adbBridgeEnabled: Boolean = true,
     onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
+    ownHelper: Boolean = false,
+    onSetOwnHelper: (Boolean) -> Unit = {},
     lanHelper: Boolean = false,
     onSetLanHelper: (Boolean) -> Unit = {},
+    onStartHelperHere: () -> Unit = {},
     shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
     telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
 ) {
@@ -342,11 +347,13 @@ internal fun AdvancedSection(
                     onRemoveInboundForward = onRemoveInboundForward,
                     adbBridgeEnabled = adbBridgeEnabled,
                     onSetAdbBridgeEnabled = onSetAdbBridgeEnabled,
+                    ownHelper = ownHelper,
+                    onSetOwnHelper = onSetOwnHelper,
                     lanHelper = lanHelper,
                     onSetLanHelper = onSetLanHelper,
+                    onStartHelperHere = onStartHelperHere,
                     shizuku = shizuku,
                     telemetry = telemetry,
-                    accelCapabilities = accelCapabilities,
                 )
 
                 // Appearance
@@ -533,11 +540,13 @@ private fun PowerUserControls(
     onRemoveInboundForward: (String, Int) -> Unit,
     adbBridgeEnabled: Boolean,
     onSetAdbBridgeEnabled: (Boolean) -> Unit,
+    ownHelper: Boolean,
+    onSetOwnHelper: (Boolean) -> Unit,
     lanHelper: Boolean,
     onSetLanHelper: (Boolean) -> Unit,
+    onStartHelperHere: () -> Unit,
     shizuku: ShizukuLink.State,
     telemetry: ConnectionRepository.LiveTelemetry,
-    accelCapabilities: AccelHelper.Capabilities,
 ) {
     val glass = LocalGlass.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -568,11 +577,14 @@ private fun PowerUserControls(
         Column {
             Text(stringResource(R.string.power_doh_label), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 PresetChip(stringResource(R.string.power_doh_off), dohUrl.isBlank()) { onSetDohUrl("") }
-                PresetChip("CF", dohUrl == Settings.DOH_CLOUDFLARE) { onSetDohUrl(Settings.DOH_CLOUDFLARE) }
-                PresetChip("Google", dohUrl == Settings.DOH_GOOGLE) { onSetDohUrl(Settings.DOH_GOOGLE) }
-                PresetChip("Quad9", dohUrl == Settings.DOH_QUAD9) { onSetDohUrl(Settings.DOH_QUAD9) }
+                PresetChip(stringResource(R.string.power_doh_cloudflare), dohUrl == Settings.DOH_CLOUDFLARE) { onSetDohUrl(Settings.DOH_CLOUDFLARE) }
+                PresetChip(stringResource(R.string.power_doh_google), dohUrl == Settings.DOH_GOOGLE) { onSetDohUrl(Settings.DOH_GOOGLE) }
+                PresetChip(stringResource(R.string.power_doh_quad9), dohUrl == Settings.DOH_QUAD9) { onSetDohUrl(Settings.DOH_QUAD9) }
             }
             Spacer(Modifier.height(6.dp))
             BasicTextField(
@@ -611,12 +623,22 @@ private fun PowerUserControls(
             color = glass.textTertiary,
         )
 
+        if (OwnHelper.supported) {
+            ToggleOptionChip(stringResource(R.string.own_helper_toggle), ownHelper, onSetOwnHelper)
+            Text(
+                stringResource(if (telemetry.ownHelper) R.string.own_helper_active else R.string.own_helper_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = glass.textTertiary,
+            )
+            if (LocalAdb.supported && WgForwarderProvider.isAvailable) HelperOnThisPhone(ownHelper, onStartHelperHere)
+        }
+
         ToggleOptionChip(stringResource(R.string.lan_helper_toggle), lanHelper, onSetLanHelper)
         Text(
             stringResource(
                 when {
                     !lanHelper -> R.string.lan_helper_hint
-                    telemetry.lanHelper -> R.string.lan_helper_active
+                    telemetry.lanHelper && !telemetry.ownHelper -> R.string.lan_helper_active
                     shizuku == ShizukuLink.State.READY -> R.string.lan_helper_ready
                     shizuku == ShizukuLink.State.NEEDS_PERMISSION -> R.string.lan_helper_needs_permission
                     shizuku == ShizukuLink.State.ROOT -> R.string.lan_helper_root
@@ -694,22 +716,6 @@ private fun PowerUserControls(
                     }
                 }
             }
-        }
-
-        // Root / Kernel diagnostics
-        Column {
-            Text(stringResource(R.string.power_accel_label), style = MaterialTheme.typography.labelSmall, color = glass.textSecondary)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                stringResource(
-                    R.string.power_accel_status,
-                    stringResource(if (accelCapabilities.suAvailable) R.string.power_yes else R.string.power_no),
-                    stringResource(if (accelCapabilities.kernelWireguardAvailable) R.string.power_yes else R.string.power_no),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = glass.textTertiary,
-            )
         }
     }
 }

@@ -9,7 +9,7 @@ import io.relay.app.core.WarningCode
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnStatus
 import io.relay.app.net.WifiDirectLink
-import io.relay.app.net.lan.ShizukuLink
+import io.relay.app.net.lan.LanSession
 import io.relay.app.net.wg.WgForwarder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +31,7 @@ class PeerWatch(
     private val settings: Settings,
     private val scope: CoroutineScope,
     private val onTick: (WgForwarder) -> Unit,
-    private val lan: () -> ShizukuLink.Session?,
+    private val lan: () -> LanSession?,
     private val path: () -> PcPath,
     private val wifiDirect: () -> WifiDirectLink?,
     private val cable: () -> Boolean,
@@ -190,6 +190,7 @@ class PeerWatch(
                         path = path(),
                         pcOnCable = pcOnCable,
                         lanHelper = lan() != null,
+                        ownHelper = lan()?.own == true,
                         wifiDirect = wifiDirect()?.state?.value ?: WifiDirectLink.State.Inactive,
                     ),
                 )

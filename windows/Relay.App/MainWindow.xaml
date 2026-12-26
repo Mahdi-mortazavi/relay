@@ -247,7 +247,7 @@
                            HorizontalAlignment="Center" />
                 <TextBlock x:Name="ConnectedFeaturesText" Style="{StaticResource CaptionText}"
                            Foreground="{StaticResource LabelTertiary}"
-                           HorizontalAlignment="Center"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                            Visibility="Collapsed" />
 
                 <!-- What the tunnel is carrying, from the adapter's own
@@ -320,6 +320,9 @@
                            Margin="4,0,4,0" />
                 <Button x:Name="ErrorPrimaryButton" Style="{StaticResource PrimaryButton}"
                         Margin="0,8,0,0" Click="OnErrorPrimaryClick" />
+                <!-- Pairing works through a kill switch that is still on, so it need not come off first. -->
+                <Button x:Name="ErrorCodeButton" Style="{StaticResource QuietButton}"
+                        Click="OnErrorCodeClick" />
                 <Button x:Name="ErrorDismissButton" Style="{StaticResource QuietButton}"
                         Click="OnDismissClick" />
             </StackPanel>

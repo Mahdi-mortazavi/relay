@@ -114,18 +114,30 @@ On Windows, `Kill switch on — …` at connect and `The phone stopped answering
 kill switch holding traffic` mean the laptop's internet was deliberately held,
 not broken.
 
-## Whether the Shizuku helper stood in
+## Whether a helper stood in
 
-With **Use Shizuku when a VPN blocks the PC** on, one of these follows the endpoint
-coming up (ADR-0013):
+With **Use Shizuku when a VPN blocks the PC** on (ADR-0013), or once a PC has started
+Relay's own helper (ADR-0017), one of these follows the endpoint coming up, or comes
+later when the helper does:
 
 | Line | Meaning |
 |---|---|
-| `LAN helper carries the PC's packets` | The PC talks to the helper. `Reply path checked` is about Relay's own sockets and says nothing about this session |
+| `LAN helper carries the PC's packets` | The PC talks to the helper. `started_by` is `relay` for Relay's own, or `shizuku`. `Reply path checked` is about Relay's own sockets and says nothing about this session |
 | `LAN helper not running; Relay answers the PC itself` | `shizuku` says why: `NOT_RUNNING`, `ROOT`, `NEEDS_PERMISSION`. `READY` means Shizuku was there but the helper did not start, or could not take the ports |
-| `LAN helper is gone; Relay answers the PC itself` | It ended mid-session, usually because Shizuku stopped. Under a strict VPN the PC is now cut off |
+| `LAN helper is gone; Relay answers the PC itself` | `why` says whether it ended, was turned off, or had no VPN left to get past. If it ended under a strict VPN, the PC is cut off until it is back |
 
-No line at all means the switch was off.
+No line at all means that neither was asked for, or that Relay's own is allowed and
+nothing on the phone was there to start it: plug the phone into the PC once more, or start
+it on the phone.
+
+`Starting the helper on this phone` follows someone who does that (ADR-0018). `step` is
+what they were being asked: `DEVELOPER`, `WIFI`, `SWITCHES`, `PAIR`, `CODE`, `WRONG_CODE`,
+or `FAILED`. `ended` is `READY`, or `without it` when they stopped or ten minutes passed.
+A long `SWITCHES` with both switches on means that Android announced no port.
+
+In the Windows log, `The phone's helper was not started: …` gives the phone's answer
+([pairing-beacon.md](../shared/pairing-beacon.md), "Relay's own helper"), and `The phone's
+helper stands at …` the address the PC then uses.
 
 ## Checking whether anything crosses the tunnel
 

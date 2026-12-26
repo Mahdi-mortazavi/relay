@@ -48,11 +48,11 @@ import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
@@ -93,6 +93,10 @@ fun HomeScreen(
      * could not prove the one it sent.
      */
     pendingClientCanTrust: Boolean = false,
+    /** A PC on the cable that asks to start Relay's own helper, or null (ADR-0017). */
+    helperQuestion: OwnHelper.Question? = null,
+    ownHelper: Boolean = false,
+    onSetOwnHelper: (Boolean) -> Unit = {},
     onApproveClientAlways: () -> Unit = {},
     /** The computers the person chose "Always allow" for, most recent first. */
     trustedDevices: List<TrustedDevice> = emptyList(),
@@ -118,7 +122,6 @@ fun HomeScreen(
     currentRoute: RouteChoice.Route? = null,
     telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
     preFlight: VpnPreFlight.Report? = null,
-    accelCapabilities: AccelHelper.Capabilities = AccelHelper.Capabilities(false, false),
     customDns: String = "1.1.1.1",
     onSetCustomDns: (String) -> Unit = {},
     dohUrl: String = "",
@@ -140,6 +143,7 @@ fun HomeScreen(
     onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
     lanHelper: Boolean = false,
     onSetLanHelper: (Boolean) -> Unit = {},
+    onStartHelperHere: () -> Unit = {},
     shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
     onStartAdbBridge: () -> Unit = {},
     onStartWifiDirect: () -> Unit = {},
@@ -170,7 +174,7 @@ fun HomeScreen(
             WarningBanners(warnings - WarningCode.BATTERY_UNRESTRICTED_DENIED, onDismissWarning, onOpenVpnSettings)
 
             if (telemetry.path == PcPath.NONE || preFlight?.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN) {
-                PreFlightBanner(isLockdown = telemetry.path == PcPath.NONE, onOpenVpnSettings = onOpenVpnSettings)
+                PreFlightBanner(vpnBlocksPc = telemetry.path == PcPath.NONE, onOpenVpnSettings = onOpenVpnSettings)
             }
 
             updateTransition(targetState = state, label = "state").Crossfade(
@@ -242,7 +246,6 @@ fun HomeScreen(
                 proxyScan, onScanForProxy, onUseFoundProxy,
                 automaticRoute, onSetAutomaticRoute, currentRoute,
                 trustedDevices, onRemoveTrusted, onClearTrusted,
-                accelCapabilities,
                 customDns, onSetCustomDns,
                 dohUrl, onSetDohUrl,
                 tetherTtl65, onSetTetherTtl65,
@@ -252,7 +255,8 @@ fun HomeScreen(
                 quotaMb, onSetQuotaMb,
                 inboundForwardsSpec, onAddInboundForward, onRemoveInboundForward,
                 adbBridgeEnabled, onSetAdbBridgeEnabled,
-                lanHelper, onSetLanHelper, shizuku,
+                ownHelper, onSetOwnHelper,
+                lanHelper, onSetLanHelper, onStartHelperHere, shizuku,
                 telemetry,
             )
         }
@@ -267,6 +271,8 @@ fun HomeScreen(
                 onAnswer = onApproveClient,
                 onAlways = onApproveClientAlways,
             )
+        } else if (helperQuestion != null) {
+            HelperDialog(helperQuestion.pc) { OwnHelper.answer(helperQuestion, it) }
         }
     }
 }

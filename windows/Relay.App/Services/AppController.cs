@@ -46,8 +46,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// <summary>Counts opens and closes, so an open that finishes after a close is dropped.</summary>
     private int _cableTurn;
 
-    /// <summary>Counts disconnects, so an attempt can tell that it was cancelled.</summary>
-    private int _disconnects;
+    /// <summary>Cancelled by a disconnect, so the attempt it belongs to stops waiting for the phone.</summary>
+    private CancellationTokenSource _attempt = new();
     private readonly object _gate = new();
     private readonly object _sessionLock = new(); // serializes all _session IO
     private CancellationTokenSource? _supervisor;
@@ -106,6 +106,59 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             }
         }
         return result;
+    }
+
+    /// <summary>One start at a time: a second would end the first one's.</summary>
+    private readonly SemaphoreSlim _helperTurn = new(1);
+
+    /// <summary>
+    /// Has the phone on the cable start Relay's own helper, when a VPN there keeps this
+    /// PC out of the network (ADR-0017). It may ask the person, for up to a minute.
+    /// Returns where the helper stands, and whether this PC reaches it there; null without one.
+    /// </summary>
+    public async Task<(string Host, int Port, bool Reachable)?> StartHelperAsync(string serial, string? host = null)
+    {
+        await _helperTurn.WaitAsync();
+        try
+        {
+            var said = await Task.Run(() => _cable.StartHelper(serial, Environment.MachineName, host));
+            LocalLog.Add(said.Host is null
+                ? $"The phone's helper was not started: {said.Answer}"
+                : $"The phone's helper stands at {said.Host}:{said.Port}");
+            if (said.Host is null) return null;
+            // It may stand on a network this PC is not on.
+            var reachable = await Task.Run(() => Answers(said.Host, AdbCable.PhonePairingPort));
+            if (!reachable) LocalLog.Add("This PC cannot reach it on the network; staying on the cable");
+            return (said.Host, said.Port, reachable);
+        }
+        finally
+        {
+            _helperTurn.Release();
+        }
+    }
+
+    /// <summary>
+    /// The same for a phone that says it is blocked, if it happens to be on the cable.
+    /// Starts no adb server. False when the phone is not there, so it was not asked.
+    /// </summary>
+    public async Task<bool> HelpBlockedPhoneAsync(string model, string host)
+    {
+        if (await Task.Run(() => _cable.FindReady(model)) is not { } phone) return false;
+        await StartHelperAsync(phone.Serial, host);
+        return true;
+    }
+
+    private static bool Answers(string host, int port)
+    {
+        try
+        {
+            using var client = new System.Net.Sockets.TcpClient(System.Net.Sockets.AddressFamily.InterNetwork);
+            return client.ConnectAsync(host, port).Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (AggregateException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -251,7 +304,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// <summary>Rollback with verification (AC1.4); state reflects the outcome truthfully.</summary>
     public async Task DisconnectAsync()
     {
-        Interlocked.Increment(ref _disconnects);
+        Volatile.Read(ref _attempt).Cancel();
         try
         {
             await StopSessionAsync();
@@ -353,8 +406,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (!Dispatch("start", payload)) return;
         CableError = null;
-        var disconnects = Volatile.Read(ref _disconnects);
-        bool Cancelled() => Volatile.Read(ref _disconnects) != disconnects;
+        var attempt = new CancellationTokenSource();
+        Volatile.Write(ref _attempt, attempt);
+        bool Cancelled() => attempt.IsCancellationRequested;
 
         var overCable = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
             || payload.Host == "127.0.0.1";
@@ -382,13 +436,14 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         var starting = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            started = await TunnelConnectLocked(payload.Wg, payload.Host, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
+            started = await TunnelConnectLocked(payload.Wg, payload.Host, attempt.Token, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
 
             // The keys are good and the network is what failed, so the same keys go
-            // over the cable: the phone does not have to ask again.
-            if (started.ErrorCode == "ERR_WG_NO_HANDSHAKE" && !overCable && payload.Name is { } name && !Cancelled())
+            // over the cable: the phone does not have to ask again. Another phone there
+            // cannot answer them, so one without a name (the long code) is tried too.
+            if (started.ErrorCode == "ERR_WG_NO_HANDSHAKE" && !overCable && !Cancelled())
             {
-                var opened = await OpenCableAsync(name);
+                var opened = await OpenCableAsync(payload.Name);
                 CableError = opened.ErrorCode;
                 if (opened.Link is { } link && !Cancelled())
                 {
@@ -396,7 +451,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                     payload = payload with { Host = "127.0.0.1", Transport = QrPayload.TransportAdb };
                     lock (_gate) { if (StateName == "Preparing") Payload = payload; }
                     SetTryingCable(true);
-                    started = await TunnelConnectLocked(payload.Wg!, payload.Host, link.TunnelEndpoint);
+                    started = await TunnelConnectLocked(payload.Wg!, payload.Host, attempt.Token, link.TunnelEndpoint);
                 }
             }
         }
@@ -412,10 +467,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (Cancelled())
         {
-            // Disconnect owns the state from here. It may have looked before there
-            // was a tunnel to stop.
-            try { await TunnelDisconnectLocked(); } catch { }
-            await CloseCableAsync();
+            // Disconnect owns the state, the tunnel and the cable from here. Another
+            // attempt may be up by now, and stopping "the tunnel" would stop that one.
             return;
         }
         if (!started.Ok)
@@ -660,6 +713,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     private Task<WgTunnelSession.Result> TunnelConnectLocked(
         WgParams wg,
         string host,
+        CancellationToken cancel,
         string? wgTcpBridgeEndpoint = null) =>
         Task.Run(() =>
         {
@@ -694,7 +748,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                         hold,
                         exclusions with { PersistKillSwitch = persist },
                         wgTcpBridgeEndpoint,
-                        emitStats: true);
+                        emitStats: true,
+                        cancel);
                     return new(result, _tunnel.HelperDied);
                 });
             }

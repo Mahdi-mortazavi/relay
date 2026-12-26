@@ -92,6 +92,7 @@ if a platform behaves differently. Not measured on a real phone.
 |---|---|---|---|---|
 | Takes the default route (`0.0.0.0/0`) | **dropped before Relay sees it** | — | — | — |
 | Lockdown | **dropped before Relay sees it** | — | — | — |
+| Takes the IPv4 default route, with an IPv6 address of its own and no IPv6 route | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Covers everything as `0.0.0.0/1` + `128.0.0.0/1` | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Takes the default route and calls `allowBypass` | arrives | goes into the VPN | reaches the PC | reaches the PC |
 | Leaves the LAN out (its routes skip it, or `excludeRoute` on Android 13+) | arrives | reaches the PC | reaches the PC | reaches the PC |
@@ -147,6 +148,24 @@ That last link is a virtual pair, not a real hotspot or cable. No real phone and
 no real VPN app was measured, so this is not a promise about either. Port
 forwards into the PC do not go through the helper, and the VPN still blocks them.
 
+### Relay's own helper (ADR-0017)
+
+The same part of Relay, without Shizuku. The Windows app starts it over the USB cable,
+after the person allows it once on the phone. Then the cable can come out. It needs
+Android 10, USB debugging, adb on the PC, and the cable once after each restart of the
+phone and after each update of Relay. It runs only while Relay shares inside a VPN.
+
+`.github/scripts/own-helper-e2e.sh` measures it on the two emulators with the Windows
+app's own code. The PC cannot pair before, and gets an answer through the VPN after, under
+a default-route VPN and under lockdown. "The cable comes out" there means that the adb
+server was stopped: no real cable, phone or VPN app was measured.
+
+On Android 11 and later the same helper can be started on the phone, with no PC and no cable
+([ADR-0018](adr/0018-own-helper-started-on-the-phone.md)): Advanced → "Start on this phone".
+It needs a Wi-Fi network while it starts, because Android turns on wireless debugging only
+then, and USB debugging has to stay on. `.github/scripts/phone-start-e2e.sh` measures it on
+the two emulators, under the same VPN and lockdown.
+
 ### The USB cable (ADR-0014)
 
 `adb forward` ends on the phone's loopback, which neither the VPN's filter nor
@@ -174,13 +193,19 @@ speed. [ADR-0014](adr/0014-usb-cable-and-choosing-a-path.md) has the limits.
 | | |
 |---|---|
 | Nothing in the way | the network |
+| Relay's own helper allowed and its starter waiting | the network, through the helper |
 | Shizuku helper on and running | the network, through the helper |
 | The network fails and the cable is ready | the cable, chosen by the PC |
 | None of these | both apps say so, and what would help |
 
-While it waits for a PC, the phone shows which of these is ready. A VPN without
-lockdown is only said to be *able* to block the PC: the phone cannot read every
-option that decides it.
+While it waits for a PC, the phone shows which of these is ready. It says that the VPN
+**is** blocking the PC, and tells the PC so in its beacon, when lockdown is on or when
+`VpnStatus.isRelayIsolated` finds the first row of the table above: Relay inside, the
+default route taken, IPv6 taken or shut off, nothing left out, and no socket allowed on another network. The
+lab asks it in every row and compares. Any other VPN is only said to be *able* to block
+the PC. That includes a phone with no second network to try a socket on (a hotspot
+without mobile data), and Android 11 and 12 on a kernel older than 5.4, where the filter
+may be missing. That Android 13 and later always have it is inferred, not measured.
 
 ### Two settings worth trying before anything else
 
@@ -409,17 +434,14 @@ Since there is no local device loop, run this from an installable CI artifact
 
 ## Matrix
 
-Both modes are now buildable and testable on a phone. Neither column can be
-filled from CI: an emulator has no VPN app and no radio, so every cell here
-waits on someone with hardware. Full Mode's sockets leave the phone the same
-way Fast Mode's do — through the default network, and therefore through any
-active VPN — so the answers are expected to match, but expected is not tested.
+CI cannot fill this in. It tests against a VPN of its own, never against a real
+VPN app, so every row waits for someone with a phone.
 
-| VPN app | Fast Mode | Full Mode | Notes |
-|---|---|---|---|
-| Proton VPN | ⏳ pending hardware | ⏳ pending hardware | Free tier available for testing; check "permanent kill switch" off |
-| Cloudflare WARP (1.1.1.1) | ⏳ pending hardware | ⏳ pending hardware | Uses its own VpnService; verify LAN to the hotspot isn't blocked |
-| Mullvad VPN | ⏳ pending hardware | ⏳ pending hardware | "Local network sharing" toggle must be **on** for hotspot clients to reach the phone |
+| VPN app | Result | Notes |
+|---|---|---|
+| Proton VPN | ⏳ pending hardware | Free tier available for testing; check "permanent kill switch" off |
+| Cloudflare WARP (1.1.1.1) | ⏳ pending hardware | Uses its own VpnService; verify LAN to the hotspot isn't blocked |
+| Mullvad VPN | ⏳ pending hardware | "Local network sharing" toggle must be **on** for hotspot clients to reach the phone |
 
 Legend: ✅ works · ⚠️ works with a noted setting · ❌ incompatible · ⏳ awaiting a
 hardware run from a CI artifact. Update this table from the checklist results;

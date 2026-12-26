@@ -37,6 +37,11 @@ public sealed partial class MainWindow : Window
     /// <summary>Why the USB cable could not stand in, said under an error about the network.</summary>
     private string? _cableError;
 
+    /// <summary>Where a helper on the phone takes the tunnel (ADR-0013, "Ports").</summary>
+    private const int HelperTunnelPort = 51822;
+
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _helpTimer;
+
     private FrameworkElement? _visiblePanel;
     private string? _errorAction;
     private bool _pulsing;
@@ -58,6 +63,10 @@ public sealed partial class MainWindow : Window
         // Discovery runs on its own socket thread; everything it touches here
         // is UI, so it is marshalled rather than handled where it arrives.
         _discovery.DevicesChanged += _ => DispatcherQueue.TryEnqueue(OnDevicesChanged);
+        _helpTimer = DispatcherQueue.CreateTimer();
+        _helpTimer.Interval = TimeSpan.FromSeconds(5);
+        _helpTimer.Tick += (_, _) => HelpBlockedPhone();
+        _helpTimer.Start();
         Root.ActualThemeChanged += (_, _) => Render();
         AttachPressFeedback();
         AttachKeyboard();
@@ -283,6 +292,11 @@ public sealed partial class MainWindow : Window
                 ? $"{payload.Host}:{payload.Port}"
                 : $"{payload.Host}:{payload.Port} · {Strings.Get(link)}";
             var features = new List<string>();
+            // The phone's own ports are others, so this one says who carries the tunnel.
+            if (payload.Transport != QrPayload.TransportAdb && payload.Port == HelperTunnelPort)
+            {
+                features.Add(Strings.Get("FeatureHelper"));
+            }
             if (!string.IsNullOrWhiteSpace(payload.Wg?.ClientIpv6) &&
                 ClientPreferences.LoadOrDefault().EnableIpv6Tunnel)
             {
@@ -392,6 +406,8 @@ public sealed partial class MainWindow : Window
             : Strings.Get(body);
         ErrorPrimaryButton.Content = primary is null ? string.Empty : Strings.Get(primary);
         ErrorPrimaryButton.Visibility = Show(primary is not null);
+        ErrorCodeButton.Content = Strings.Get("EnterCode");
+        ErrorCodeButton.Visibility = Show(_controller.LockdownLeft && primary != "EnterCode");
         ErrorDismissButton.Content = Strings.Get("Dismiss");
         Announce(ErrorTitle);
     }
@@ -465,7 +481,7 @@ public sealed partial class MainWindow : Window
                 OnEnterCodeClick(sender, e);
                 break;
             case "Disconnect":
-                await _controller.DisconnectAsync();
+                await DisconnectFromErrorAsync();
                 break;
             default:
                 _controller.DismissError();
@@ -484,6 +500,7 @@ public sealed partial class MainWindow : Window
         _localError = null;
         AbandonAttempt();
         StopScanning();
+        SayIfStillLocked();
     }
 
     /// <summary>
@@ -514,12 +531,33 @@ public sealed partial class MainWindow : Window
         if ((_localError is null && _controller.ErrorCode == "ERR_ROLLBACK_INCOMPLETE") || _controller.LockdownLeft)
         {
             _localError = null;
-            await _controller.DisconnectAsync();
+            await DisconnectFromErrorAsync();
             return;
         }
         _localError = null;
         _controller.DismissError();
         Render();
+    }
+
+    private void OnErrorCodeClick(object sender, RoutedEventArgs e)
+    {
+        _controller.DismissError();
+        OnEnterCodeClick(sender, e);
+    }
+
+    /// <summary>An error of the window's own has no session behind it, so no state change redraws it.</summary>
+    private async Task DisconnectFromErrorAsync()
+    {
+        await _controller.DisconnectAsync();
+        if (!SayIfStillLocked()) Render();
+    }
+
+    /// <summary>The idle screen does not say why this PC has no internet, so it is not shown instead.</summary>
+    private bool SayIfStillLocked()
+    {
+        if (_controller.StateName != "Idle" || !_controller.LockdownLeft) return false;
+        ShowLocalError("ERR_WG_LOCKDOWN_LEFT");
+        return true;
     }
 
     private void ShowLocalError(string code, string? cableError = null)

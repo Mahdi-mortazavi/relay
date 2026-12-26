@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,10 +12,13 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/curve25519"
+	"golang.org/x/sys/windows"
 
 	relaywg "github.com/Mahdi-mortazavi/relay/wg"
 )
@@ -352,6 +356,99 @@ func TestTurningProtectionOffClearsAnEarlierLockdown(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("the earlier lockdown is still in force with leak protection off")
 		}
+	}
+}
+
+// Without Windows' filter service nobody can look, and the app has to know that.
+func TestAnEarlierLockdownNobodyCouldLookForIsReported(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		clear error
+		says  string
+		fails bool
+	}{
+		{"removed", nil, "", false},
+		{"the service is off", fmt.Errorf("%w: 1753", errNoFilterEngine), lockdownUncheckedLine + "\n", false},
+		{"Windows refused", errors.New("access denied"), "", true},
+	} {
+		var said strings.Builder
+		err := clearEarlierLockdown(func() error { return c.clear }, &said)
+		if said.String() != c.says || (err != nil) != c.fails || errors.Is(err, errFiltersLeft) != c.fails {
+			t.Errorf("%s: said %q and returned %v", c.name, said.String(), err)
+		}
+	}
+}
+
+// Replacing a lockdown must not open one. A crash's filters came off before the new
+// ones went on, and in between everything left the machine unprotected.
+func TestReplacingAnEarlierLockdownLeavesNoGap(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	defer clearPersistentKillSwitch() // whatever happens, the runner gets its network back
+
+	if _, err := enableLeakProtection(leakOptions{
+		tunLUID:    1,
+		resolvers:  []netip.Addr{netip.MustParseAddr("1.1.1.1")},
+		persistent: true,
+	}); err != nil {
+		t.Fatalf("arming the lockdown: %v", err)
+	}
+	// Windows refuses a blocked connection at once. One that got out is answered, or
+	// waits (long enough here that a busy machine is not taken for a wait), or is
+	// aborted when the next filters find it already under way.
+	var others sync.Map
+	getsOut := func() bool {
+		// Not the resolver: that one is routed into the tunnel, where it is allowed.
+		conn, err := net.DialTimeout("tcp", "9.9.9.9:443", 2*time.Second)
+		if err == nil {
+			conn.Close()
+			return true
+		}
+		if !errors.Is(err, windows.WSAEACCES) {
+			others.Store(err.Error(), true)
+		}
+		var waited net.Error
+		return errors.Is(err, windows.WSAECONNABORTED) || errors.As(err, &waited) && waited.Timeout()
+	}
+	if getsOut() {
+		t.Fatal("the lockdown is not in force, so this would prove nothing")
+	}
+
+	var tries, escaped atomic.Int64
+	var watching sync.WaitGroup
+	done := make(chan struct{})
+	for range 8 {
+		watching.Add(1)
+		go func() {
+			defer watching.Done()
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				tries.Add(1)
+				if getsOut() {
+					escaped.Add(1)
+				}
+			}
+		}()
+	}
+	stop := startProtectedTunnel(t, "RelayTestReplace", "1.1.1.1")
+	defer stop()
+	time.Sleep(time.Second)
+	close(done)
+	watching.Wait()
+	t.Logf("%d connections tried while the lockdown was replaced, %d got out", tries.Load(), escaped.Load())
+	others.Range(func(err, _ any) bool { t.Logf("not refused by the filters: %v", err); return true })
+	if escaped.Load() > 0 {
+		t.Errorf("%d of %d connections left the machine outside the tunnel", escaped.Load(), tries.Load())
+	}
+
+	// And it was replaced, not joined by a second one: one block for each layer.
+	if n := strings.Count(installedFilters(t), "Relay: block all non-tunnel traffic"); n != 4 {
+		t.Errorf("%d block-all filters are installed, want the new session's 4", n)
 	}
 }
 

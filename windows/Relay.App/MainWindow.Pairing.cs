@@ -501,6 +501,30 @@ public sealed partial class MainWindow
         if (sender is Button { Tag: LanDiscovery.Device device }) _ = ConnectToAsync(device);
     }
 
+    /// <summary>The phones already offered help, by code, so each is asked once per sharing session.</summary>
+    private readonly HashSet<string> _helpOffered = [];
+
+    /// <summary>
+    /// A phone says that its VPN blocks this PC, and it is on the cable: have its helper
+    /// started before anybody presses Connect (ADR-0017). Only while the window is open,
+    /// and never by starting an adb server, because a beacon is no reason to. On a timer:
+    /// a cable going in, or a VPN coming up, changes nothing in the list of phones.
+    /// </summary>
+    private async void HelpBlockedPhone()
+    {
+        if (!_shown || _connecting || _controller.StateName != "Idle") return;
+        if (_discovery.Devices.FirstOrDefault(d => d.RepliesBlocked && d.Name is { Length: > 0 } && !_helpOffered.Contains(d.Code)) is not { } phone) return;
+        _helpOffered.Add(phone.Code); // first: asking can take the person a minute
+        try
+        {
+            if (!await _controller.HelpBlockedPhoneAsync(phone.Name!, phone.Host)) _helpOffered.Remove(phone.Code);
+        }
+        catch (Exception ex)
+        {
+            LocalLog.Add($"The phone's helper could not be started: {ex.Message}");
+        }
+    }
+
     private void OnDevicesChanged()
     {
         // Before the panel checks below: while connected the visible panel is

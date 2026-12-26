@@ -58,8 +58,11 @@ const (
 	mtu = 1420
 
 	// Lower than any physical adapter's, so the tunnel wins for the prefixes it
-	// is given without having to delete anyone else's routes.
-	routeMetric = 5
+	// is given without having to delete anyone else's routes. It was 5, which is what
+	// Windows gives the fastest adapters by itself. Windows asks every network for a
+	// name and waits for the ones it prefers, so on such a PC each name waited twelve
+	// seconds for a resolver that the leak filters keep it from reaching.
+	routeMetric = 0
 
 	// Ends the configuration on stdin without closing it. See [readConfig].
 	configTerminator = "END-CONFIG"
@@ -72,6 +75,10 @@ const (
 	// be installed. With -strict-leak-block (default), the tunnel refuses to
 	// come up; with -strict-leak-block=false, it warns and continues.
 	leakProtectionFailedLine = "LEAK-PROTECTION-FAILED"
+
+	// Printed when Windows' filter service is off, so nobody can tell whether an
+	// earlier kill switch is stored in it. It would be back with the service.
+	lockdownUncheckedLine = "LOCKDOWN-UNCHECKED"
 
 	// Prefix of the line the app sends when the phone turns up at a new address,
 	// e.g. "ENDPOINT 192.168.1.14:51820". See [roam].
@@ -197,7 +204,7 @@ func main() {
 		if errors.Is(err, errFiltersLeft) {
 			os.Exit(exitFiltersLeft)
 		}
-		os.Exit(1)
+		os.Exit(exitCleanFailure)
 	}
 }
 
@@ -212,6 +219,11 @@ func run(cfg runConfig) (failure error) {
 	config, parentGone, err := readConfig(reader)
 	if err != nil {
 		return err
+	}
+	if parentGone && cfg.pipe != "" {
+		// By hand, the end of stdin ends the configuration. The app ends it with a
+		// line, so this is Cancel, and what was read may be half of one.
+		return errHungUp
 	}
 
 	prefix, err := netip.ParsePrefix(cfg.address)
@@ -320,27 +332,6 @@ func run(cfg runConfig) (failure error) {
 		}
 	}()
 
-	// A lockdown an earlier crash left behind only permits an adapter that is
-	// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
-	// the app would be told that nothing is left to clear.
-	clearEarlier := func() error {
-		err := clearPersistentKillSwitch()
-		if errors.Is(err, errNoFilterEngine) {
-			// Then no filter is in force either.
-			fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("clearing an earlier kill switch: %w: %w", errFiltersLeft, err)
-		}
-		return nil
-	}
-	if !persistent {
-		if err := clearEarlier(); err != nil {
-			return err
-		}
-	}
-
 	if cfg.blockLeaks {
 		stop, err := enableLeakProtection(leakOptions{
 			tunLUID:         uint64(luid),
@@ -360,11 +351,6 @@ func run(cfg runConfig) (failure error) {
 			if cfg.strictLeakBlock {
 				return fmt.Errorf("refusing to start without WFP leak protection: %w", err)
 			}
-			if persistent { // it would have replaced the earlier one, and did not
-				if err := clearEarlier(); err != nil {
-					return err
-				}
-			}
 		} else {
 			stopWfp = stop
 			if hasIPv6 {
@@ -375,8 +361,16 @@ func run(cfg runConfig) (failure error) {
 		}
 	}
 
-	cleanupBypassRoutes := installBypassRoutes(uint64(luid), cfg.excludePrefixes, cfg.allowLAN)
-	defer cleanupBypassRoutes()
+	// A lockdown an earlier crash left behind only permits an adapter that is
+	// gone. Unless it is cleared this tunnel handshakes and carries nothing, and
+	// the app would be told that nothing is left to clear. After the new filters
+	// and not before, or the machine is open in between. New persistent ones have
+	// already replaced it.
+	if stopWfp == nil || !persistent {
+		if err := clearEarlierLockdown(clearPersistentKillSwitch, channel); err != nil {
+			return err
+		}
+	}
 
 	// Cut pre-existing foreign IPv4 TCP connections right away (before waiting
 	// up to 20s for handshake) so long-lived flows don't keep leaking out the
@@ -403,18 +397,35 @@ func run(cfg runConfig) (failure error) {
 		return fmt.Errorf("the tunnel did not come up: %w", err)
 	}
 
-	if err := configureAdapter(luid, prefix, cfg.dns, tunnelRoutes); err != nil {
+	local, err := localNetworks(luid)
+	if err != nil {
+		return err
+	}
+	if err := configureAdapter(luid, prefix, cfg.dns, tunnelRoutesAround(tunnelRoutes, cfg.excludePrefixes, local, netip.IPv4Unspecified())); err != nil {
 		return err
 	}
 	if hasIPv6 {
-		if err := configureAdapter6(luid, prefix6, cfg.dns6, routes6); err != nil {
+		if err := configureAdapter6(luid, prefix6, cfg.dns6, tunnelRoutesAround(routes6, cfg.excludePrefixes, local, netip.IPv6Unspecified())); err != nil {
 			return err
 		}
 	}
 
 	fmt.Fprintf(os.Stderr, "tunnel up on %s via %q\n", prefix, cfg.name)
 
-	if !waitForHandshake(dev, handshakeTimeout) {
+	// Listened to from here on, so that Cancel does not have to wait for a phone
+	// that is not answering. With the configuration read to its end there is
+	// nobody to listen to, and a nil channel never says anything.
+	var commands chan string
+	if !parentGone {
+		commands = make(chan string)
+		go readCommands(reader, commands)
+	}
+
+	answered, hungUp := waitForHandshake(dev, handshakeTimeout, commands)
+	if hungUp {
+		return errHungUp
+	}
+	if !answered {
 		fmt.Fprintln(os.Stderr, "no handshake: the peer never answered")
 		io.WriteString(channel, noHandshakeLine+"\n")
 		return errors.New("the peer never completed a handshake")
@@ -460,7 +471,7 @@ func run(cfg runConfig) (failure error) {
 		go emitTunnelStats(dev, channel, stopBg)
 	}
 
-	intentionalStop := waitForShutdown(reader, parentGone, gone, func(line string) {
+	intentionalStop := waitForShutdown(commands, gone, func(line string) {
 		endpoint, ok := strings.CutPrefix(line, endpointPrefix)
 		if !ok {
 			return
@@ -516,17 +527,24 @@ func peerEndpointAddr(config string) netip.Addr {
 	return netip.Addr{}
 }
 
-// waitForHandshake reports whether the peer answered within [within].
-func waitForHandshake(dev *device.Device, within time.Duration) bool {
+// waitForHandshake reports whether the peer answered within [within], and stops
+// waiting when the app hangs up. The app says nothing else before READY.
+func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan string) (answered, hungUp bool) {
 	deadline := time.Now().Add(within)
 	for {
 		if lastHandshakeUnix(dev) > 0 {
-			return true
+			return true, false
 		}
 		if time.Now().After(deadline) {
-			return false
+			return false, false
 		}
-		time.Sleep(handshakePoll)
+		select {
+		case line, open := <-commands:
+			if !open || line == disconnectCommand {
+				return false, true
+			}
+		case <-time.After(handshakePoll):
+		}
 	}
 }
 
@@ -595,7 +613,7 @@ func adapterGUID(name string) *windows.GUID {
 	}
 }
 
-func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []netip.Prefix) error {
+func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []*winipcfg.RouteData) error {
 	if err := luid.SetIPAddressesForFamily(windows.AF_INET, []netip.Prefix{prefix}); err != nil {
 		return fmt.Errorf("setting %s on the adapter: %w", prefix, err)
 	}
@@ -623,21 +641,13 @@ func configureAdapter(luid winipcfg.LUID, prefix netip.Prefix, dns string, route
 		}
 	}
 
-	data := make([]*winipcfg.RouteData, 0, len(routes))
-	for _, route := range routes {
-		data = append(data, &winipcfg.RouteData{
-			Destination: route,
-			NextHop:     netip.IPv4Unspecified(),
-			Metric:      0,
-		})
-	}
-	if err := luid.SetRoutesForFamily(windows.AF_INET, data); err != nil {
+	if err := luid.SetRoutesForFamily(windows.AF_INET, routes); err != nil {
 		return fmt.Errorf("setting routes: %w", err)
 	}
 	return nil
 }
 
-func configureAdapter6(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []netip.Prefix) error {
+func configureAdapter6(luid winipcfg.LUID, prefix netip.Prefix, dns string, routes []*winipcfg.RouteData) error {
 	if err := luid.SetIPAddressesForFamily(windows.AF_INET6, []netip.Prefix{prefix}); err != nil {
 		return fmt.Errorf("setting IPv6 %s on the adapter: %w", prefix, err)
 	}
@@ -665,15 +675,7 @@ func configureAdapter6(luid winipcfg.LUID, prefix netip.Prefix, dns string, rout
 		}
 	}
 
-	data := make([]*winipcfg.RouteData, 0, len(routes))
-	for _, route := range routes {
-		data = append(data, &winipcfg.RouteData{
-			Destination: route,
-			NextHop:     netip.IPv6Unspecified(),
-			Metric:      0,
-		})
-	}
-	if err := luid.SetRoutesForFamily(windows.AF_INET6, data); err != nil {
+	if err := luid.SetRoutesForFamily(windows.AF_INET6, routes); err != nil {
 		return fmt.Errorf("setting IPv6 routes: %w", err)
 	}
 	return nil
@@ -719,6 +721,32 @@ var errNoFilterEngine = errors.New("the Windows filter engine is not available")
 var errFiltersLeft = errors.New("the kill switch could not be removed")
 
 const exitFiltersLeft = 3
+
+// errHungUp is Cancel: the app closed its pipe before READY.
+var errHungUp = errors.New("the app hung up before the tunnel was ready")
+
+// exitCleanFailure is every failure that left nothing of this process in Windows. It is
+// not 1, because a killed process exits with that, and it took no filters down
+// (WgTunnelSession.CleanFailureExitCode).
+const exitCleanFailure = 4
+
+// clearEarlierLockdown removes what an earlier session left, or tells the app that
+// nobody could look, so that it does not forget about it.
+func clearEarlierLockdown(clear func() error, app io.Writer) error {
+	err := clear()
+	if errors.Is(err, errNoFilterEngine) {
+		// Then no filter is in force either, and the tunnel can go on.
+		fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
+		if _, err := io.WriteString(app, lockdownUncheckedLine+"\n"); err != nil {
+			return fmt.Errorf("reporting an unchecked kill switch: %w", err)
+		}
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("clearing an earlier kill switch: %w: %w", errFiltersLeft, err)
+	}
+	return nil
+}
 
 // withResolverRoutes adds a host route for each resolver. Without it an excluded
 // prefix that contains the resolver sends its queries to the physical adapter,
@@ -807,57 +835,40 @@ func readConfig(stdin *bufio.Reader) (config string, parentGone bool, err error)
 	return builder.String(), parentGone, nil
 }
 
+// readCommands passes on what the app says, and closes [commands] when it hangs up.
+func readCommands(channel *bufio.Reader, commands chan<- string) {
+	defer close(commands)
+	scanner := bufio.NewScanner(channel)
+	for scanner.Scan() {
+		commands <- strings.TrimSpace(scanner.Text())
+	}
+}
+
 // waitForShutdown returns true if the shutdown was requested intentionally
 // (explicit DISCONNECT command, console interrupt, or normal non-hold peer loss),
 // and false if the parent pipe broke unexpectedly (crash/kill).
 func waitForShutdown(
-	channel *bufio.Reader,
-	parentAlreadyGone bool,
+	commands <-chan string,
 	peerGone <-chan struct{},
 	onLine func(string),
 ) bool {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 
-	if parentAlreadyGone {
+	for {
 		select {
 		case <-signals:
 			return true
 		case <-peerGone:
 			return true
-		}
-	}
-
-	closed := make(chan struct{})
-	disconnected := make(chan struct{})
-	go func() {
-		defer close(closed)
-		scanner := bufio.NewScanner(channel)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
+		case line, open := <-commands:
+			if !open {
+				return false
+			}
 			if line == disconnectCommand {
-				close(disconnected)
-				return
+				return true
 			}
 			onLine(line)
-		}
-	}()
-
-	select {
-	case <-signals:
-		return true
-	case <-disconnected:
-		return true
-	case <-peerGone:
-		return true
-	case <-closed:
-		// The app sends DISCONNECT and closes straight after, so both can be
-		// ready by now and select picks either one.
-		select {
-		case <-disconnected:
-			return true
-		default:
-			return false
 		}
 	}
 }

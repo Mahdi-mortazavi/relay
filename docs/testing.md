@@ -16,6 +16,7 @@ already covered here.
 | Device | Android emulator, provisioned per run | The real APK on a real Android image: the golden journey, the foreground service, real relayed traffic | `e2e.yml` |
 | Cross-platform | Emulator + the Windows client's own code | The two platforms' shipping code talking to each other over `adb` | `e2e.yml` |
 | Windows app | `windows-latest` | The real installer: install → launch → restore → uninstall | `e2e.yml` |
+| Windows sessions | `windows-latest` | The published app connecting to the phone's own endpoint, carrying traffic and letting go of the machine | `e2e.yml` |
 | Install matrix | Emulators, Android 11 → 16 | That the *published* APK installs, on the Android versions people run, including over a previous release | `install-matrix.yml` |
 
 ## Rung 1 — unit tests (`ci.yml`)
@@ -68,6 +69,23 @@ test reports the battery unplugged and requires both loopback ports to close, th
 come back. Both are required by name. `TestTheTunnelRunsOverTheCableBridge` does the
 Windows half of the tunnel on a real adapter.
 
+`own-helper-e2e.sh` runs on two emulators of its own, with no Shizuku. The Windows app's
+code (`HelperTests`) asks the phone and starts Relay's own helper (ADR-0017); the PC then
+goes in over the network, under the full tunnel and under lockdown. The rest is about
+what can go wrong: the adb server stopped, the helper killed, the VPN gone, another app
+that touches the port, calls the provider or holds the helper's binder, the helper turned
+off, Relay force-stopped and updated. The universal APK job starts it in the minified build.
+
+`phone-start-e2e.sh` runs on two more, and starts the same helper with no PC (ADR-0018).
+`phone-ui.py` is the person: it taps Relay's button and Android's own switches, reads the
+code from Android's pairing screen and types it in Relay's notification, a wrong one first.
+Then wireless debugging and Wi-Fi go off, and a PC has to get through the full tunnel. It
+starts the helper again under lockdown with no code, after a real restart of the phone,
+and once with a key that Android was told to forget. It runs on the
+Google Play images, because the others let any adb key in, and it fails if adbd's log says
+a key went unchecked. `/wg/internal/localadb` has the
+protocol's own tests, in which Google's `adb` pairs with this code.
+
 Every run uploads an artifact with a screenshot of each state, the exact
 pairing payload the app issued, a journal of what the test did, and `logcat`.
 
@@ -117,6 +135,26 @@ leaving a dead SOCKS proxy behind, which breaks every app on the machine, so
 that assertion is made after install, while idle, after `--restore-proxy`, and
 after uninstall.
 
+### Whole sessions (`e2e.yml` → `windows-sessions`)
+
+2.13.0 passed everything above and could not start one connection: the app was
+launched, the tunnel client was tested, and nothing had run the two together.
+`WindowsAppSessionTests` does. It drives the **published** app's own
+`AppController` with the settings a new user has, so the default route and the
+leak filters are on, through pairing, traffic both ways, names, counters,
+disconnect, reconnect, cancel, a phone that dies and comes back, both kill
+switches, a closed local network and the settings 2.12 leaves. Each test ends by
+checking that no process, adapter, route or filter of Relay's is left and that
+the machine has its own internet again.
+
+The phone is [`wg/cmd/labphone`](../wg/cmd/labphone/main.go): the endpoint the
+phone ships, on a second adapter with a network stack of its own, because Windows
+treats a machine's own addresses as loopback and would let them past the filters.
+What it forwards goes to an internet made in the same program. So this does not
+show the phone's sockets, its radio or a real network, and the runner is elevated,
+so the elevation prompt answers itself. "The next launch" is a second controller in
+the same process, over the same files and registry; no app is killed and started.
+
 ### Honest limits of the automated lab
 
 | Not covered | Why | Status |
@@ -124,7 +162,7 @@ after uninstall.
 | USB tethering end to end: the cable carrying the tunnel, and the laptop choosing the cable address over the Wi-Fi one when both are live | An emulator has no USB host on the other end, and the two ends of a cable are two machines. The ranking and the per-link payload are unit-tested on both sides against `beaconPaths` in `/shared/test-vectors.json`; the cable itself is not | **BLOCKED — infrastructure.** Runbook: `docs/local-device-testing.md` → The cable check |
 | Physical camera scanning a QR off a real screen | No camera on either runner; `-camera-back none` | **BLOCKED — infrastructure** |
 | The WinUI window's own controls (clicking Connect, reading the popover) | No reliable UI automation for unpackaged WinUI 3 on a GitHub runner | **BLOCKED — infrastructure** |
-| The Windows app starting its tunnel client through the elevation prompt | The client itself runs on a real WinTun adapter in `e2e.yml`; the prompt and the app around it do not | **BLOCKED — infrastructure** |
+| The elevation prompt in front of the tunnel client | `windows-sessions` starts the client the way the app does, on a runner that is already elevated, so Windows shows no prompt | **BLOCKED — infrastructure** |
 | Real Wi-Fi/hotspot radio behaviour, screen-off survival, battery | Emulated networking only | **Manual matrix below** |
 | Windows sleep/resume | Not available on a hosted runner | **BLOCKED — infrastructure** |
 | Play Protect blocking a sideloaded install | Emulator images carry no Play Store | **BLOCKED — infrastructure** |
@@ -135,12 +173,14 @@ after uninstall.
 | **That Relay really does stand down when a repository installed it** (`InstallSource`, 2.9.0) | The JVM suite covers the decision — sideload, each listed repository client, and the fail-safe direction for an installer nobody listed. What it cannot cover is the platform call: whether `getInstallSourceInfo` returns what this expects on a real device, and therefore whether the check is actually skipped | **UNVERIFIED — and it is asserted to a third party.** The IzzyOnDroid request in [`docs/store/`](store/izzyondroid-request.md) tells them the copy they serve never fetches a binary. One command settles it, and it does not need F-Droid installed: `adb install -i org.fdroid.fdroid -r Relay-android-arm64-v8a.apk`, launch, and the activity log must read `Updates are the installer's job, not ours installer=org.fdroid.fdroid`. Reinstall without `-i` afterwards and the update banner must come back |
 | **That the proxy scan finds a real VPN's port on a real phone** (`ProxyScan`, 2.8.8) | The JVM suite drives the probe against fake servers over real loopback sockets — granted, refused, auth-demanding, accepts-and-never-answers, nothing listening — so the protocol and the refusals are covered. What CI has no copy of is a phone with a VPN client on it | **PARTIALLY VERIFIED.** The exact byte sequence `ProxyScan` sends was mirrored in Python and run against Oblivion's own port through `adb forward` on 2026-09-16: `1819` → granted, bound `127.0.0.1:33311`; `1820` → read timeout, correctly refused. **The Kotlin itself has not run on the phone**, so what is unproven is the app reaching loopback from its own UID and the line appearing under the field |
 | **That the Shizuku helper gets a PC through on a real phone** (`net/lan`, ADR-0013) | Proved on the API 30 and 34 emulators with the real Shizuku and Shevery servers, a full-tunnel `VpnService`, and lockdown. The tethered link there is a virtual pair, permission was given with `pm grant`, and the server was started by adb | **NOT TESTED.** Needs a phone with a real VPN app: over Wi-Fi, its own hotspot and USB tethering; Shizuku started by wireless debugging; the permission asked for from Relay's own switch; and other Android versions and makers |
+| **That Relay's own helper works on a real phone, and outlives the cable** (ADR-0017) | Proved on the API 30 and 34 emulators: started by the Windows app's own code through the real adb server, under a full-tunnel `VpnService` and lockdown, and still there after that server was stopped | **NOT TESTED.** An emulator has no USB. Restarting adbd ends the helper, and a phone in file transfer mode may do that when the cable comes out. Needs a phone with a real VPN app: unplug in both "No data transfer" and "File transfer" mode, then lock the screen for an hour, then connect again |
+| **That the helper can be started on a real phone without a PC** (`HelperSetupService`, ADR-0018) | Proved on the API 30 and 34 emulators with Android's own Settings, under a full-tunnel `VpnService` and lockdown, and after a restart | **NOT TESTED.** Needs a phone on real Wi-Fi with a real VPN app. The makers' own Settings may name or place the switches differently, or stop the helper when wireless debugging goes off; Android 12, 13 and 15 to 17 were not run; and nobody who had not seen it before has followed the steps |
 | **That the USB cable gets a PC through on a real phone** (`AdbCable`, ADR-0014) | Proved in two halves: the phone's on the API 30 and 34 emulators over the real adb server, under a full-tunnel `VpnService` and lockdown; the PC's on a Windows runner with a real adapter. No run had both, and an emulator has no USB | **NOT TESTED.** Needs a phone with USB debugging on, a data cable and the Windows app: the button; the automatic turn to the cable with a strict VPN on, including the second Windows prompt; pulling the cable and plugging it back in; a PC port the phone reports as a charger; Windows without adb installed |
 | **DNS over HTTPS, port forwards, traffic caps and the ping relay** (ADR-0015) | The Go suite runs each through a real tunnel on loopback, except that no test measures a speed cap | **NOT TESTED** on a phone |
 | **Wi-Fi Direct** (`WifiDirectLink`, ADR-0015) | Nothing. An emulator has no Wi-Fi Direct | **NOT TESTED.** Needs a phone: the button, the permission, joining from Windows with the passphrase, and the group being taken away |
 | **IPv6 inside the tunnel** | The Go suite carries it over loopback. Neither runner has an IPv6 route, so IPv6 escaping around the tunnel is not measured | **NOT TESTED.** Needs a phone whose connection has IPv6 |
 | **Several PCs at once** | The Go suite runs two peers, and the pairing suites check that each gets its own key and address | **NOT TESTED** with two real PCs |
-| **A crash with "Keep kill switch across crashes" on** (ADR-0016) | The runner checks that the filters are cleared by the next tunnel; the window, the prompt and a reboot are not run | **NOT TESTED** |
+| **A crash with "Keep kill switch across crashes" on** (ADR-0016) | `windows-sessions` kills the client and checks that the filters stay, and that Disconnect or the next launch removes them; the window, the prompt and a reboot are not run | **NOT TESTED** by hand |
 | **That the pipe to the elevated client opens when another administrator answers the prompt** | The pipe's access list is tested; the prompt is not | **NOT TESTED** |
 | **That `Settings.Secure.always_on_vpn_lockdown` survives the `@Readable` gate** (`VpnLockdown`, shipped 2.8.3) | Read successfully from Relay's own UID on a Samsung SM-A307FN, 2026-09-16: forcing the key to `1` put `blocked: "replies"` on the beacon within a second and `logcat -s RelayVpnLockdown` stayed empty, so nothing threw. **But that phone is Android 11 — API 30 — and the gate only exists from API 31.** The read was never actually gated, so the interesting half is untested | **PARTIALLY VERIFIED.** Needs one phone on Android 12+, ideally a second manufacturer. Checks 1, 2 below pass; 3 is the open one |
 
@@ -654,3 +694,32 @@ button do not reach it. The item lives in a WinUI `MenuFlyout` on an
 `H.NotifyIcon`, and a synthesised right-click on the Windows 11 notification
 overflow does not open it; clicking by coordinate hit the neighbouring app's
 icon instead. Same blocker as the window's own controls, one row up.
+
+### What each helper costs in memory — emulators, 2026-12-26
+
+Proportional set size (PSS) in MB, while a PC is served under a full-tunnel VPN, on the
+debug build. The parts are rounded. `vpn-lab.sh` prints it on every E2E run; these are from runs 51996903689
+and 51999050153.
+
+| | Android 11, own | Android 11, Shizuku | Android 14, own | Android 14, Shizuku |
+|---|---|---|---|---|
+| Relay | 123 | 123 | 126 | 127 |
+| The helper | 40 | 42 | 81 | 84 |
+| Waiting beside it | 1 (the starter) | 45 (Shizuku's server and app) | 1 (the starter) | 53 (Shizuku's server and app) |
+| **Total** | **164** | **211** | **208** | **263** |
+
+When Relay is not sharing, or no VPN is around it, its own helper is gone and 1 to 3 MB
+stay. Shizuku stays as it is. A phone's numbers will differ, and nobody has shown that
+this keeps Android from closing a VPN app.
+
+### 2.13.1 with real VPN apps — reported by a tester (2026-12-26)
+
+One tester, on their own phone and PC. They gave no phone model and no VPN names, so
+this says no more than they did:
+
+- The tunnel came up with and without a VPN on the phone.
+- Of about 10 to 12 VPN apps, 5 or 6 never led to the Allow prompt in the ordinary
+  way. Each of those connected once Shizuku was on.
+- About once in ten tries the phone closed the VPN app itself. The tester puts it
+  down to memory, with the VPN, Relay and Shizuku running together. Nobody has
+  measured it.

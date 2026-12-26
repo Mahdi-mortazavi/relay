@@ -78,6 +78,29 @@ class StringsCoverageTest {
         }
     }
 
+    @Test
+    fun `every string is on some screen`() {
+        // A string nobody shows is usually what is left of an option that went away.
+        val main = resources.parentFile
+        val sources = main.walk().filter { it.isFile && it.extension in listOf("kt", "xml") }
+            .joinToString("\n") { it.readText(Charsets.UTF_8) }
+        val unused = (names(english) + names(english, "plurals")).filterNot {
+            Regex("""(R\.(string|plurals)\.|@string/)$it\b""").containsMatchIn(sources)
+        }
+        assertTrue("Nothing shows these strings: $unused", unused.isEmpty())
+    }
+
+    @Test
+    fun `no label is written into a screen`() {
+        // A DNS button said "CF" in both languages, and the checks above cannot see it.
+        val label = Regex("""\b(Text|PresetChip|ToggleOptionChip|QuietAction)\(\s*(text = )?"[^"$]*[A-Za-z]{2}[^"]*"""")
+        val typed = File(resources.parentFile, "kotlin/io/relay/app/ui").walk()
+            .filter { it.extension == "kt" }
+            .flatMap { file -> label.findAll(file.readText(Charsets.UTF_8)).map { "${file.name}: ${it.value}" } }
+            .toList()
+        assertTrue("These belong in strings.xml, in both languages: $typed", typed.isEmpty())
+    }
+
     /** Each `<plurals>`, as its quantity forms paired with the arguments each takes. */
     private fun pluralForms(xml: String): List<Pair<String, List<Pair<String, List<String>>>>> =
         Regex("<plurals name=\"([^\"]+)\"[^>]*>(.*?)</plurals>", RegexOption.DOT_MATCHES_ALL)
@@ -90,6 +113,19 @@ class StringsCoverageTest {
                         .toList()
             }
             .toList()
+
+    @Test
+    fun `a VPN in the way is named, with every way past it`() {
+        for (language in listOf("values", "values-fa")) {
+            val strings = strings(File(resources, "$language/strings.xml").readText())
+            for (key in listOf("preflight_vpn_blocks_body", "path_vpn_may_block", "warning_no_reply_body")) {
+                val text = strings.getValue(key)
+                for (word in listOf("VPN|وی‌پی‌ان", "LAN access", "USB", "Shizuku")) {
+                    assertTrue("$language/$key does not mention $word", Regex(word) in text)
+                }
+            }
+        }
+    }
 
     private fun names(xml: String, tag: String = "string"): Set<String> =
         Regex("<" + Regex.escape(tag) + " name=\"([^\"]+)\"")

@@ -27,7 +27,7 @@ public class WgTunnelSessionTests
         Dns = "1.1.1.1",
     };
 
-    private sealed class StubProcess : WgTunnelSession.IProcessHandle
+    private class StubProcess : WgTunnelSession.IProcessHandle
     {
         public readonly List<string> Written = [];
         public Queue<string?> Output = new();
@@ -39,9 +39,9 @@ public class WgTunnelSessionTests
 
         public bool HasExited => _exited;
         public int ExitCode { get; init; }
-        public void WriteLine(string line) => Written.Add(line);
-        public string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
-        public void CloseInput()
+        public virtual void WriteLine(string line) => Written.Add(line);
+        public virtual string? ReadLine() => Output.Count > 0 ? Output.Dequeue() : null;
+        public virtual void CloseInput()
         {
             InputClosed = true;
             if (ExitsOnClose) _exited = true;
@@ -49,6 +49,41 @@ public class WgTunnelSessionTests
         public bool WaitForExit(TimeSpan timeout) => _exited;
         public void Kill() { Killed = true; _exited = true; }
         public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>Says nothing until its input is closed, and then fails the read, as a pipe does.</summary>
+    private sealed class SilentProcess : StubProcess
+    {
+        public readonly ManualResetEventSlim Asked = new();
+        private readonly ManualResetEventSlim _closed = new();
+
+        public override void WriteLine(string line)
+        {
+            if (InputClosed) throw new ObjectDisposedException("pipe");
+            base.WriteLine(line);
+        }
+
+        public override string? ReadLine()
+        {
+            Asked.Set();
+            _closed.Wait();
+            throw new ObjectDisposedException("pipe");
+        }
+
+        public override void CloseInput()
+        {
+            base.CloseInput();
+            _closed.Set();
+        }
+    }
+
+    private sealed class ReadyThenCancelled(CancellationTokenSource cancel) : StubProcess
+    {
+        public override string? ReadLine()
+        {
+            cancel.Cancel();
+            return WgTunnelSession.ReadyLine;
+        }
     }
 
     private sealed class StubHost(StubProcess process) : WgTunnelSession.IProcessHost
@@ -71,6 +106,23 @@ public class WgTunnelSessionTests
         var process = new StubProcess();
         process.Output.Enqueue("READY");
         return process;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClientThatCouldNotLookForAnEarlierKillSwitchHasNotRemovedIt(bool unchecked_)
+    {
+        var process = new StubProcess();
+        if (unchecked_) process.Output.Enqueue("LOCKDOWN-UNCHECKED");
+        process.Output.Enqueue("READY");
+        var session = new WgTunnelSession(new StubHost(process));
+
+        Assert.True(session.Connect(Params(), "192.168.1.13", blockLeaks: false).Ok);
+        Assert.Equal(unchecked_, session.HelperDied);
+
+        Assert.True(session.Disconnect().Ok);
+        Assert.Equal(unchecked_, session.HelperDied);
     }
 
     [Fact]
@@ -295,6 +347,70 @@ public class WgTunnelSessionTests
         Assert.True(session.Disconnect().Ok);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // it was quicker to leave than this was to look
+    public async Task CancellingHangsUpOnAChildThatIsStillWaitingForThePhone(bool leavesAtOnce)
+    {
+        var process = new SilentProcess { ExitsOnClose = leavesAtOnce, ExitCode = WgTunnelSession.CleanFailureExitCode };
+        var session = new WgTunnelSession(new StubHost(process));
+        using var cancel = new CancellationTokenSource();
+        var connecting = Task.Run(() => session.Connect(Params(), "192.168.43.1", cancel: cancel.Token));
+        Assert.True(process.Asked.Wait(TimeSpan.FromSeconds(10)));
+
+        cancel.Cancel();
+
+        Assert.False((await connecting.WaitAsync(TimeSpan.FromSeconds(10))).Ok);
+        Assert.False(session.IsRunning);
+        Assert.True(process.Disposed);
+        // It was told to stop and it did, so it took its filters with it. One that
+        // had to be killed did not.
+        Assert.Equal(!leavesAtOnce, session.HelperDied);
+    }
+
+    [Theory]
+    [InlineData(WgTunnelSession.CleanFailureExitCode, false)] // it heard, and took the filters down
+    [InlineData(0, true)] // it was READY already: a closed pipe is a crash to it, and they stay
+    [InlineData(1, true)] // killed from Task Manager at that moment
+    [InlineData(WgTunnelSession.FiltersLeftExitCode, true)]
+    public async Task CancellingRemembersAKillSwitchThatOutlivedTheChild(int exitCode, bool left)
+    {
+        var process = new SilentProcess { ExitCode = exitCode };
+        var session = new WgTunnelSession(new StubHost(process));
+        using var cancel = new CancellationTokenSource();
+        var connecting = Task.Run(() => session.Connect(Params(), "192.168.43.1", holdOnLoss: true,
+            exclusions: new LeakExclusions { PersistKillSwitch = true }, cancel: cancel.Token));
+        Assert.True(process.Asked.Wait(TimeSpan.FromSeconds(10)));
+
+        cancel.Cancel();
+
+        Assert.False((await connecting.WaitAsync(TimeSpan.FromSeconds(10))).Ok);
+        Assert.Equal(left, session.HelperDied);
+    }
+
+    [Fact]
+    public void ACancelThatCrossesReadyLeavesNoTunnelBehind()
+    {
+        using var cancel = new CancellationTokenSource();
+        var process = new ReadyThenCancelled(cancel);
+        var session = new WgTunnelSession(new StubHost(process));
+
+        Assert.False(session.Connect(Params(), "192.168.43.1", cancel: cancel.Token).Ok);
+
+        Assert.False(session.IsRunning);
+        Assert.True(process.Disposed);
+    }
+
+    [Fact]
+    public void AnAttemptCancelledBeforeItStartedRaisesNoPrompt()
+    {
+        var host = new StubHost(ReadyProcess());
+
+        Assert.False(new WgTunnelSession(host).Connect(Params(), "192.168.43.1", cancel: new CancellationToken(true)).Ok);
+
+        Assert.Equal(0, host.Starts);
+    }
+
     [Fact]
     public void AChildThatWillNotLeaveIsKilled()
     {
@@ -458,8 +574,9 @@ public class WgTunnelSessionTests
 
     [Theory]
     [InlineData(0, false)]
-    [InlineData(1, false)] // an ordinary failure says nothing about the filters
-    [InlineData(3, true)] // exitFiltersLeft in wg/cmd/relaywg-client/main.go
+    [InlineData(WgTunnelSession.CleanFailureExitCode, false)]
+    [InlineData(1, true)] // killed: it never said that they are gone
+    [InlineData(WgTunnelSession.FiltersLeftExitCode, true)]
     public void AHelperThatCouldNotRemoveItsFiltersIsNotTakenForACleanStop(int exitCode, bool left)
     {
         var process = new StubProcess { Output = new([WgTunnelSession.ReadyLine]), ExitCode = exitCode };

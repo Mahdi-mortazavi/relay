@@ -32,7 +32,7 @@ class BeaconBlockedTest {
         // through the one case that cannot report itself.
         assertEquals(
             VpnLockdown.BLOCKED_REPLIES,
-            VpnLockdown.blockedValue(VpnLockdown.State.ON, pcWentUnanswered = false),
+            VpnLockdown.blockedValue(VpnLockdown.State.ON, isolated = false, pcWentUnanswered = false),
         )
     }
 
@@ -43,7 +43,15 @@ class BeaconBlockedTest {
         // reads off, which is the plain full-tunnel VPN case.
         assertEquals(
             VpnLockdown.BLOCKED_REPLIES,
-            VpnLockdown.blockedValue(VpnLockdown.State.OFF, pcWentUnanswered = true),
+            VpnLockdown.blockedValue(VpnLockdown.State.OFF, isolated = false, pcWentUnanswered = true),
+        )
+    }
+
+    @Test
+    fun `a VPN that isolates Relay is enough without lockdown`() {
+        assertEquals(
+            VpnLockdown.BLOCKED_REPLIES,
+            VpnLockdown.blockedValue(VpnLockdown.State.OFF, isolated = true, pcWentUnanswered = false),
         )
     }
 
@@ -51,7 +59,7 @@ class BeaconBlockedTest {
     fun `a phone with nothing wrong says nothing`() {
         // The overwhelmingly common beacon. A field that were always present
         // would put a warning beside every phone in every PC's list.
-        assertNull(VpnLockdown.blockedValue(VpnLockdown.State.OFF, pcWentUnanswered = false))
+        assertNull(VpnLockdown.blockedValue(VpnLockdown.State.OFF, isolated = false, pcWentUnanswered = false))
     }
 
     @Test
@@ -60,7 +68,7 @@ class BeaconBlockedTest {
         // some builds refuse it. Broadcasting a warning on that guess would tell
         // every device on the link something this phone does not actually know,
         // and would put "can't answer" beside a phone that answers fine.
-        assertNull(VpnLockdown.blockedValue(VpnLockdown.State.UNKNOWN, pcWentUnanswered = false))
+        assertNull(VpnLockdown.blockedValue(VpnLockdown.State.UNKNOWN, isolated = false, pcWentUnanswered = false))
     }
 
     @Test
@@ -69,7 +77,7 @@ class BeaconBlockedTest {
         // but has watched a PC go unanswered knows perfectly well.
         assertEquals(
             VpnLockdown.BLOCKED_REPLIES,
-            VpnLockdown.blockedValue(VpnLockdown.State.UNKNOWN, pcWentUnanswered = true),
+            VpnLockdown.blockedValue(VpnLockdown.State.UNKNOWN, isolated = false, pcWentUnanswered = true),
         )
     }
 
@@ -89,7 +97,9 @@ class BeaconBlockedTest {
         val everythingThisPhoneCanSend = buildSet {
             for (state in VpnLockdown.State.entries) {
                 for (unanswered in listOf(true, false)) {
-                    VpnLockdown.blockedValue(state, unanswered)?.let(::add)
+                    for (isolated in listOf(true, false)) {
+                        VpnLockdown.blockedValue(state, isolated, unanswered)?.let(::add)
+                    }
                 }
             }
         }

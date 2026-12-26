@@ -696,3 +696,61 @@ func freeTCPPort(t *testing.T) int {
 	_ = ln.Close()
 	return port
 }
+
+// The phone hands the PC two resolvers, 1.1.1.1 and its own fd13:37::1, and
+// Windows asks both. One that never answers costs every name a full timeout.
+func TestTheTunnelsOwnResolverAnswersOnBothOfItsAddresses(t *testing.T) {
+	socket, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := socket.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if n > 2 {
+				_, _ = socket.WriteTo(buildMockDNSReply(binary.BigEndian.Uint16(buf), net.IPv4(93, 184, 216, 34)), from)
+			}
+		}
+	}()
+
+	for _, side := range []struct{ client, resolver string }{
+		{"10.13.37.2", tunnelAddress},
+		{"fd13:37::2", tunnelAddressV6},
+	} {
+		serverPriv, serverPub := keyPair(t)
+		clientPriv, clientPub := keyPair(t)
+		port := freeUDPPort(t)
+		endpoint, err := Start(fmt.Sprintf(
+			"private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\nallowed_ip=fd13:37::2/128\n",
+			serverPriv, port, clientPub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer endpoint.Stop()
+		if err := endpoint.SetTunnelDNS(socket.LocalAddr().String(), ""); err != nil {
+			t.Fatal(err)
+		}
+		_, clientNet := wireguardClientAt(t, clientPriv, serverPub, side.client, port)
+
+		conn, err := clientNet.Dial("udp", net.JoinHostPort(side.resolver, "53"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		answered := false
+		for try := 0; try < 5 && !answered; try++ {
+			_, _ = conn.Write(buildSimpleAQuery("example.com", 0x1234))
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			n, err := conn.Read(make([]byte, 512))
+			answered = err == nil && n > 12
+		}
+		if !answered {
+			t.Errorf("%s did not answer a name", side.resolver)
+		}
+	}
+}

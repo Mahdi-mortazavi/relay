@@ -156,6 +156,30 @@ internal fun PreparingPanel() {
  * means "no" is confusing; a stray tap that silently means "yes" is dangerous.
  * The person has to choose, or let it time out, which the gate counts as no.
  */
+/** A PC on the cable asks to start Relay's own helper, once (ADR-0017). */
+@Composable
+internal fun HelperDialog(pc: String?, onAnswer: (Boolean) -> Unit) {
+    val glass = LocalGlass.current
+    AlertDialog(
+        onDismissRequest = { },
+        containerColor = glass.backgroundGradientTop,
+        titleContentColor = glass.textPrimary,
+        textContentColor = glass.textSecondary,
+        title = { Text(stringResource(R.string.helper_ask_title)) },
+        text = { Text(stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc))) },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true) }) {
+                Text(stringResource(R.string.approve_allow), color = glass.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }) {
+                Text(stringResource(R.string.approve_deny), color = glass.textSecondary)
+            }
+        },
+    )
+}
+
 @Composable
 internal fun ApprovalDialog(
     address: String,

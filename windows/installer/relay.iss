@@ -78,16 +78,10 @@ Filename: "{app}\Relay.App.exe"; Description: "{cm:LaunchProgram,Relay}"; Flags:
 ; update is. Without this the app simply vanishes, which reads as a crash.
 Filename: "{app}\Relay.App.exe"; Flags: nowait; Check: RelaunchRequested
 
-[UninstallRun]
-; If a session is active at uninstall time, stop the app and restore the system
-; proxy so the user isn't left with a dangling SOCKS proxy and no app to undo it.
-Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Relay.App.exe"; Flags: runhidden; RunOnceId: "StopRelay"
-Filename: "{app}\Relay.App.exe"; Parameters: "--restore-proxy"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RestoreProxy"
-
 [UninstallDelete]
 ; The startup log is disposable, so it goes.
 ;
-; proxy-backup.json deliberately does NOT. If the --restore-proxy step above
+; proxy-backup.json deliberately does NOT. If the --restore-proxy step below
 ; failed for any reason, that file is the only surviving record of the user's
 ; original proxy/PAC settings — deleting it would turn a recoverable problem
 ; ("reinstall Relay and it repairs itself") into a permanently broken machine
@@ -101,4 +95,23 @@ Type: files; Name: "{localappdata}\Relay\startup-error.log"
 function RelaunchRequested: Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
+{ Before anything is deleted: stop Relay and undo what outlives it, the system proxy
+  of old versions and a kill switch that a crash left. Removing the kill switch needs
+  the Windows prompt, and somebody may decline it. Relay stays then, because without
+  it nothing on this PC could give the internet back. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ExitCode: Integer;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im Relay.App.exe', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  while Exec(ExpandConstant('{app}\Relay.App.exe'), '--restore-proxy', '', SW_HIDE, ewWaitUntilTerminated, ExitCode)
+    and (ExitCode = 10) do { App.LockdownLeftExitCode }
+  begin
+    if SuppressibleMsgBox('Relay''s kill switch is still blocking this PC''s internet, and only Relay can remove it.' + #13#10#13#10 +
+      'Press Retry, and choose Yes when Windows asks. If you press Cancel, Relay stays installed.',
+      mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then Abort;
+  end;
 end;

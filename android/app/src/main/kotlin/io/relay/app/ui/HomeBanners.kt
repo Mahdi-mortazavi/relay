@@ -110,7 +110,7 @@ internal fun WarningBanners(
 }
 
 @Composable
-internal fun PreFlightBanner(isLockdown: Boolean, onOpenVpnSettings: () -> Unit) {
+internal fun PreFlightBanner(vpnBlocksPc: Boolean, onOpenVpnSettings: () -> Unit) {
     val glass = LocalGlass.current
     Column(
         modifier = Modifier
@@ -126,7 +126,7 @@ internal fun PreFlightBanner(isLockdown: Boolean, onOpenVpnSettings: () -> Unit)
             Box(Modifier.size(8.dp).background(glass.warning, CircleShape))
             Text(
                 stringResource(
-                    if (isLockdown) R.string.preflight_lockdown_title else R.string.preflight_outside_vpn_title,
+                    if (vpnBlocksPc) R.string.preflight_vpn_blocks_title else R.string.preflight_outside_vpn_title,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = glass.textPrimary,
@@ -135,7 +135,7 @@ internal fun PreFlightBanner(isLockdown: Boolean, onOpenVpnSettings: () -> Unit)
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(
-                if (isLockdown) R.string.preflight_lockdown_body else R.string.preflight_outside_vpn_body,
+                if (vpnBlocksPc) R.string.preflight_vpn_blocks_body else R.string.preflight_outside_vpn_body,
             ),
             style = MaterialTheme.typography.bodySmall,
             color = glass.textSecondary,

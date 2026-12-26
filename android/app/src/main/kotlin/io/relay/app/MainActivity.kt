@@ -29,10 +29,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.relay.app.service.ConnectionRepository
+import io.relay.app.service.HelperSetupService
 import io.relay.app.core.ConnectionState
 import io.relay.app.service.HomeScreenExtras
 import io.relay.app.service.Settings as RelaySettings
 import io.relay.app.net.VpnLockdown
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.VpnStatus
 import io.relay.app.service.DiagnosticReport
 import io.relay.app.ui.HomeScreen
@@ -108,6 +110,8 @@ class MainActivity : ComponentActivity() {
                     val adbBridgeEnabled by viewModel.adbBridgeEnabled.collectAsState()
                     val lanHelper by viewModel.lanHelper.collectAsState()
                     val shizuku by viewModel.shizuku.collectAsState()
+                    val ownHelper by viewModel.ownHelper.collectAsState()
+                    val helperQuestion by OwnHelper.question.collectAsState()
                     val batteryExempt by viewModel.batteryExempt.collectAsState()
                     val warnings by viewModel.warnings.collectAsState()
                     val logs by viewModel.logs.collectAsState()
@@ -274,7 +278,6 @@ class MainActivity : ComponentActivity() {
                         onOpenVpnSettings = viewModel::openVpnSettings,
                         telemetry = telemetry,
                         preFlight = preFlight,
-                        accelCapabilities = viewModel.accelCapabilities,
                         customDns = customDns,
                         onSetCustomDns = viewModel::setCustomDns,
                         dohUrl = dohUrl,
@@ -293,8 +296,15 @@ class MainActivity : ComponentActivity() {
                         onAddInboundForward = viewModel::addInboundForwardRule,
                         onRemoveInboundForward = viewModel::removeInboundForwardRule,
                         adbBridgeEnabled = adbBridgeEnabled,
+                        helperQuestion = helperQuestion,
+                        ownHelper = ownHelper,
+                        onSetOwnHelper = viewModel::setOwnHelper,
                         lanHelper = lanHelper,
                         onSetLanHelper = viewModel::setLanHelper,
+                        onStartHelperHere = {
+                            // Asks for what it needs first. Refused, the screen says what is missing.
+                            start { if (HelperSetupService.mayNotify(this@MainActivity)) HelperSetupService.start(this@MainActivity) }
+                        },
                         shizuku = shizuku,
                         onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
                         onStartAdbBridge = { start { viewModel.startAdbBridge() } },

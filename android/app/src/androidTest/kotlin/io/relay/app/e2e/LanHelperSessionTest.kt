@@ -1,10 +1,18 @@
 package io.relay.app.e2e
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.relay.app.MainActivity
+import io.relay.app.R
 import io.relay.app.core.ConnectionState
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -32,7 +40,18 @@ class LanHelperSessionTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<MainActivity>()
 
-    private val wanted = InstrumentationRegistry.getArguments().getString("helper") == "true"
+    private val helper = InstrumentationRegistry.getArguments().getString("helper").orEmpty()
+
+    /** Shizuku's, which has to be there from the start. */
+    private val wanted = helper == "true"
+
+    /** What the person has said about Relay's own before this session (ADR-0017). */
+    private val said = when (helper) {
+        // "own-absent": allowed as well, on a phone where nothing has started it.
+        "own-allowed", "own-absent" -> OwnHelper.Consent.ALLOWED
+        "own-denied" -> OwnHelper.Consent.DENIED
+        else -> OwnHelper.Consent.UNASKED
+    }
 
     @After
     fun tearDown() {
@@ -51,6 +70,7 @@ class LanHelperSessionTest {
         val ready = File(DeviceEvidence.directory, "ready").apply { delete() }
         val done = File(DeviceEvidence.directory, "host-done").apply { delete() }
         Settings(compose.activity).lanHelper = wanted
+        Settings(compose.activity).ownHelper = said
         SharingService.start(compose.activity)
 
         var used: Boolean? = null
@@ -61,18 +81,37 @@ class LanHelperSessionTest {
             // The telemetry is a second behind the state, and says which it is.
             if (used == null && state is ConnectionState.Advertising) {
                 Thread.sleep(2_500)
-                val helper = ConnectionRepository.telemetry.value.lanHelper
-                ready.writeText("${state.payload.host} helper=$helper")
+                // Relay's own is called again and again, so it may be a little later.
+                val patience = System.currentTimeMillis() + 15_000
+                while (helper == "own-allowed" && !ConnectionRepository.telemetry.value.ownHelper &&
+                    System.currentTimeMillis() < patience
+                ) Thread.sleep(200)
+                val running = ConnectionRepository.telemetry.value.lanHelper
+                ready.writeText("${state.payload.host} helper=$running")
                 File(DeviceEvidence.directory, "lan-helper-log.txt")
                     .appendText(LocalLog.entries.value.joinToString("\n", postfix = "\n\n") { it.toString() })
-                used = helper
+                used = running
             }
             ConnectionRepository.clientGate.pending.value?.let {
                 DeviceEvidence.note("LAN helper $wanted: ${it.address} asked to pair; allowing")
                 ConnectionRepository.clientGate.resolve(it.address, allowed = true)
             }
+            OwnHelper.question.value?.let {
+                assertEquals("a question nobody should be asked", "own-ask", helper)
+                DeviceEvidence.note("${it.pc} asked to start Relay's helper; allowing")
+                // On the screen, as the person sees it.
+                compose.waitForIdle()
+                compose.onNodeWithText(compose.activity.getString(R.string.helper_ask_title)).assertIsDisplayed()
+                DeviceEvidence.screenshot("helper-question")
+                // The battery card behind it has an "Allow" of its own.
+                compose.onNode(hasText(compose.activity.getString(R.string.approve_allow)) and hasAnyAncestor(isDialog())).performClick()
+                compose.waitForIdle()
+            }
             Thread.sleep(50)
         }
-        assertEquals("the helper runs exactly when it was asked for", wanted, used)
+        assertEquals("the helper runs exactly when it was asked for", wanted || helper == "own-allowed", used)
+        if (helper == "own-ask") {
+            assertEquals("the answer is kept", OwnHelper.Consent.ALLOWED, Settings(compose.activity).ownHelper)
+        }
     }
 }
