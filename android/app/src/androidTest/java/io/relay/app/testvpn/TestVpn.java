@@ -1,12 +1,15 @@
 package io.relay.app.testvpn;
 
 import android.content.Intent;
+import android.net.IpPrefix;
 import android.net.VpnService;
 import android.os.Binder;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -40,7 +43,11 @@ public final class TestVpn extends VpnService {
     /** How the system starts an always-on VPN. */
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        up(FULL);
+        try {
+            up(FULL);
+        } catch (UnknownHostException impossible) {
+            throw new IllegalStateException(impossible); // FULL looks nothing up.
+        }
         return START_NOT_STICKY;
     }
 
@@ -57,7 +64,17 @@ public final class TestVpn extends VpnService {
     /** A default route, and apps are allowed to bind around it. */
     static final String BYPASS = "bypass";
 
-    boolean up(String shape) {
+    /** Everything but the emulator's LAN, 10.0.0.0/8, spelled out as routes. */
+    static final String WITHOUT_LAN = "without-lan";
+    /** A default route with the LAN taken out of it, which needs Android 13. */
+    static final String EXCLUDE_LAN = "exclude-lan";
+
+    private static final String[] ALL_BUT_LAN = {
+            "0.0.0.0/5", "8.0.0.0/7", "11.0.0.0/8", "12.0.0.0/6", "16.0.0.0/4",
+            "32.0.0.0/3", "64.0.0.0/2", "128.0.0.0/1",
+    };
+
+    boolean up(String shape) throws UnknownHostException {
         synchronized (SEEN) {
             if (tun != null) return true;
             Builder builder = new Builder()
@@ -67,10 +84,18 @@ public final class TestVpn extends VpnService {
                     .setBlocking(true);
             if (HALVES.equals(shape)) {
                 builder.addRoute("0.0.0.0", 1).addRoute("128.0.0.0", 1);
+            } else if (WITHOUT_LAN.equals(shape)) {
+                for (String route : ALL_BUT_LAN) {
+                    String[] parts = route.split("/");
+                    builder.addRoute(parts[0], Integer.parseInt(parts[1]));
+                }
             } else {
                 builder.addRoute("0.0.0.0", 0);
             }
             if (BYPASS.equals(shape)) builder.allowBypass();
+            if (EXCLUDE_LAN.equals(shape)) {
+                builder.excludeRoute(new IpPrefix(InetAddress.getByName("10.0.0.0"), 8));
+            }
             tun = builder.establish();
             if (tun == null) return false;
             ParcelFileDescriptor opened = tun;

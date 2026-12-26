@@ -13,7 +13,7 @@ import android.os.IBinder;
  * The switch for {@link TestVpn}:
  * {@code am broadcast -n io.relay.app.test/io.relay.app.testvpn.TestVpnControl -a UP}.
  *
- * UP ({@code --es shape full|halves|bypass}) and DOWN run the tunnel, SEEN lists what entered it, CLEAR forgets that,
+ * UP ({@code --es shape full|halves|bypass|without-lan|exclude-lan}) and DOWN run the tunnel, SEEN lists what entered it, CLEAR forgets that,
  * LOCKDOWN and UNLOCK set "Block connections without VPN" (device owner only).
  */
 public final class TestVpnControl extends BroadcastReceiver {

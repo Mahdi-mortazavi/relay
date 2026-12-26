@@ -78,13 +78,16 @@ MODES="udp-plain udp-bindtodevice udp-unicastif udp-pktinfo tcp-plain tcp-bindto
 expected() {
   case "$1:$2" in
     none:*) echo answered ;;
-    # The two controls. The same link delivers to another app at the same
+    without-lan:shell:* | exclude-lan:shell:*) echo answered ;;
+    # The two controls, for a VPN that takes the LAN. The same link delivers to another app at the same
     # moment, so "dropped" below is about Relay's UID and not a dead link.
     *:shell:udp-plain) echo swallowed ;;
     *:shell:udp-pktinfo) echo answered ;;
     # A default route, or lockdown: Android drops what arrives for the apps
     # inside. There is nothing to answer, whatever the socket.
     full:* | lockdown:*) echo dropped ;;
+    # The LAN is not the VPN's at all. This is "allow local network access".
+    without-lan:* | exclude-lan:*) echo answered ;;
     # Not isolated: it arrives, and only a UDP answer goes the wrong way.
     *:udp-plain) echo swallowed ;;
     # Refused to an ordinary app before Linux 5.7; the socket is then a plain one.
@@ -147,7 +150,10 @@ must() {
 adb shell appops set "$VPN" ACTIVATE_VPN allow
 round none 42000
 port=42010
-for shape in full halves bypass; do
+shapes="full halves bypass without-lan"
+# VpnService.Builder.excludeRoute is new in Android 13.
+[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 33 ] && shapes="$shapes exclude-lan"
+for shape in $shapes; do
   must up UP --es shape "$shape"; sleep 2
   round "$shape" "$port"; port=$((port + 10))
   must down DOWN; sleep 1
