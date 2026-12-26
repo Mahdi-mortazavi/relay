@@ -30,7 +30,6 @@ import io.relay.app.net.LocalAddress
 import io.relay.app.core.PairingCode
 import io.relay.app.net.Beacon
 import io.relay.app.net.PairingServer
-import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnCapture
 import io.relay.app.net.VpnLockdown
@@ -43,12 +42,6 @@ import io.relay.app.net.wg.WgForwarder
 import io.relay.app.net.wg.WgForwarderException
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.net.wg.WgKeys
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,6 +67,7 @@ class SharingService : Service() {
     private val notification = SharingNotification(this)
     private val pairing = DirectPairingStrategy()
     private val settings by lazy { Settings(this) }
+    private val endpointSettings by lazy { EndpointSettings(settings) }
     private var beacon: Beacon? = null
 
     /** Null when the port could not be bound, which makes this phone QR-only. */
@@ -98,10 +92,13 @@ class SharingService : Service() {
     private var currentHost: String? = null
     private var hotspotWatcher: Job? = null
     private var peerWatcher: Job? = null
-    private var routeWatcher: Job? = null
 
     /** Where the PC's traffic goes, decided while sharing. See [RouteChoice]. */
-    private var routes = RouteChoice.Switcher()
+    private val routes by lazy {
+        RouteKeeper(this, settings, scope) { forwarder ->
+            currentHost?.let { endpointSettings.apply(forwarder, it) }
+        }
+    }
 
     // The session's forwarder, initial keys, and multi-peer pool (ADR-0008).
     private var wgForwarder: WgForwarder? = WgForwarderProvider.create()
@@ -127,8 +124,6 @@ class SharingService : Service() {
     /** Whether a connected PC is on the cable, as [startPeerWatcher] last saw it. */
     @Volatile
     private var pcOnCable = false
-    private var appliedSettingsSignature: String = ""
-    private var failedSettingsSignature: String = ""
     private var qrHasIpv6 = false
 
     /**
@@ -441,8 +436,7 @@ class SharingService : Service() {
             initialKeys = keys,
             generateClientKeyPair = { WgKeys.generateClientPair() },
         )
-        routes = RouteChoice.Switcher()
-        var route = lookForRoute() ?: RouteChoice.Route("", RouteChoice.Why.NO_PROXY)
+        var route = routes.first()
         try {
             try {
                 forwarder.start(WgConfig.serverConfig(keys), route.proxy)
@@ -452,8 +446,7 @@ class SharingService : Service() {
                     LocalLog.Area.TUNNEL, "The VPN's proxy would not take the endpoint; using the phone's route",
                     "proxy" to route.proxy, "error" to (e.message ?: "no message"),
                 )
-                route = RouteChoice.Route("", RouteChoice.Why.NO_PROXY)
-                routes.restore(route)
+                route = routes.withoutProxy()
                 forwarder.start(WgConfig.serverConfig(keys), "")
             }
         } catch (e: WgForwarderException) {
@@ -467,8 +460,8 @@ class SharingService : Service() {
         // WgConfig.serverConfig is IPv4 only; this adds IPv6 to the QR's peer. If
         // it does not take, the QR must not promise IPv6 either.
         qrHasIpv6 = forwarder.addPeer(keys.clientPublicKey, pool.initialAllocation.allowedIpsForServer)
-        applyPowerUserSettings(forwarder, host, force = true)
-        noteRoute("Route chosen", route)
+        endpointSettings.apply(forwarder, host, force = true)
+        routes.note("Route chosen", route)
         wgKeys = keys
         peerPool = pool
         LocalLog.info(
@@ -478,7 +471,7 @@ class SharingService : Service() {
         if (!standOnTheLan(host, keys.endpointPort)) startPairingServer()
         tendCable(forwarder)
         startPeerWatcher(forwarder)
-        startRouteWatcher(forwarder)
+        routes.start(forwarder)
 
         val transport = when {
             adbTransportOnly -> QrPayload.TRANSPORT_ADB
@@ -591,142 +584,6 @@ class SharingService : Service() {
         lockdown = VpnLockdown.read(this) == VpnLockdown.State.ON,
         insideVpn = VpnStatus.isRelayInsideVpn(this),
     )
-
-    private fun applyPowerUserSettings(forwarder: WgForwarder, host: String, force: Boolean = false) {
-        val sig = listOf(
-            host, // the forwards listen on it, and it can change mid-session
-            settings.usableDns,
-            settings.usableDohUrl,
-            settings.uploadLimitKbps.toString(),
-            settings.downloadLimitKbps.toString(),
-            settings.quotaMb.toString(),
-            settings.tetherTtl65.toString(),
-            settings.icmpRelay.toString(),
-            settings.inboundForwardsSpec,
-        ).joinToString("|")
-        if (!force && sig == appliedSettingsSignature) return
-
-        val refused = mutableListOf<String>()
-        if (!forwarder.setTunnelDns(settings.usableDns, settings.usableDohUrl)) refused += "dns"
-        forwarder.setTrafficLimits(
-            upBytesPerSec = settings.uploadLimitKbps * 1024L,
-            downBytesPerSec = settings.downloadLimitKbps * 1024L,
-            quotaBytes = settings.quotaMb * 1024L * 1024L,
-        )
-        forwarder.setTetherTtl(if (settings.tetherTtl65) 65 else 0)
-        forwarder.enableIcmpRelay(settings.icmpRelay)
-
-        // Sync inbound port forwards cleanly with Settings.
-        val desired = Settings.parseInboundForwards(settings.inboundForwardsSpec)
-        val desiredByKey = desired.associateBy { "${it.proto}:${it.listenPort}" }
-        val unchangedKeys = mutableSetOf<String>()
-        runCatching {
-            val active = Json.parseToJsonElement(forwarder.inboundForwardsJson()).jsonArray
-            for (el in active) {
-                val obj = el.jsonObject
-                val proto = obj["proto"]?.jsonPrimitive?.contentOrNull ?: continue
-                val port = obj["listenPort"]?.jsonPrimitive?.longOrNull?.toInt() ?: continue
-                val listenIp = obj["listenIp"]?.jsonPrimitive?.contentOrNull
-                val targetIp = obj["targetIp"]?.jsonPrimitive?.contentOrNull
-                val targetPort = obj["targetPort"]?.jsonPrimitive?.longOrNull?.toInt()
-                val key = "$proto:$port"
-                val wanted = desiredByKey[key]
-                if (wanted == null) {
-                    forwarder.removeInboundForward(proto, port)
-                } else if (listenIp == host && wanted.targetHost == targetIp && wanted.targetPort == targetPort) {
-                    unchangedKeys += key
-                }
-            }
-        }
-        for (rule in desired) {
-            if ("${rule.proto}:${rule.listenPort}" !in unchangedKeys) {
-                if (!forwarder.addInboundForward(host, rule.proto, rule.listenPort, rule.targetHost, rule.targetPort)) {
-                    refused += rule.encode()
-                }
-            }
-        }
-
-        // Only what took effect counts as applied, so a port another app holds is
-        // tried again on the next look. Logged once per set of settings.
-        if (refused.isEmpty()) {
-            appliedSettingsSignature = sig
-        } else {
-            appliedSettingsSignature = ""
-            if (sig != failedSettingsSignature) {
-                LocalLog.warn(
-                    LocalLog.Area.TUNNEL, "Some advanced settings did not take effect; trying again",
-                    "refused" to refused.joinToString(", "),
-                )
-            }
-            failedSettingsSignature = sig
-        }
-    }
-
-    /**
-     * One look at how this phone's VPN treats Relay, turned into a route.
-     * Returns null when the route in force is still right.
-     *
-     * Read fresh every time — the typed proxy and the automatic switch as well
-     * as the network — so a change in Advanced or in the VPN app reaches the PC
-     * within one [RouteChoice.POLL_MS] without restarting anything.
-     */
-    private suspend fun lookForRoute(): RouteChoice.Route? {
-        val manual = settings.upstreamProxy.takeIf { Settings.isUsableProxy(it) }.orEmpty()
-        val automatic = settings.automaticRoute
-        val inside = VpnStatus.isRelayInsideVpn(this)
-        // Knocked on only when the answer could change the route: inside the
-        // VPN, or with a typed proxy, or with automatic off, it cannot.
-        val found = if (manual.isEmpty() && automatic && !inside) ProxyScan.find() else null
-        return routes.next(manual, automatic, inside, found)
-    }
-
-    /** The log line a report needs to say which way the PC's traffic went, and why. */
-    private fun noteRoute(message: String, route: RouteChoice.Route) {
-        ConnectionRepository.setRoute(route)
-        LocalLog.info(
-            LocalLog.Area.TUNNEL, message,
-            "via" to route.proxy.ifEmpty { "phone" },
-            "why" to route.why.name,
-        )
-    }
-
-    /**
-     * Keeps the PC on the best way out for as long as sharing lasts (ADR-0011).
-     *
-     * A VPN app can open its proxy after sharing started, close it, or be
-     * switched between full-tunnel and proxy-only mode; the person can exclude
-     * Relay in its per-app list mid-session because the banner told them to.
-     * Each of those changes which route gives the PC the VPN, and none of them
-     * tells Relay. So it looks, every [RouteChoice.POLL_MS], and moves the
-     * endpoint's next flows to the right path without dropping the tunnel.
-     */
-    private fun startRouteWatcher(forwarder: WgForwarder) {
-        routeWatcher?.cancel()
-        routeWatcher = scope.launch {
-            while (isActive) {
-                delay(RouteChoice.POLL_MS)
-                val state = ConnectionRepository.state.value
-                if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
-                val before = routes.current ?: continue
-                currentHost?.let { applyPowerUserSettings(forwarder, it) }
-                val next = lookForRoute()
-                if (next == null) {
-                    // Same path; the reason may still have changed.
-                    routes.current?.let { ConnectionRepository.setRoute(it) }
-                    continue
-                }
-                if (forwarder.setUpstream(next.proxy)) {
-                    noteRoute("Route switched", next)
-                } else {
-                    routes.restore(before)
-                    LocalLog.warn(
-                        LocalLog.Area.TUNNEL, "Could not switch route mid-session; it takes effect when sharing restarts",
-                        "wanted" to next.proxy.ifEmpty { "phone" },
-                    )
-                }
-            }
-        }
-    }
 
     /**
      * Looks for an advertisable address, giving a link that is still coming up
@@ -1248,9 +1105,7 @@ class SharingService : Service() {
         // service has already said it is idle.
         peerWatcher?.cancel()
         peerWatcher = null
-        routeWatcher?.cancel()
-        routeWatcher = null
-        ConnectionRepository.setRoute(null)
+        routes.stop()
         AdbBridge.stop(wgForwarder)
         cableWanted = false
         cableOpen = false
@@ -1264,7 +1119,7 @@ class SharingService : Service() {
         runCatching { wgForwarder?.stop() }
         wgKeys = null
         peerPool = null
-        appliedSettingsSignature = ""
+        endpointSettings.forget()
         currentHost = null
         configuredAtMs = null
         pcWentUnanswered = false
