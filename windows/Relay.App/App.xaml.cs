@@ -23,6 +23,9 @@ public partial class App : Application
         InitializeComponent();
     }
 
+    /// <summary>Tells the uninstaller that the kill switch is still in Windows (installer/relay.iss).</summary>
+    private const int LockdownLeftExitCode = 10;
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         // Uninstall/repair runs "Relay.App.exe --restore-proxy" to undo an active
@@ -30,7 +33,12 @@ public partial class App : Application
         if (Environment.GetCommandLineArgs().Any(a =>
                 string.Equals(a, "--restore-proxy", StringComparison.OrdinalIgnoreCase)))
         {
-            try { AppController.Instance.RecoverIfCrashed(); } catch { }
+            try
+            {
+                AppController.Instance.RecoverIfCrashed();
+                if (AppController.Instance.LockdownLeft) Environment.ExitCode = LockdownLeftExitCode;
+            }
+            catch { }
             Exit();
             return;
         }

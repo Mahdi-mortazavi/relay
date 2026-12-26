@@ -186,12 +186,7 @@ public sealed partial class MainWindow
         _connecting = true;
         var attempt = _attempt;
         _localError = null;
-        var host = decoded.Value.Host;
-        _lastAttempt = async () =>
-        {
-            var again = await PairAsync(host, PairingDefaultPort, null);
-            if (again is not null) await _controller.ConnectAsync(again);
-        };
+        _lastAttempt = () => ConnectByLongCodeAsync(decoded.Value);
         try
         {
             await _lastAttempt();
@@ -199,6 +194,23 @@ public sealed partial class MainWindow
         finally
         {
             if (attempt == _attempt) _connecting = false;
+        }
+    }
+
+    /// <summary>The network first and then the cable, like the two digits.</summary>
+    private async Task ConnectByLongCodeAsync((string Host, int Port) code)
+    {
+        var attempt = _attempt;
+        // Only a beacon can give it a name, and it often comes where none arrive.
+        var announced = _discovery.Devices.FirstOrDefault(d => d.Host == code.Host);
+        var payload = await PairAsync(code.Host, PairingDefaultPort, announced?.Name);
+        if (payload is not null)
+        {
+            await _controller.ConnectAsync(payload);
+        }
+        else if (attempt == _attempt && _localError == "ERR_HOST_UNREACHABLE")
+        {
+            await ConnectByCableAsync(networkError: announced is null ? _localError : "ERR_PHONE_SEEN_NOT_REACHED", typedCode: code);
         }
     }
 
@@ -225,11 +237,12 @@ public sealed partial class MainWindow
     /// failed: only that phone will do, and if the cable is no help the error is
     /// <paramref name="networkError"/>, with what the cable needs under it.
     /// </summary>
-    private async Task ConnectByCableAsync(LanDiscovery.Device? wanted = null, string? networkError = null)
+    private async Task ConnectByCableAsync(
+        LanDiscovery.Device? wanted = null, string? networkError = null, (string Host, int Port)? typedCode = null)
     {
-        if (networkError is not null && wanted is not { Name.Length: > 0 })
+        if (networkError is not null && typedCode is null && wanted is not { Name.Length: > 0 })
         {
-            // Without a name it cannot be told from another phone on the cable.
+            // Without a name or a code it cannot be told from another phone on the cable.
             ShowLocalError(networkError);
             return;
         }
@@ -252,7 +265,7 @@ public sealed partial class MainWindow
             return;
         }
         var name = wanted?.Name ?? link.Model?.Replace('_', ' ');
-        var payload = await PairAsync("127.0.0.1", link.PairingPort, name, forceTransport: QrPayload.TransportAdb, networkError);
+        var payload = await PairAsync("127.0.0.1", link.PairingPort, name, forceTransport: QrPayload.TransportAdb, networkError, typedCode);
         if (payload is null)
         {
             await _controller.CloseCableAsync(link);
@@ -272,7 +285,8 @@ public sealed partial class MainWindow
     /// rather than appearing to hang — "look at your phone" is the whole
     /// instruction, and a spinner alone would not give it.
     /// </summary>
-    private async Task<QrPayload?> PairAsync(string host, int pairingPort, string? name, string? forceTransport = null, string? networkError = null)
+    private async Task<QrPayload?> PairAsync(string host, int pairingPort, string? name, string? forceTransport = null,
+        string? networkError = null, (string Host, int Port)? typedCode = null)
     {
         var attempt = _attempt;
         BusyText.Text = Strings.Get("BusyPairing");
@@ -291,6 +305,8 @@ public sealed partial class MainWindow
         var result = await Task.Run(() =>
             new PairingClient(identity: DeviceIdentity.ForThisPc)
                 .Fetch(host, pairingPort, Environment.MachineName));
+        if (result.Ok && forceTransport == QrPayload.TransportAdb && typedCode is { } typed && !result.IsFrom(typed))
+            result = PairingClient.Result.Fail("ERR_USB_OTHER_PHONE", "the typed code is not this phone's");
 
         LocalLog.Add(result.Ok
             ? $"The phone agreed after {asked.Elapsed.TotalSeconds:F1} s"

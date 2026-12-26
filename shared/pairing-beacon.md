@@ -548,11 +548,15 @@ phone. Nothing crosses the LAN, so a VPN or lockdown on the phone does not stop 
 - The PC MUST NOT follow beacons to a new address while it is on the cable. They are
   the same session on a path it left on purpose.
 - Two phones can be involved, one on the network and one on the cable. The PC tries
-  the cable by itself only if both give the same model name.
+  the cable by itself only if both give the same model name. The long typed code gives
+  no name, but it holds the phone's `host` and `port`, and the answer over the cable has
+  them too: the PC MUST drop an answer whose pair is not the code's
+  (`ERR_USB_OTHER_PHONE`). A tunnel whose keys the PC already has needs neither check,
+  because only the phone that gave them can complete the handshake.
 
 The PC tries the network first. It turns to the cable by itself when the beacon says
-`blocked`, when the phone announces itself but the pairing port does not answer, or
-when the tunnel gets no handshake.
+`blocked`, when the phone announces itself but the pairing port does not answer, when
+nothing answers at the long code's address, or when the tunnel gets no handshake.
 
 ## Approval
 

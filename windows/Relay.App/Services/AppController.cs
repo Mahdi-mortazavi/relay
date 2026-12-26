@@ -386,10 +386,11 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             started = await TunnelConnectLocked(payload.Wg, payload.Host, attempt.Token, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
 
             // The keys are good and the network is what failed, so the same keys go
-            // over the cable: the phone does not have to ask again.
-            if (started.ErrorCode == "ERR_WG_NO_HANDSHAKE" && !overCable && payload.Name is { } name && !Cancelled())
+            // over the cable: the phone does not have to ask again. Another phone there
+            // cannot answer them, so one without a name (the long code) is tried too.
+            if (started.ErrorCode == "ERR_WG_NO_HANDSHAKE" && !overCable && !Cancelled())
             {
-                var opened = await OpenCableAsync(name);
+                var opened = await OpenCableAsync(payload.Name);
                 CableError = opened.ErrorCode;
                 if (opened.Link is { } link && !Cancelled())
                 {
