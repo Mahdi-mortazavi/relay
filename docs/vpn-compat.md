@@ -119,12 +119,15 @@ What follows:
 - **Turning lockdown off is not enough** under a VPN that takes the default route.
 - **A VPN that leaves the LAN out needs nothing from Relay**, and the PC still gets
   the VPN. That is what "allow local network access" does.
-- **Binding the reply sockets is not a fix**, so Relay does not do it. It would
-  help only in the `/1` and `allowBypass` rows and on phones whose kernel has no such filter.
-  The SM-A307FN measured below, where inbound did arrive, is probably one of
-  those; that is inferred, not checked.
-- If it is ever wanted for those, `IP_PKTINFO` or `IP_UNICAST_IF` is the way:
-  both worked on both kernels. `SO_BINDTODEVICE` is refused before Linux 5.7.
+- **Naming the interface is a partial improvement, not the VPN fix.** Relay's
+  WireGuard answers and probe answers leave by the interface the PC's packet came in
+  on (`IP_PKTINFO` in `wg/bind_linux.go`, `IP_UNICAST_IF` in `Beacon.kt`). That
+  covers the `/1` and `allowBypass` rows, and should cover phones whose kernel has no
+  such filter. The SM-A307FN measured below, where inbound did arrive, is probably
+  one of those; that is inferred, not checked. The first two rows are unchanged: there
+  is nothing to answer. `SO_BINDTODEVICE` would be refused before Linux 5.7.
+- `.github/scripts/shizuku-e2e.sh` runs a whole PC session in the `/1` and
+  `allowBypass` rows. Before the change it paired and never handshook.
 - Accepted TCP connections need nothing. Android marks what arrives, the socket
   inherits the mark, and the mark skips the VPN.
 - What Relay sends *out* entered the VPN in every row.

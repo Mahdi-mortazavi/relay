@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Relay under a VPN that captures it: alone, with the LAN helper (ADR-0013), and
+# Relay under a VPN: alone, with the LAN helper (ADR-0013), and
 # over a USB cable (ADR-0014).
 #
 # Everything is the real thing: Shizuku's own server, started by adb as the
@@ -154,10 +154,12 @@ start_server moe.shizuku.privileged.api "${WORK}/shizuku.apk"
 session "no VPN" false "NOTHING CAME BACK" "${WORK}/vpnlab" pc 127.0.0.1
 KILL_HELPER=1 session "no VPN, helper killed" true "NOTHING CAME BACK" "${WORK}/vpnlab" pc 127.0.0.1
 grep -q 'at port 51820' "${WORK}/pc" || fail "Relay did not take its ports back from a dead helper"
-# These two VPNs let the PC's packets in, and take only the UDP answers.
+# These two VPNs let the PC's packets in, and would take the UDP answers: the
+# probe's and the tunnel's. Relay names the interface they came in on.
 for shape in halves bypass; do
   must up UP --es shape "$shape"; sleep 2
-  session "$shape" false "NO HANDSHAKE" "${WORK}/vpnlab" pc 127.0.0.1
+  session "$shape" false "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+  grep -q '^beacon: {' "${WORK}/pc" || fail "$shape: the PC's probe went unanswered"
   must down DOWN; sleep 1
 done
 must up UP --es shape full; sleep 2

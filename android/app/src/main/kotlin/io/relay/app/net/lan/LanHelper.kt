@@ -7,6 +7,7 @@ import android.os.Process
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
+import io.relay.app.net.IP_UNICAST_IF
 import io.relay.app.net.LocalAddress
 import java.io.FileDescriptor
 import java.net.DatagramSocket
@@ -97,8 +98,5 @@ class LanHelper(context: Context) : ILanHelper.Stub() {
 
     private companion object {
         const val TAG = "RelayLanHelper"
-
-        /** From linux/in.h; OsConstants has no name for it. */
-        const val IP_UNICAST_IF = 50
     }
 }

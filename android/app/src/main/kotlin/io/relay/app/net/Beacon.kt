@@ -1,5 +1,8 @@
 package io.relay.app.net
 
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import io.relay.app.core.PairingCode
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +25,9 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.NetworkInterface
+
+/** From linux/in.h; OsConstants has no name for it. */
+internal const val IP_UNICAST_IF = 50
 
 /**
  * Announces this phone on the local network so a PC can find it from a
@@ -172,6 +178,7 @@ class Beacon(
                 // Same rule as the broadcast, and for the same reason: answering
                 // every probe with v1 would put two v1 addresses in front of a
                 // laptop that is on both links and probes on each of them.
+                leaveBy(socket, way.address.takeIf { sharesNetwork(way, packet.address) })
                 val answer = payload(STATE_SHARING, way.address, way.link, versionFor(way == ways.first()))
                 try {
                     socket.send(DatagramPacket(answer, answer.size, packet.address, packet.port))
@@ -179,6 +186,23 @@ class Beacon(
                     Log.d(TAG, "probe answer to ${packet.address} failed: ${e.message}")
                 }
             }
+        }
+    }
+
+    /**
+     * Names the interface that holds [address], so a VPN that let the probe in does
+     * not take the answer (docs/vpn-compat.md). Refused, or null for an asker beyond
+     * the link, the answer goes wherever the routes say, as it always did.
+     */
+    private fun leaveBy(socket: DatagramSocket, address: String?) {
+        try {
+            val index = address?.let { NetworkInterface.getByInetAddress(InetAddress.getByName(it)) }?.index ?: 0
+            ParcelFileDescriptor.fromDatagramSocket(socket).use {
+                // The kernel wants network byte order, and Android is little-endian.
+                Os.setsockoptInt(it.fileDescriptor, OsConstants.IPPROTO_IP, IP_UNICAST_IF, Integer.reverseBytes(index))
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "the answer's interface was not named: ${e.message}")
         }
     }
 
