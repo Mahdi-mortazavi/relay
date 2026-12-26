@@ -564,6 +564,45 @@ The PC tries the network first. It turns to the cable by itself when the beacon 
 `blocked`, when the phone announces itself but the pairing port does not answer, when
 nothing answers at the long code's address, or when the tunnel gets no handshake.
 
+## Relay's own helper, started over the cable
+
+A cable can also be what lets the network work. When a VPN captures Relay, the PC has
+the phone start a helper that the VPN does not capture, and pairs over the network
+again ([ADR-0017](../docs/adr/0017-own-helper-over-the-cable.md)). Once per restart of
+the phone is enough.
+
+The PC runs these on the phone through the adb server, in this order, and stops at the
+first that does not go as written. The exact commands and answers are in
+[`test-vectors.json`](test-vectors.json) under `ownHelper`.
+
+1. `pm path io.relay.app`, and then the end of that APK is read. The PC MUST NOT go on
+   unless the APK has a v2 signature block, and every signature block in it (v2, v3,
+   v3.1) names Relay's release certificate as each signer's own.
+2. `dumpsys package io.relay.app` has to list the provider `io.relay.app.helper` as
+   Relay's. An older Relay has none, and another app could then answer in its place.
+3. `ask`, with the PC's name and, when the PC knows it, the address the phone announced.
+   Relay answers when the person has: up to a minute.
+4. `start`, only after the answer `start`.
+5. `await`, which answers when the helper stands on the network, or after 15 s.
+
+| Answer | Means | The PC |
+|---|---|---|
+| `running <host> <port>` | The helper carries the network now. `port` is the tunnel's | pairs at `host`, port 47655 |
+| `start` | The person allows it, and it is not running | does step 4 |
+| `denied` | The person said no, now or before | uses the cable |
+| `no` | Not sharing, no VPN in the way, Android older than 10, another phone, no network, or nobody answered | uses the cable |
+
+Anything else, an older Relay included, means `no`.
+
+- The commands reach a provider that only the shell and the system may call. Relay MUST
+  check that the caller's UID is the shell's.
+- Relay MUST NOT answer `start` before the person has allowed it on the phone.
+- The PC still goes through the pairing exchange, and the phone still asks about it.
+- On the phone, `127.0.0.1:47656` belongs to the script that starts the helper. A
+  connection to it means "look now" and carries nothing.
+- `host` is untrusted like every other address. The PC tries it for a few seconds, and
+  uses the cable when nothing answers.
+
 ## Approval
 
 A pairing request is held, and the phone asks the person: *"Allow this computer
