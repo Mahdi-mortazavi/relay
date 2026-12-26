@@ -50,7 +50,7 @@ wifi_off() {
 press_start() {
   adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
   ui tap 'Done' 2 2>/dev/null
-  ui see 'Start on this phone' 2 2>/dev/null || need tap 'Advanced' 20 --scroll
+  ui see 'Start on this phone' 2 2>/dev/null || need tap '\W*Advanced' 20 --scroll
   need tap 'Start on this phone' 90 --scroll
 }
 # Android's own switch, and the question it asks about the network.
