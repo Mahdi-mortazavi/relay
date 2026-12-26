@@ -84,7 +84,7 @@ next action:
 | `Listening` | Listening, on a network, nothing heard yet | The original message, unchanged |
 
 `NotListening` used to be a log line only. It is survivable — QR and the
-eight-character code both still work — which is why it was never surfaced, and
+eight- or ten-character code both still work — which is why it was never surfaced, and
 that was the mistake: **a fallback only helps somebody who knows to reach for
 it.**
 

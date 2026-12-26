@@ -9,7 +9,8 @@ first connection from a computer nobody has approved is held while the phone
 asks its owner, showing the address (`ClientGate`, contract in
 [`/shared/pairing-beacon.md`](../shared/pairing-beacon.md)). Sixty seconds of
 silence counts as a refusal, so a phone in a pocket fails closed, and decisions
-last one sharing session and are never written down — a decision remembered from
+last one sharing session and are never written down, unless the person chose
+"Always allow" ([ADR-0012](adr/0012-trusted-computers.md)) — a decision remembered from
 a network you have since left is a decision about the wrong network.
 
 This matters most for the two-digit pairing code. Ninety values could never be a

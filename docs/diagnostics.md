@@ -129,9 +129,9 @@ No line at all means the switch was off.
 
 ## Checking whether anything crosses the tunnel
 
-**Not with `ping`.** Relay forwards TCP and UDP and nothing else — there is no
-unprivileged way for an Android app to send ICMP, and a SOCKS5 upstream
-(`upstream.go`) cannot carry it at all. So a ping to a public address is not a
+**Not with `ping`.** Relay forwards TCP and UDP. An optional relay in Advanced,
+off by default, also carries IPv4 ping while the route is direct; a SOCKS5 upstream
+(`upstream.go`) cannot carry it at all. So, unless that is on, a ping to a public address is not a
 test of anything, and until 2.8.9 it was worse than that: the gVisor stack has
 to be promiscuous for the forwarders to see packets addressed to the internet,
 and that made it answer echo requests for **every address in the world** from

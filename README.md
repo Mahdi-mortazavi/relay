@@ -48,7 +48,7 @@ Every app on the PC, TCP and UDP, through one encrypted WireGuard tunnel.<br>
 </div>
 
 The two devices only need to reach each other: **the same Wi-Fi**, **the phone's hotspot** or a
-**USB cable**. With a cable plugged in, Relay offers to turn USB tethering on for you.
+**USB cable**. With a cable plugged in, Relay opens the USB tethering switch for you.
 
 <a name="how-it-works"></a>
 ## How it works
@@ -101,8 +101,16 @@ itself, re-checking every ten seconds:
 | Has **"local network access"** / **"LAN access"** | Turn it on. |
 | Has a **per-app list** or a **proxy-only mode** | Exclude Relay, or switch to proxy-only, then turn the VPN off and on. Relay finds the VPN's local proxy, and the PC still gets the VPN. |
 
-**The honest limit:** a VPN with none of those three options can't be shared — Android gives other
-apps no way around it. If one VPN doesn't work, its proxy-only mode or another VPN app usually will.
+**A VPN with none of those three options** stops the PC on the network, and with "Block connections
+without VPN" on, so does any VPN. There are two ways in that such a VPN does not cover, and Relay says
+which one is ready:
+
+- **A USB cable** with USB debugging on, and `adb` on the PC: press **Connect by USB cable**. The PC tries it
+  by itself when the phone it heard does not answer.
+- **Shizuku or Shevery** on the phone, started after each reboot: turn on **Use Shizuku when a VPN blocks
+  the PC** in Advanced.
+
+Both are proved on Android emulators with a test VPN, not yet on a real phone with a real VPN app.
 [The full compatibility notes →](docs/vpn-compat.md)
 
 <a name="relay-vs-tethering-hotspot-and-proxy-apps"></a>
@@ -180,12 +188,14 @@ Relay's error screens say what it already tried and what to do next — <a href=
 
 - **No accounts, no servers, no telemetry, no analytics.** There is nowhere for your data to go.
 - **Keys are made per pairing and destroyed when sharing stops.** They are never broadcast. A computer pairing by code gets nothing until you tap **Allow** on the phone, which shows its name.
-- **Nothing outlives the app.** Relay changes no system-wide setting, so a crash can't leave your PC broken.
+- **Nothing outlives the app**, unless you ask for it. A crash can't leave your PC broken. The one exception is **Keep kill switch across crashes**, off by default, which goes on blocking until you press Disconnect or start Relay again.
+- **DNS over HTTPS is off by default.** Turned on, the phone sends the PC's DNS questions to the provider you chose.
 
 ## Known limits
 
 - Several PCs can pair by code and be connected at once. Two PCs that scan the *same QR* take the tunnel from each other.
-- The tunnel carries IPv6 only when the phone's own connection has it.
+- IPv6 sites open through the tunnel only when the phone's own connection has IPv6.
+- While connected, Windows can reach the tunnel, private networks (`10.x`, `172.16–31.x`, `192.168.x`) and the addresses you exclude, and nothing else. Another VPN on the PC, such as Tailscale, needs its range excluded or **Block traffic around the tunnel** off.
 - The Windows installer is unsigned for now; signing is next on the [roadmap](ROADMAP.md).
 - What real hardware hasn't proved yet is listed in [`docs/testing.md`](docs/testing.md), not hidden.
 

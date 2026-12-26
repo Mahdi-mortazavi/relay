@@ -15,7 +15,7 @@ Contracts both apps consume. **Never** duplicate these values into platform code
 
 - **QR:** compact JSON → UTF-8 → base64url **without padding** → QR code.
 - **Round-trip tests** assert semantic equality of decoded payloads (key order and whitespace are not significant).
-- **Typed-code fallback**: 8-char base32 code (alphabet excludes `O/0/I/1`) carrying host+port with a 5-bit checksum — full contract in [`typed-code.md`](typed-code.md).
+- **Typed-code fallback**: 8- or 10-char base32 code (alphabet excludes `O/0/I/1`) carrying host+port with a 5-bit checksum — full contract in [`typed-code.md`](typed-code.md).
 - **QR text prefix:** the phone renders the QR content as `relay://p/<base64url>`; decoders accept both the prefixed and bare forms.
 
 ## Versioning

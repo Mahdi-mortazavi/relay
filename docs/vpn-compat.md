@@ -2,24 +2,15 @@
 
 How Relay composes with the VPN already running on the Android phone.
 
-- **Fast Mode (SOCKS5):** the proxy opens ordinary sockets on the phone; Android routes them through the active system VPN like any app traffic. No interaction with `VpnService` at all.
-- **Full Mode (WireGuard):** uses `VpnService`-adjacent machinery; interactions with the user's existing VPN app are non-trivial and will be documented here.
+Relay does not use Android's VPN slot, so it never competes with the VPN app for it.
+The PC's traffic leaves the phone through ordinary sockets, which follow the phone's
+default network, and that is the VPN while one is up. Relay can also hand the traffic
+to the VPN app's own local proxy ([ADR-0010](adr/0010-forward-through-a-local-proxy.md),
+[ADR-0011](adr/0011-automatic-route.md)). The hard part is the other direction: whether
+the PC's packets reach Relay at all, which is what the rest of this page is about.
 
-## Why Fast Mode is VPN-agnostic by design
-
-The SOCKS5 server ([ADR-0006](adr/0006-in-repo-socks5-server.md)) forwards each
-request by opening a **plain outbound socket** on the phone and resolving domain
-names **on the phone**. Android's routing table sends those sockets and that DNS
-through whatever network is currently the system default — and when a VPN is up,
-the VPN *is* the default network. So the laptop's traffic inherits the phone's
-VPN without Relay integrating with any VPN API. There is no `VpnService` use in
-Fast Mode, which is exactly why it composes with arbitrary VPN apps: Relay never
-competes for the single system VPN slot.
-
-The one thing worth surfacing to the user is the *absence* of a VPN — if no VPN
-transport is active when sharing starts, Relay shows the non-blocking
-`NO_VPN_ACTIVE` advisory (`VpnStatus` checks `NetworkCapabilities.TRANSPORT_VPN`),
-because the user may have intended to share a VPN that is off.
+If no VPN is up when sharing starts, Relay shows the advisory `NO_VPN_ACTIVE`, because
+the person may have meant to share one.
 
 ## What people actually report
 

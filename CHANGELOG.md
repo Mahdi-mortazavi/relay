@@ -1,13 +1,95 @@
 # Changelog
 
 Notable changes to Relay. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
-Relay is pre-1.0, so minor versions may still change behaviour.
+a minor version may change behaviour, and says so under *Changed*.
 
 One tag ships both platforms (`vX.Y.Z`) — see [`docs/release.md`](docs/release.md).
 Artifacts for every version are on the
 [Releases page](https://github.com/Mahdi-mortazavi/relay/releases).
 
 ## [Unreleased]
+
+## [2.13.0] — not released yet
+
+A PC can now get in when the phone's VPN blocks it. The ways past a VPN and the Windows
+filters were tested automatically: on Android emulators with a test VPN, and on a
+Windows runner with a real tunnel adapter. Wi-Fi Direct, the speed caps and the changes
+to the Windows window have no test. **None of it has been used on a real phone with a real VPN app
+yet**; `docs/testing.md` lists what is open. This is not a promise that every VPN works.
+
+### Changed — read this before updating
+
+- **Windows blocks more around the tunnel.** "Block traffic around the tunnel", on by
+  default as before, used to stop only DNS and IPv6. Now everything outside the tunnel
+  is blocked except your local network and the addresses you exclude. Printers, shared
+  folders and remote desktop keep working. **Another VPN on the PC, such as Tailscale
+  (100.64.x), or a local network with public addresses stops working while Relay is
+  connected**: exclude its range in Advanced, or turn the option off.
+- **If those filters cannot be installed, Relay does not connect.** It used to connect
+  without them.
+- **Several PCs can be connected at once.** Each PC that pairs by code gets its own key
+  and address. One QR still serves one PC.
+- The long code has ten characters on `10.x` and `172.16–31.x` networks, and eight on
+  `192.168.x`. Relay 2.12 on Windows does not take the ten-character one; the two-digit
+  code and the QR work with it.
+
+### Added
+
+- **USB cable, without typing commands.** *Connect by USB cable* on Windows finds the
+  phone, opens the way and closes it afterwards. When a phone Windows can hear does not
+  answer, it tries the cable by itself. It needs USB debugging on the phone and `adb` on
+  the PC; Relay says so when either is missing and never downloads `adb`. The phone
+  listens only while sharing is on and a cable is in, only to itself, and asks about
+  every PC that is not trusted. After three requests in a row that nobody allowed it
+  stops asking until sharing starts again. It can be turned off in Advanced. The phone
+  needs this version too. [ADR-0014](docs/adr/0014-usb-cable-and-choosing-a-path.md)
+- **Shizuku helper (off by default).** With Shizuku or Shevery running, a small part of
+  Relay carries the PC's packets past a VPN, "Block connections without VPN" included. It
+  does not touch the VPN or its settings, and the PC's traffic still leaves through the
+  VPN. Shizuku has to be started again after each reboot.
+  [ADR-0013](docs/adr/0013-shizuku-lan-helper.md)
+- **The phone says how a PC can get in**, and says plainly when none of the ways can work.
+- **Block local network** on Windows (off by default). DNS never goes to the local network
+  on ports 53 and 853, whether it is on or off.
+- **Addresses and ranges to leave out of the tunnel** on Windows, nothing wider than `/8`.
+- **IPv6 inside the tunnel**, on by default with a switch on Windows. Sites on it open when
+  the phone's connection has IPv6.
+- **Keep kill switch across crashes** on Windows (off by default).
+  [ADR-0016](docs/adr/0016-kill-switch-across-crashes.md)
+- **Wi-Fi Direct** on the phone, for when there is no network to share on.
+- **Advanced on the phone**, all off until set: DNS over HTTPS, another DNS server, upload
+  and download caps, a session quota, port forwards to the PC, a ping relay and a fixed
+  TTL. [ADR-0015](docs/adr/0015-optional-doors.md)
+- Two Android libraries: `dev.rikka.shizuku:api` and `:provider`.
+
+### Fixed
+
+- **Phones on some VPNs got no answer out.** With a VPN that routes in two halves or allows
+  bypass, the phone's answers went into the VPN. They now leave the way the PC's packets
+  came. This is a partial improvement: a VPN that takes the default route, and "Block
+  connections without VPN", still need the cable or Shizuku.
+- **Slow or broken downloads on networks with a small packet size.** Small packets passed
+  and large ones were dropped.
+- **Windows took every connection for a new network** ("Relay 9"). It is one network now.
+- **Cancel on Windows** left the busy screen up while the phone was asking.
+- **Two screens on top of each other on Windows (#188).** A cause was found in the code
+  and removed. The fault was not reproduced, so please say if you still see it.
+- After the phone moved to another address, a PC that followed it was shown as missing.
+- If Shizuku stops while sharing, connecting by code goes on working.
+- On Windows, only you and administrators can open the pipe that carries the session's
+  key to the tunnel. Before, another account signed in on the same PC could read it.
+- An entry such as `8.8.8` for DNS is refused instead of being erased.
+- Settings in Advanced on Windows have names for screen readers.
+
+### Diagnostics
+
+- The report now tells apart the causes behind "connected, but no internet" and failed
+  pairings: which network was used, whether the phone and the internet answered, each
+  pairing attempt with its result, and how the Windows prompt ended. **The reports of "no
+  internet" (#204, #207, #210, #185) have no proven cause yet and are not claimed as
+  fixed.** A new report from *both* devices is what will settle them.
+- The message for a closed Windows prompt mentions the taskbar and the administrator
+  password (#193, #208).
 
 ## [2.12.0] — 2026-11-10
 

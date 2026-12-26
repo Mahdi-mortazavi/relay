@@ -11,7 +11,8 @@ the middle, and nothing to configure.
 
 WHAT MAKES IT DIFFERENT
 
-Everything on the PC goes through the tunnel, not only the browser. The link is
+Every app on the PC uses the tunnel, not only the browser. Your local network
+stays reachable. The link is
 WireGuard, so calls, games and downloads work, not just web pages.
 
 Nothing leaves your two devices. No accounts, no analytics, no telemetry, no
@@ -33,6 +34,9 @@ SOCKS5 proxy port, Relay can send the PC's traffic through it — so the PC gets
 the VPN too, rather than only the phone's own connection. Relay will look for
 that port for you.
 
+If the VPN blocks the PC altogether, a USB cable with USB debugging on, or the
+optional Shizuku helper, can still let it in.
+
 UPDATES
 
 If you installed Relay from an app repository, that repository handles updates
@@ -49,6 +53,7 @@ PERMISSIONS
 Internet, network and Wi-Fi state: to find the PC and carry its traffic.
 Foreground service and wake lock: so sharing survives the screen going off.
 Notifications: to show that sharing is running and let you stop it.
+Nearby devices (location on Android 12 and older): only if you use Wi-Fi Direct.
 Install packages: only for the optional in-app update described above.
 
 Source code, issue tracker and the Windows app: see the project website link.
