@@ -3,6 +3,8 @@ package relaywg
 import (
 	"errors"
 	"sync"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/localadb"
 )
 
 // The gomobile-facing surface.
@@ -285,4 +287,22 @@ func itoa(v int) string {
 		v /= 10
 	}
 	return string(buf[i:])
+}
+
+// NewLocalAdbKey makes the key this phone's wireless debugging will know Relay by
+// (ADR-0018). The Kotlin side keeps it, encrypted.
+func NewLocalAdbKey() ([]byte, error) {
+	return localadb.NewKey()
+}
+
+// PairLocalAdb pairs key with this phone, by the code Android is showing. The error's
+// text is "wrong code" when that is all that was wrong; an error is a string across the bridge.
+func PairLocalAdb(port int, code string, key []byte) error {
+	return localadb.Pair(port, code, key)
+}
+
+// StartLocalHelper starts Relay's helper from its installed APK. The error's text is
+// "not paired" when the phone does not know key.
+func StartLocalHelper(port int, key []byte, apk string) error {
+	return localadb.StartHelper(port, key, apk)
 }

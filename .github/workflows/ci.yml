@@ -72,6 +72,9 @@ jobs:
         #
         # The endpoint package only: the client's tests need a Windows machine
         # and Administrator, and run in the E2E workflow instead.
+        env:
+          # Google's own adb pairs with internal/localadb in its tests.
+          RELAY_ADB: /usr/local/lib/android/sdk/platform-tools/adb
         run: go test -race -count=1 . ./internal/...
 
       # The same script a developer runs, so the library the app ships is built
