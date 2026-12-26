@@ -33,6 +33,7 @@ import io.relay.app.core.ConnectionState
 import io.relay.app.service.HomeScreenExtras
 import io.relay.app.service.Settings as RelaySettings
 import io.relay.app.net.VpnLockdown
+import io.relay.app.net.VpnStatus
 import io.relay.app.service.DiagnosticReport
 import io.relay.app.ui.HomeScreen
 import io.relay.app.ui.MainViewModel
@@ -245,6 +246,7 @@ class MainActivity : ComponentActivity() {
                                 vpnLockdown = VpnLockdown.describe(
                                     VpnLockdown.read(this@MainActivity)
                                 ),
+                                internet = VpnStatus.describeInternet(this@MainActivity),
                             )
                             startActivity(DiagnosticReport.shareIntent(this@MainActivity, report))
                         },

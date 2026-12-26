@@ -375,6 +375,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
 
         WgTunnelSession.Result started;
+        var starting = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             started = await TunnelConnectLocked(payload.Wg, payload.Host, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
@@ -415,7 +416,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (!started.Ok)
         {
-            LocalLog.Add($"Tunnel did not start: {started.ErrorCode}");
+            LocalLog.Add($"Tunnel did not start: {started.ErrorCode} after {starting.Elapsed.TotalSeconds:F1} s{(started.Detail is { } why ? $" ({why})" : "")}");
             Fail(started.ErrorCode!);
             return;
         }
@@ -521,6 +522,65 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 // Disconnect cancelled us; that is the ordinary way out.
             }
         }, watch.Token);
+    }
+
+    /// <summary>
+    /// What a report has to say about a session that is "Connected" and carries
+    /// nothing (#204, #207, #185): Connected only means the phone answered a handshake.
+    /// Blocks for up to two seconds. The ping stays inside the tunnel, where the phone
+    /// itself answers it, and Windows' verdict is one it has already reached.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Value)> SessionFacts()
+    {
+        var facts = new List<(string, string)>
+        {
+            ("Account", AccountKind()),
+            ("Guards", $"leak protection {(LeakProtectionUnavailable ? "failed" : OnOff(LeakProtection.IsEnabled()))}, " +
+                $"kill switch {OnOff(KillSwitch.IsEnabled())}, block local network {OnOff(LeakExclusions.LoadOrDefault().BlockLan)}"),
+        };
+        if (!_tunnel.IsRunning) return facts;
+        facts.Add(("Tunnel", LatestTunnelStats is { } s ? $"{s.RxBytes} bytes in, {s.TxBytes} bytes out" : "no counters yet"));
+        facts.Add(("Phone", PingThePhone()));
+        facts.Add(("Internet", WindowsVerdict()));
+        return facts;
+
+        static string OnOff(bool on) => on ? "on" : "off";
+    }
+
+    /// <summary>Whether Yes on the elevation prompt is enough, or it asks for someone else's password.</summary>
+    private static string AccountKind()
+    {
+        try
+        {
+            using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            // Before elevation an administrator holds the group as deny-only, which
+            // IsInRole does not count and the claims do.
+            return me.Claims.Any(c => c.Value == "S-1-5-32-544") ? "administrator" : "standard user";
+        }
+        catch (Exception ex) { return $"unknown ({ex.GetType().Name})"; }
+    }
+
+    private static string PingThePhone()
+    {
+        try
+        {
+            using var ping = new System.Net.NetworkInformation.Ping();
+            var reply = ping.Send(WgClientConfig.ServerTunnelAddress, 2000);
+            return reply.Status == System.Net.NetworkInformation.IPStatus.Success
+                ? $"answers inside the tunnel in {reply.RoundtripTime} ms"
+                : $"does not answer inside the tunnel ({reply.Status})";
+        }
+        catch (Exception ex) { return $"could not be asked ({ex.GetBaseException().GetType().Name})"; }
+    }
+
+    private static string WindowsVerdict()
+    {
+        try
+        {
+            var level = Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel();
+            return $"Windows says {level?.ToString() ?? "there is no connection"}";
+        }
+        catch (Exception ex) { return $"unknown ({ex.GetType().Name})"; }
     }
 
     private int _peerEventsWired;

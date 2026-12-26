@@ -29,7 +29,8 @@ public static class DiagnosticReport
         // Passed in rather than read from the executing assembly, which after
         // this class moved into Core would report Core's version instead of the
         // app's -- a wrong number in a bug report is worse than none.
-        string appVersion = "unknown")
+        string appVersion = "unknown",
+        IReadOnlyList<(string Name, string Value)>? facts = null)
     {
         var report = new StringBuilder();
         report.AppendLine("Relay diagnostic report");
@@ -40,6 +41,10 @@ public static class DiagnosticReport
         report.AppendLine($"Arch:     {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
         report.AppendLine($"64-bit:   {Environment.Is64BitOperatingSystem}");
         report.AppendLine($"State:    {stateSummary}");
+        foreach (var (name, value) in facts ?? [])
+        {
+            report.AppendLine($"{name + ":",-9} {value}");
+        }
         report.AppendLine();
         report.AppendLine("Log (most recent last, times in seconds since launch)");
         report.AppendLine("----------------------------------------------------");

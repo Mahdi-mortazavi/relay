@@ -83,10 +83,11 @@ var (
 // directions are reversed, which is the one thing to keep straight while
 // reading this file.
 type netTun struct {
-	stack    *stack.Stack
-	endpoint *channel.Endpoint
-	events   chan tun.Event
-	mtu      int
+	failedDials atomic.Int64
+	stack       *stack.Stack
+	endpoint    *channel.Endpoint
+	events      chan tun.Event
+	mtu         int
 
 	// Where forwarded traffic goes out. Empty means the phone's default route,
 	// which is what every release before upstream proxying did and what this
@@ -118,6 +119,16 @@ type netTun struct {
 // Nil-safe on purpose: two benchmarks build a netTun directly and have no
 // opinion about egress, and a zero value that behaves like the old code is
 // worth more than three call sites that must remember to set a field.
+// dialForPC is dial for something the PC asked for, and counts what fails: a phone
+// whose own internet is down looks, from the PC, just like a broken tunnel.
+func (d *netTun) dialForPC(network, address string) (net.Conn, error) {
+	conn, err := d.dial(network, address)
+	if err != nil {
+		d.failedDials.Add(1)
+	}
+	return conn, err
+}
+
 func (d *netTun) dial(network, address string) (net.Conn, error) {
 	if err := d.limiter.checkQuota(); err != nil {
 		return nil, err
@@ -519,7 +530,7 @@ func (d *netTun) installForwarders() {
 			return
 		}
 
-		outbound, err := d.dial("tcp", destination)
+		outbound, err := d.dialForPC("tcp", destination)
 		if err != nil {
 			// Refuse rather than drop: the peer learns immediately instead of
 			// waiting out its own connect timeout on a host that is not there.
@@ -575,7 +586,7 @@ func (d *netTun) installForwarders() {
 		// and the dial happens off that path.
 		go func() {
 			inbound := gonet.NewUDPConn(d.stack, &wq, ep)
-			outbound, err := d.dial("udp", destination)
+			outbound, err := d.dialForPC("udp", destination)
 			if err != nil {
 				inbound.Close() // UDP has nothing to refuse with
 				return

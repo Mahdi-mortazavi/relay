@@ -33,4 +33,23 @@ object VpnStatus {
         val caps = cm.getNetworkCapabilities(network) ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
     }
+
+    /**
+     * The network Relay's own traffic takes, for a report, and whether Android has
+     * reached the internet over it. Said and never warned about: Android decides by
+     * asking a Google address, which some networks block while everything else works.
+     */
+    fun describeInternet(context: Context): String {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return "unknown"
+        val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities) ?: return "no network"
+        val kind = listOf(
+            NetworkCapabilities.TRANSPORT_VPN to "VPN",
+            NetworkCapabilities.TRANSPORT_WIFI to "Wi-Fi",
+            NetworkCapabilities.TRANSPORT_CELLULAR to "mobile data",
+            NetworkCapabilities.TRANSPORT_ETHERNET to "Ethernet",
+        ).filter { (transport, _) -> caps.hasTransport(transport) }.joinToString(" over ") { it.second }
+        val checked = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        return "${kind.ifEmpty { "other" }}, ${if (checked) "reached" else "not reached"} by Android's own check"
+    }
 }

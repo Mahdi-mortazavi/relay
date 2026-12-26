@@ -20,10 +20,18 @@ namespace Relay.Core;
 public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 {
     /// <summary>Error codes are the stable identifiers from docs/errors.md.</summary>
-    public sealed record Result(bool Ok, string? ErrorCode = null)
+    public sealed record Result(bool Ok, string? ErrorCode = null, string? Detail = null)
     {
         public static readonly Result Success = new(true);
-        public static Result Fail(string code) => new(false, code);
+        /// <param name="cause">What was thrown, for the log: the code alone hides it.</param>
+        public static Result Fail(string code, Exception? cause = null) => new(false, code, Describe(cause));
+
+        private static string? Describe(Exception? cause) => cause?.GetBaseException() switch
+        {
+            null => null,
+            System.ComponentModel.Win32Exception windows => $"Windows error {windows.NativeErrorCode}",
+            var other => other.Message,
+        };
     }
 
     /// <summary>
@@ -245,17 +253,17 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         {
             tunnel = processHost.Start(Arguments(wg, blockLeaks, holdOnLoss, cleanExclusions, wgTcpBridgeEndpoint, emitStats));
         }
-        catch (ElevationDeclined)
+        catch (ElevationDeclined ex)
         {
-            return Result.Fail("ERR_WG_ELEVATION_DECLINED");
+            return Result.Fail("ERR_WG_ELEVATION_DECLINED", ex);
         }
-        catch (ElevationUnavailable)
+        catch (ElevationUnavailable ex)
         {
-            return Result.Fail("ERR_WG_ELEVATION_UNAVAILABLE");
+            return Result.Fail("ERR_WG_ELEVATION_UNAVAILABLE", ex);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            return Result.Fail("ERR_WG_START_FAILED");
+            return Result.Fail("ERR_WG_START_FAILED", ex);
         }
 
         try

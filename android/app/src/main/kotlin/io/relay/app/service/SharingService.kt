@@ -894,6 +894,7 @@ class SharingService : Service() {
         peerWatcher = scope.launch {
             var lastCount = 0
             var saidNoReply = false
+            var sayFailedAt = FAILED_DIALS_WORTH_SAYING
             var raised: WarningCode? = null
             while (isActive) {
                 delay(PEER_POLL_MS)
@@ -954,6 +955,20 @@ class SharingService : Service() {
                             (current as ConnectionState.Connected).copy(clientCount = activePeers)
                         }
                     }
+                }
+
+                // For the report of a PC that is connected and has no internet: this
+                // is the phone's side failing, not the tunnel.
+                val failed = forwarder.failedDials()
+                if (failed >= sayFailedAt) {
+                    sayFailedAt = failed * 2
+                    LocalLog.warn(
+                        LocalLog.Area.TUNNEL, "This phone could not open some of the PC's connections",
+                        "failed" to failed.toString(),
+                        "from_pc_bytes" to forwarder.bytesReceived().toString(),
+                        "to_pc_bytes" to forwarder.bytesSent().toString(),
+                        "internet" to VpnStatus.describeInternet(this@SharingService),
+                    )
                 }
 
                 val flows = parseFlowSummaries(forwarder.activeFlowsJson())
@@ -1434,6 +1449,9 @@ class SharingService : Service() {
         const val NOTIFICATION_ID = 1
         const val HOTSPOT_POLL_MS = 2000L
         const val PEER_POLL_MS = 1000L
+
+        /** A few failures are ordinary: hosts that are not there. */
+        const val FAILED_DIALS_WORTH_SAYING = 20L
 
         const val PEER_ALIVE_SECONDS = 180L
 

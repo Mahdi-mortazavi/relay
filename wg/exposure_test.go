@@ -357,6 +357,23 @@ func TestASlowProxyDoesNotHoldUpOtherPackets(t *testing.T) {
 	}
 }
 
+// What tells "the phone has no internet" from "the tunnel is broken" in a report.
+func TestAConnectionThePhoneCannotOpenIsCounted(t *testing.T) {
+	device := bareTun(t)
+	device.setUpstream(&dialRecorder{dials: make(chan string, 8), then: func(string, string) (net.Conn, error) {
+		return nil, errors.New("no route")
+	}})
+	device.installForwarders()
+	if _, err := device.Write([][]byte{udpDatagram("192.0.2.1", 443)}, 0); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(3 * time.Second); device.failedDials.Load() != 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("counted %d, want 1", device.failedDials.Load())
+		}
+	}
+}
+
 func TestThePCCannotReachThePhonesOwnServices(t *testing.T) {
 	device := bareTun(t)
 	seen := &dialRecorder{dials: make(chan string, 8)}

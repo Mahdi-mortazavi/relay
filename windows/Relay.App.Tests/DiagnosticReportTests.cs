@@ -17,6 +17,13 @@ public class DiagnosticReportTests
     }
 
     [Fact]
+    public void Carries_the_facts_of_the_session_under_the_state()
+    {
+        var report = DiagnosticReport.Build("Connected", [], facts: [("Phone", "does not answer inside the tunnel (TimedOut)")]);
+        Assert.Contains($"State:    Connected{Environment.NewLine}Phone:    does not answer inside the tunnel (TimedOut)", report);
+    }
+
+    [Fact]
     public void Says_so_when_there_is_nothing_to_report()
     {
         // An empty section reads as a truncated file; "(empty)" reads as a fact.

@@ -19,6 +19,9 @@ interface WgForwarder {
 
     fun bytesSent(): Long
 
+    /** How many of the PC's connections this phone could not open. */
+    fun failedDials(): Long = 0L
+
     // --- Multi-peer support ---
     fun addPeer(publicKeyBase64OrHex: String, allowedIps: String): Boolean = false
 

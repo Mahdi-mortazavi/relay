@@ -157,7 +157,7 @@ public static class Strings
         // ShellExecute's runas verb blocks with no timeout until the prompt is
         // answered. An unanswered prompt lives on the secure desktop, behind
         // whatever window is in front, and looks exactly like a hang.
-        ["BusyDetail"] = "Starting the tunnel. Windows may ask for permission — answer Yes to let it create its network adapter.",
+        ["BusyDetail"] = "Starting the tunnel. Windows may ask for permission — answer Yes to let it create its network adapter. If you don't see the question, look for a flashing icon on the taskbar.",
         ["ErrTitleNoPhone"] = "Can't reach your phone",
         ["ErrTitleNetwork"] = "Different networks",
         ["ErrTitleCode"] = "That code didn't work",
@@ -182,7 +182,7 @@ public static class Strings
         ["ErrRollback"] = "Relay couldn't fully restore your proxy settings. Disconnect again to retry.",
         ["ErrTitleElevation"] = "Full Mode needs permission",
         ["ErrTitleTunnel"] = "The tunnel didn't start",
-        ["ErrWgElevationDeclined"] = "Relay has to create a network adapter, which Windows only allows with your permission. Choose Yes on the prompt to connect.",
+        ["ErrWgElevationDeclined"] = "Relay has to create a network adapter, which Windows only allows with your permission. Choose Yes on the prompt to connect. If you never saw it, it may be waiting behind another window or on the taskbar; if this account isn't an administrator, it asks for an administrator's password.",
         ["ErrWgStartFailed"] = "Relay couldn't bring the tunnel up. Close any other VPN that is running, then try again.",
         ["ErrWgLeakProtection"] = "Windows wouldn't let Relay block traffic around the tunnel, so Relay didn't connect. Restart this PC and try again. To connect without that protection, turn off \"Block traffic around the tunnel\" in Advanced.",
         ["ErrWgLockdownLeft"] = "The kill switch is still blocking this PC's internet. Press Disconnect and allow the Windows prompt to remove it.",
@@ -334,7 +334,7 @@ public static class Strings
         ["BusyConnecting"] = "در حال برقراری اتصال",
         ["BusyPairing"] = "گوشی‌تان را ببینید",
         ["BusyPairingDetail"] = "گوشی‌تان می‌پرسد که آیا «{0}» اجازهٔ ورود دارد. روی گوشی «اجازه بده» را بزنید.",
-        ["BusyDetail"] = "در حال راه‌اندازی تونل. ممکن است ویندوز اجازه بخواهد — «بله» را بزنید تا آداپتور شبکه‌اش را بسازد.",
+        ["BusyDetail"] = "در حال راه‌اندازی تونل. ممکن است ویندوز اجازه بخواهد — «بله» را بزنید تا آداپتور شبکه‌اش را بسازد. اگر پنجرهٔ سؤال را نمی‌بینید، دنبال آیکون چشمک‌زن در نوار وظیفه بگردید.",
         ["ErrTitleNoPhone"] = "گوشی در دسترس نیست",
         ["ErrTitleNetwork"] = "شبکه‌ها یکی نیستند",
         ["ErrTitleCode"] = "این کد کار نکرد",
@@ -359,7 +359,7 @@ public static class Strings
         ["ErrRollback"] = "رله نتوانست تنظیمات پراکسی را کاملاً بازگرداند. برای تلاش دوباره، دوباره «قطع اتصال» را بزنید.",
         ["ErrTitleElevation"] = "حالت کامل به اجازه نیاز دارد",
         ["ErrTitleTunnel"] = "تونل بالا نیامد",
-        ["ErrWgElevationDeclined"] = "رله باید یک آداپتور شبکه بسازد و ویندوز این کار را فقط با اجازهٔ شما انجام می‌دهد. برای اتصال، در پنجرهٔ ویندوز «بله» را بزنید.",
+        ["ErrWgElevationDeclined"] = "رله باید یک آداپتور شبکه بسازد و ویندوز این کار را فقط با اجازهٔ شما انجام می‌دهد. برای اتصال، در پنجرهٔ ویندوز «بله» را بزنید. اگر آن را ندیدید، شاید پشت پنجره‌های دیگر یا در نوار وظیفه منتظر باشد؛ اگر حساب شما مدیر نیست، رمز یک مدیر را می‌خواهد.",
         ["ErrWgStartFailed"] = "رله نتوانست تونل را بالا بیاورد. اگر VPN دیگری روشن است ببندید و دوباره تلاش کنید.",
         ["ErrWgLeakProtection"] = "ویندوز اجازه نداد رله مسیرهای دور تونل را ببندد، برای همین رله وصل نشد. رایانه را دوباره راه‌اندازی و دوباره تلاش کنید. برای اتصال بدون این محافظت، «بستن مسیرهای دور تونل» را در بخش پیشرفته خاموش کنید.",
         ["ErrWgLockdownLeft"] = "کلید قطع اضطراری هنوز اینترنت این رایانه را بسته است. «قطع اتصال» را بزنید و پیام ویندوز را تأیید کنید تا برداشته شود.",

@@ -199,11 +199,12 @@ public class WgTunnelSessionTests
     {
         // "Could not start the tunnel" would send someone looking at their
         // network for something they did on purpose two seconds earlier.
-        var host = new StubHost(new StubProcess()) { ThrowOnStart = new WgTunnelSession.ElevationDeclined() };
+        var host = new StubHost(new StubProcess()) { ThrowOnStart = new WgTunnelSession.ElevationDeclined(new System.ComponentModel.Win32Exception(1223)) };
         var result = new WgTunnelSession(host).Connect(Params(), "192.168.43.1");
 
         Assert.False(result.Ok);
         Assert.Equal("ERR_WG_ELEVATION_DECLINED", result.ErrorCode);
+        Assert.Equal("Windows error 1223", result.Detail);
     }
 
     [Fact]

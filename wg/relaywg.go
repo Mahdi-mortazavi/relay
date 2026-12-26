@@ -350,6 +350,19 @@ func (e *Endpoint) RemovePeer(publicKeyHex string) error {
 	return e.dev.IpcSet(fmt.Sprintf("public_key=%s\nremove=true\n", strings.ToLower(strings.TrimSpace(publicKeyHex))))
 }
 
+// FailedDials counts what the PC asked for and this phone could not reach.
+func (e *Endpoint) FailedDials() int64 {
+	if e == nil {
+		return 0
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.tun == nil {
+		return 0
+	}
+	return e.tun.failedDials.Load()
+}
+
 func (e *Endpoint) PeerCount() int {
 	return len(e.peersStats())
 }

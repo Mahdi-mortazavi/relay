@@ -31,10 +31,11 @@ public sealed class PairingClient(
     IDeviceIdentity? identity = null)
 {
     /// <summary>The exchange's outcome, with a stable code from docs/errors.md.</summary>
-    public sealed record Result(WgParams? Wg, string? Host, int Port, string? ErrorCode)
+    public sealed record Result(WgParams? Wg, string? Host, int Port, string? ErrorCode, string? Detail = null)
     {
         public bool Ok => Wg is not null && ErrorCode is null;
-        public static Result Fail(string code) => new(null, null, 0, code);
+        /// <param name="detail">Where it stopped, for the log: one code covers several causes.</param>
+        public static Result Fail(string code, string? detail = null) => new(null, null, 0, code, detail);
     }
 
     /// <summary>
@@ -83,11 +84,11 @@ public sealed class PairingClient(
         {
             exchange = _connector.Open(host, port, ConnectTimeout);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             // The beacon said this phone was here a moment ago, so the useful
             // reading is "it went away", not "pairing is broken".
-            return Result.Fail("ERR_HOST_UNREACHABLE");
+            return Result.Fail("ERR_HOST_UNREACHABLE", $"could not connect: {ex.GetBaseException().GetType().Name}");
         }
 
         using (exchange)
@@ -96,7 +97,7 @@ public sealed class PairingClient(
             {
                 exchange.Send(Request(clientName, identity?.PublicKey));
                 var reply = exchange.Receive(ApprovalTimeout);
-                if (reply is null) return Result.Fail("ERR_HOST_UNREACHABLE");
+                if (reply is null) return Result.Fail("ERR_HOST_UNREACHABLE", "connected, and the phone hung up");
 
                 // A phone that was sent a key asks for proof of it before it
                 // asks the person anything. Answering is what lets it skip the
@@ -106,14 +107,14 @@ public sealed class PairingClient(
                 {
                     exchange.Send(ProofLine(identity.Sign(challenge)));
                     reply = exchange.Receive(ApprovalTimeout);
-                    if (reply is null) return Result.Fail("ERR_HOST_UNREACHABLE");
+                    if (reply is null) return Result.Fail("ERR_HOST_UNREACHABLE", "the phone hung up after this PC proved who it is");
                 }
 
                 return Parse(reply);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return Result.Fail("ERR_HOST_UNREACHABLE");
+                return Result.Fail("ERR_HOST_UNREACHABLE", $"connected, then no answer: {ex.GetBaseException().GetType().Name}");
             }
         }
     }

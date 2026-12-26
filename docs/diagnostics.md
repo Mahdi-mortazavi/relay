@@ -27,6 +27,35 @@ that it is off; see [`vpn-compat.md`](vpn-compat.md).
 The last line of the report counts the errors and warnings, because a report is
 usually read by somebody scrolling a chat on a phone.
 
+`Internet:` is the network Relay's own traffic takes, and whether Android's own check
+got through it. `not reached` is a hint, not a verdict: the check asks a Google
+address, which some networks block while everything else works.
+
+## The Windows report's header
+
+| Line | Meaning |
+|---|---|
+| `Account` | `standard user` means the elevation prompt asks for an administrator's password, not just Yes |
+| `Guards` | Leak protection, kill switch and **Block local network**, as they are set now |
+| `Tunnel` | Bytes in and out over this session |
+| `Phone` | Whether the phone's end of the tunnel answered a ping just now. The phone answers it itself, without its internet |
+| `Internet` | What Windows itself decided about the connection |
+
+The last three are only there while a tunnel is up. `Connected` means the phone
+answered a handshake and nothing more, so they are what tells these apart:
+
+| `Phone` | `Internet` | Look at |
+|---|---|---|
+| does not answer | — | The tunnel: another VPN or filter on the PC, or the phone's app stuck |
+| answers | not `InternetAccess` | The phone's own internet. Its report has `Internet:` and, if the PC's connections fail there, `This phone could not open some of the PC's connections` |
+| answers | `InternetAccess` | One program or one site, not Relay |
+
+In the log, `Tunnel did not start: … after 30.1 s (Windows error 1223)` is Windows
+saying the prompt was cancelled. Relay cannot see whether a person pressed No, missed
+the prompt, or had no password for it; the time and `Account` are the clues.
+`Asking the phone at …` and the line after it say how pairing went and where it stopped.
+`Log cleared` means someone emptied the log, so what is missing was there.
+
 ## Why values live in fields
 
 A value in a sentence has to be reworded every time it appears, so it cannot be

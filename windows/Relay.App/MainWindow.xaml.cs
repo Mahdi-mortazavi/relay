@@ -941,7 +941,8 @@ public sealed partial class MainWindow : Window
         var entries = LocalLog.Snapshot()
             .Select(entry => (entry.ElapsedSeconds, entry.Message))
             .ToList();
-        var report = DiagnosticReport.Build(StateSummary(), entries, AppVersion.Current);
+        var facts = await Task.Run(_controller.SessionFacts);
+        var report = DiagnosticReport.Build(StateSummary(), entries, AppVersion.Current, facts);
 
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
         package.SetText(report);
@@ -1116,7 +1117,11 @@ public sealed partial class MainWindow : Window
         {
             Motion.ExitPanel(outgoing, () =>
             {
-                Motion.EnterPanel(panel);
+                // Another change can come during this fade, and its own fade can end
+                // first. What is wanted now is what gets shown, and only once: two
+                // screens were drawn on top of each other here (#188).
+                if (_visiblePanel!.Visibility == Visibility.Visible) return;
+                Motion.EnterPanel(_visiblePanel);
                 ResizeToContent();
             });
         }
@@ -2003,12 +2008,19 @@ public sealed partial class MainWindow : Window
         _mode = InputMode.Pairing;
         Render();
 
+        LocalLog.Add($"Asking the phone at {host}:{pairingPort} for a connection");
+        var asked = System.Diagnostics.Stopwatch.StartNew();
+
         // With this PC's identity, so the phone can offer "Always allow" and
         // recognise this computer next time (ADR-0012). Null if no key can be
         // kept, and then the request is exactly the one it always was.
         var result = await Task.Run(() =>
             new PairingClient(identity: DeviceIdentity.ForThisPc)
                 .Fetch(host, pairingPort, Environment.MachineName));
+
+        LocalLog.Add(result.Ok
+            ? $"The phone agreed after {asked.Elapsed.TotalSeconds:F1} s"
+            : $"No connection from the phone after {asked.Elapsed.TotalSeconds:F1} s: {result.ErrorCode} ({result.Detail ?? "the phone's answer"})");
 
         // Cancelled while the phone was asking.
         if (attempt != _attempt) return null;
@@ -2269,6 +2281,7 @@ public sealed partial class MainWindow : Window
     {
         _localError = code;
         _cableError = cableError;
+        LocalLog.Add(cableError is null ? $"Showed {code}" : $"Showed {code}, and {cableError} for the cable");
         _mode = InputMode.None;
         Render();
     }

@@ -47,7 +47,7 @@ Input-validation codes (bad scan / bad typed code) never touch the system and re
 | `ERR_FIREWALL_BLOCKED` | Error | Local connect refused/blocked in a way consistent with a firewall rule | Allow Relay through Windows Firewall (or your security software), then try again |
 | `ERR_PROXY_APPLY_FAILED` | Error | *Legacy Fast Mode only — reachable solely from a `socks5` QR (docs/ux-audit.md P-07).* Applied proxy didn't verify on read-back (rolled back) | Close other proxy/VPN managers and try again |
 | `ERR_ROLLBACK_INCOMPLETE` | Error | *Legacy Fast Mode only.* Disconnect couldn't restore the snapshot (backup kept) | Press Disconnect again to retry the restore |
-| `ERR_WG_ELEVATION_DECLINED` | Error | The elevation prompt was dismissed | Choose Yes on the prompt to connect |
+| `ERR_WG_ELEVATION_DECLINED` | Error | Windows reported the elevation prompt as cancelled: No was pressed, it was never noticed, or there was no administrator password for it | Choose Yes on the prompt; look for it on the taskbar |
 | `ERR_WG_START_FAILED` | Error | The tunnel process did not come up (no adapter, or the configuration was refused) | Close any other VPN, then try again |
 | `ERR_WG_LEAK_PROTECTION` | Error | The leak filters could not be installed and Relay refuses to run without them (`strictLeakBlock`) — usually the Base Filtering Engine service is stopped | Restart the PC; or turn off "Block traffic around the tunnel" to connect without it |
 | `ERR_WG_LOCKDOWN_LEFT` | Error | The tunnel died with "Keep kill switch across crashes" on, and the elevation prompt that removes its filters was declined. The PC has no internet until they are removed | Disconnect, and accept the prompt |

@@ -152,6 +152,7 @@ public class PairingClientTest
         // decides whether the user retries or goes looking for the prompt.
         var result = new PairingClient(new Scripted(null)).Fetch("192.168.1.14", 47655);
         Assert.Equal("ERR_HOST_UNREACHABLE", result.ErrorCode);
+        Assert.StartsWith("connected, and", result.Detail);
     }
 
     [Fact]
@@ -159,5 +160,6 @@ public class PairingClientTest
     {
         var result = new PairingClient(new Unreachable()).Fetch("192.168.1.14", 47655);
         Assert.Equal("ERR_HOST_UNREACHABLE", result.ErrorCode);
+        Assert.StartsWith("could not connect", result.Detail);
     }
 }

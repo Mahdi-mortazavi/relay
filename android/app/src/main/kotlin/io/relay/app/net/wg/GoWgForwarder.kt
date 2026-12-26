@@ -17,6 +17,7 @@ class GoWgForwarder : WgForwarder {
     private val lastHandshakeUnix: Method
     private val bytesReceived: Method
     private val bytesSent: Method
+    private val failedDials: Method
 
     private val addPeerMethod: Method?
     private val removePeerMethod: Method?
@@ -51,6 +52,7 @@ class GoWgForwarder : WgForwarder {
         lastHandshakeUnix = relaywg.getMethod("lastHandshakeUnix")
         bytesReceived = relaywg.getMethod("bytesReceived")
         bytesSent = relaywg.getMethod("bytesSent")
+        failedDials = relaywg.getMethod("failedDials")
 
         addPeerMethod = opt(relaywg, "addPeer", String::class.java, String::class.java)
         removePeerMethod = opt(relaywg, "removePeer", String::class.java)
@@ -125,6 +127,8 @@ class GoWgForwarder : WgForwarder {
     override fun bytesReceived(): Long = number(bytesReceived)
 
     override fun bytesSent(): Long = number(bytesSent)
+
+    override fun failedDials(): Long = number(failedDials)
 
     override fun addPeer(publicKeyBase64OrHex: String, allowedIps: String): Boolean {
         val m = addPeerMethod ?: return false

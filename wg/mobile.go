@@ -130,6 +130,15 @@ func BytesSent() int64 {
 	return active.BytesSent()
 }
 
+// FailedDials is how many of the PC's connections this phone could not open. A PC
+// asking for a host that is not there counts too, so it is a rate that means
+// something and not a single one.
+func FailedDials() int64 {
+	activeMu.Lock()
+	defer activeMu.Unlock()
+	return active.FailedDials()
+}
+
 // AddPeer adds or updates a client peer on the running endpoint.
 func AddPeer(publicKeyHex, allowedIPs string) error {
 	activeMu.Lock()
