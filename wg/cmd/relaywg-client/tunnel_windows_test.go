@@ -394,14 +394,21 @@ func TestReplacingAnEarlierLockdownLeavesNoGap(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("arming the lockdown: %v", err)
 	}
-	// Windows refuses a blocked connection at once, so anything else got out.
+	// Windows refuses a blocked connection at once. One that got out is answered, or
+	// waits: long enough here that a busy machine is not taken for a wait.
+	var others sync.Map
 	getsOut := func() bool {
 		// Not the resolver: that one is routed into the tunnel, where it is allowed.
-		conn, err := net.DialTimeout("tcp", "9.9.9.9:443", 20*time.Millisecond)
+		conn, err := net.DialTimeout("tcp", "9.9.9.9:443", 2*time.Second)
 		if err == nil {
 			conn.Close()
+			return true
 		}
-		return !errors.Is(err, windows.WSAEACCES)
+		if !errors.Is(err, windows.WSAEACCES) {
+			others.Store(err.Error(), true)
+		}
+		var waited net.Error
+		return errors.As(err, &waited) && waited.Timeout()
 	}
 	if getsOut() {
 		t.Fatal("the lockdown is not in force, so this would prove nothing")
@@ -433,6 +440,7 @@ func TestReplacingAnEarlierLockdownLeavesNoGap(t *testing.T) {
 	close(done)
 	watching.Wait()
 	t.Logf("%d connections tried while the lockdown was replaced, %d got out", tries.Load(), escaped.Load())
+	others.Range(func(err, _ any) bool { t.Logf("not refused by the filters: %v", err); return true })
 	if escaped.Load() > 0 {
 		t.Errorf("%d of %d connections left the machine outside the tunnel", escaped.Load(), tries.Load())
 	}

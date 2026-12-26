@@ -227,11 +227,16 @@ func TestRelayCanAskThePhoneThroughAClosedNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows knows a program by its long path, and the runner's temporary folder comes
+	// as C:\Users\RUNNER~1. This spells it out.
+	if self, err = filepath.EvalSymlinks(self); err != nil {
+		t.Fatal(err)
+	}
 	defer startProtectedTunnel(t, "RelayTestPair", "1.1.1.1", "-allow-discovery", "-discovery-app", self)()
 
 	// Nobody listens on either port, so what counts is who says no.
 	if err := dialTCP(phone + ":47655"); errors.Is(err, windows.WSAEACCES) {
-		t.Errorf("the filters stopped the pairing request: %v", err)
+		t.Errorf("the filters stopped the pairing request of %s: %v", self, err)
 	}
 	if err := dialTCP(phone + ":47656"); !errors.Is(err, windows.WSAEACCES) {
 		t.Errorf("another port on the closed network: %v, want it refused by the filters", err)
