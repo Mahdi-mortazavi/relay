@@ -31,6 +31,9 @@ func (b *tokenBucket) setRate(bytesPerSec int64) {
 	if bytesPerSec < 0 {
 		bytesPerSec = 0
 	}
+	if bytesPerSec == b.rate {
+		return // Not a refill: the settings are applied again while one is refused.
+	}
 	b.rate = bytesPerSec
 	if bytesPerSec > 0 {
 		// Allow at least 64 KB burst so full read buffers don't stall needlessly.

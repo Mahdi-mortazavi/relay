@@ -3,12 +3,14 @@ package relaywg
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
@@ -46,6 +48,9 @@ type portForwardManager struct {
 // once. Each holds a socket and a 64 KB buffer, and a source address is free to
 // forge.
 const maxForwardUDPPeers = 256
+
+// maxForwardTCPConns is the same bound for one TCP forward. The rest are closed.
+const maxForwardTCPConns = 256
 
 func newPortForwardManager(tun *netTun) *portForwardManager {
 	return &portForwardManager{
@@ -215,12 +220,25 @@ func (m *portForwardManager) listJSON() string {
 }
 
 func (m *portForwardManager) serveTCP(ctx context.Context, ln net.Listener, target tcpip.FullAddress, netProto tcpip.NetworkProtocolNumber, rule InboundForwardRule) {
+	slots := make(chan struct{}, maxForwardTCPConns)
 	for {
 		external, err := ln.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
 		}
+		if err != nil {
+			// Out of descriptors, most likely. The rule is still listed as open.
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		select {
+		case slots <- struct{}{}:
+		default:
+			_ = external.Close()
+			continue
+		}
 		go func(ext net.Conn) {
+			defer func() { <-slots }()
 			if err := m.tun.limiter.checkQuota(); err != nil {
 				_ = ext.Close()
 				return

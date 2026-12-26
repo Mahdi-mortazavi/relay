@@ -134,3 +134,49 @@ func TestBatchesArriveAsThePacketsThatWereSent(t *testing.T) {
 		}
 	}
 }
+
+// A coalesced send whose packets do not fit the link is refused whole, where one
+// packet would have been fragmented. The answer still has to go out.
+func TestABatchTooBigForTheLinkStillArrives(t *testing.T) {
+	sender, _, _, _ := heard(t)
+	pc, err := net.ListenUDP("udp6", &net.UDPAddr{IP: net.IPv6loopback})
+	if err != nil {
+		t.Skipf("no IPv6 loopback: %v", err)
+	}
+	defer pc.Close()
+	s := sender.(*arrivalBind).v6
+	if s == nil || !s.segment {
+		t.Skip("this kernel does not coalesce sends")
+	}
+	raw, err := s.udp.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cerr := raw.Control(func(fd uintptr) {
+		err = unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_MTU, 1280)
+	}); cerr != nil || err != nil {
+		t.Fatal(cerr, err)
+	}
+
+	to := &arrivalEndpoint{AddrPort: pc.LocalAddr().(*net.UDPAddr).AddrPort()}
+	batch := func() (out [][]byte) {
+		for i := range 4 {
+			out = append(out, append(make([]byte, 0, 1<<16), bytes.Repeat([]byte{byte(i + 1)}, 1452)...))
+		}
+		return out
+	}
+	if err := sender.(*arrivalBind).send(s, batch(), to, nil, true); err == nil {
+		t.Fatal("the kernel took the coalesced send, so this proves nothing")
+	}
+	want := batch()
+	if err := sender.Send(batch(), to); err != nil {
+		t.Fatal(err)
+	}
+	_ = pc.SetReadDeadline(time.Now().Add(3 * time.Second))
+	buf := make([]byte, 1<<16)
+	for i := range want {
+		if n, err := pc.Read(buf); err != nil || !bytes.Equal(buf[:n], want[i]) {
+			t.Fatalf("packet %d: %d bytes, %v", i, n, err)
+		}
+	}
+}

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 const dnsInterceptTimeout = 8 * time.Second
@@ -52,6 +54,13 @@ func (t *tunnelDNS) configure(customDNS, dohURL string, dial func(network, addre
 		if err != nil {
 			return err
 		}
+	}
+
+	t.mu.RLock()
+	same := t.cfg != nil && t.cfg.customDNS == normalizedDNS && t.cfg.dohURL == dohURL
+	t.mu.RUnlock()
+	if same {
+		return nil // Keeps the DoH connection, which costs a handshake to replace.
 	}
 
 	cfg := &dnsConfig{customDNS: normalizedDNS, dohURL: dohURL}
@@ -206,6 +215,7 @@ func (t *tunnelDNS) serveUDP(tun *netTun, clientConn net.Conn, entry *flowEntry)
 			if err != nil || len(ans) == 0 {
 				return
 			}
+			ans = fitUDP(payload, ans)
 			if err := tun.limiter.consume(tun.ctx, dirDown, len(ans)); err != nil {
 				return
 			}
@@ -213,6 +223,52 @@ func (t *tunnelDNS) serveUDP(tun *netTun, clientConn net.Conn, entry *flowEntry)
 			_, _ = clientConn.Write(ans)
 		}(q)
 	}
+}
+
+// fitUDP is answer, or the question with the truncated bit when answer is longer
+// than the PC said it takes over UDP. A DoH server has no such limit, and a PC that
+// is not told to ask again over TCP is left with an answer it cannot use.
+func fitUDP(query, answer []byte) []byte {
+	if len(answer) <= 512 {
+		return answer
+	}
+	limit := 512
+	var p dnsmessage.Parser
+	if _, err := p.Start(query); err != nil {
+		return answer
+	}
+	question, err := p.Question()
+	if err != nil {
+		return answer
+	}
+	if p.SkipAllQuestions() == nil && p.SkipAllAnswers() == nil && p.SkipAllAuthorities() == nil {
+		for {
+			h, err := p.AdditionalHeader()
+			if err != nil {
+				break
+			}
+			if h.Type == dnsmessage.TypeOPT {
+				limit = max(limit, int(h.Class))
+			}
+			if p.SkipAdditional() != nil {
+				break
+			}
+		}
+	}
+	if len(answer) <= limit {
+		return answer
+	}
+	var said dnsmessage.Parser
+	header, err := said.Start(answer)
+	if err != nil {
+		return answer
+	}
+	header.Truncated = true
+	cut, err := (&dnsmessage.Message{Header: header, Questions: []dnsmessage.Question{question}}).Pack()
+	if err != nil {
+		return answer
+	}
+	return cut
 }
 
 func (t *tunnelDNS) serveTCP(tun *netTun, clientConn net.Conn, entry *flowEntry) {

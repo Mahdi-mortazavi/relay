@@ -129,6 +129,9 @@ func (r *icmpRelay) forwardEchoV4(ipPacket []byte) bool {
 	if ihl < ipv4MinimumHeader || len(ipPacket) < ihl+8 {
 		return false
 	}
+	if ipPacket[6]&0x20 != 0 {
+		return false // The first fragment of a larger ping, not a whole one.
+	}
 	icmpBytes := ipPacket[ihl:]
 	if icmpBytes[0] != icmpv4EchoRequest {
 		return false

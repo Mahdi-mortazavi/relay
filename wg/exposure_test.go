@@ -1,6 +1,7 @@
 package relaywg
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/binary"
@@ -500,3 +501,116 @@ func TestPingsStopBehindAProxyAndComeBack(t *testing.T) {
 		t.Fatal("pings did not come back with the direct route")
 	}
 }
+
+// Anyone on the network can open connections to a forward, and each one holds
+// buffers and a descriptor of the phone's.
+func TestAForwardHoldsABoundedNumberOfConnections(t *testing.T) {
+	device := bareTun(t)
+	port := freeTCPPort(t)
+	if err := device.forwards.add("127.0.0.1", port, "10.13.37.2", 80, "tcp"); err != nil {
+		t.Fatal(err)
+	}
+	// Nothing answers at the target, so each of these stays while it is dialled.
+	at := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	held := make([]net.Conn, maxForwardTCPConns)
+	for i := range held {
+		c, err := net.DialTimeout("tcp", at, 5*time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		held[i] = c
+	}
+	refused := func(c net.Conn) bool {
+		_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		_, err := c.Read(make([]byte, 1))
+		var timeout net.Error
+		return !errors.As(err, &timeout) || !timeout.Timeout()
+	}
+	extra, err := net.DialTimeout("tcp", at, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer extra.Close()
+	if !refused(extra) {
+		t.Fatalf("connection %d was taken too", maxForwardTCPConns+1)
+	}
+	if refused(held[len(held)-1]) {
+		t.Fatal("a connection inside the limit was closed")
+	}
+}
+
+// The settings are handed over again every few seconds while one of them is refused.
+func TestTheSameSettingsAgainChangeNothing(t *testing.T) {
+	device := bareTun(t)
+	device.limiter.setLimits(1000, 0, 0)
+	device.limiter.up.tokens = 5
+	device.limiter.setLimits(1000, 0, 0)
+	if got := device.limiter.up.tokens; got > 1000 {
+		t.Errorf("the cap was refilled to %.0f bytes by setting it to what it was", got)
+	}
+
+	if err := device.dns.configure("1.1.1.1", "https://dns.example/dns-query", device.dial); err != nil {
+		t.Fatal(err)
+	}
+	before := device.dns.cfg
+	if err := device.dns.configure("1.1.1.1", "https://dns.example/dns-query", device.dial); err != nil {
+		t.Fatal(err)
+	}
+	if device.dns.cfg != before {
+		t.Error("the DoH connection was thrown away by setting it to what it was")
+	}
+	if err := device.dns.configure("9.9.9.9", "https://dns.example/dns-query", device.dial); err != nil {
+		t.Fatal(err)
+	}
+	if device.dns.cfg == before {
+		t.Error("a new resolver was not taken")
+	}
+}
+
+// DoH has no size limit and UDP does: past it the PC has to be told to ask over TCP.
+func TestALongAnswerOverUDPSaysAskOverTCP(t *testing.T) {
+	query := buildSimpleAQuery("example.com", 0xABCD)
+	long := append(append([]byte{0xAB, 0xCD, 0x81, 0x80, 0, 1, 0, 40, 0, 0, 0, 0}, query[12:]...), make([]byte, 640)...)
+	short := long[:400]
+
+	if got := fitUDP(query, short); !bytes.Equal(got, short) {
+		t.Error("an answer that fits was changed")
+	}
+	got := fitUDP(query, long)
+	if len(got) != len(query) || got[2]&0x02 == 0 || got[7] != 0 || !bytes.Equal(got[12:], query[12:]) || got[0] != 0xAB {
+		t.Errorf("got %x, want the question back with TC set and no answers", got)
+	}
+
+	// The same question with an EDNS record that allows 1232 bytes.
+	edns := append(bytes.Clone(query), 0, 0, 41, 0x04, 0xD0, 0, 0, 0, 0, 0, 0)
+	edns[11] = 1
+	if got := fitUDP(edns, long); !bytes.Equal(got, long) {
+		t.Error("an answer inside the size the PC asked for was cut")
+	}
+}
+
+// Its first fragment alone would be answered as a shorter ping than was sent.
+func TestAFragmentedPingIsNotRelayed(t *testing.T) {
+	relay := newICMPRelay(bareTun(t))
+	relay.conn = sentAnywhere{}
+	relay.enabled.Store(true)
+	defer func() { relay.conn = nil }()
+	packet := []byte{
+		0x45, 0, 0, 28, 0, 1, 0x20, 0, 64, 1, 0, 0, 10, 13, 37, 2, 127, 0, 0, 1,
+		8, 0, 0, 0, 0, 7, 0, 1,
+	}
+	if relay.forwardEchoV4(packet) {
+		t.Error("the first fragment went out as a whole ping")
+	}
+	packet[6] = 0
+	if !relay.forwardEchoV4(packet) {
+		t.Error("a whole ping was not relayed, so this proves nothing")
+	}
+}
+
+// sentAnywhere is a socket that takes whatever is written to it.
+type sentAnywhere struct{ net.PacketConn }
+
+func (sentAnywhere) LocalAddr() net.Addr                       { return &net.UDPAddr{} }
+func (sentAnywhere) WriteTo(p []byte, _ net.Addr) (int, error) { return len(p), nil }

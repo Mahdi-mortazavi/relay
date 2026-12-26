@@ -156,6 +156,9 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	if err := resolve(excluded + ":53"); err != nil {
 		t.Skipf("%s:53 (UDP) unreachable at baseline: %v", excluded, err)
 	}
+	if err := dialTCP(excluded + ":853"); err != nil {
+		t.Skipf("%s:853 unreachable at baseline: %v", excluded, err)
+	}
 
 	stop := startProtectedTunnel(t, "RelayTestExcl", "1.1.1.1", "-exclude-cidrs", excluded+"/32")
 	defer stop()
@@ -168,6 +171,9 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	}
 	if err := dialTCP(excluded + ":53"); err == nil {
 		t.Errorf("excluded CIDR %s/32 was permitted to reach DNS over TCP outside the tunnel", excluded)
+	}
+	if err := dialTCP(excluded + ":853"); err == nil {
+		t.Errorf("excluded CIDR %s/32 was permitted to reach DNS over TLS outside the tunnel", excluded)
 	}
 }
 

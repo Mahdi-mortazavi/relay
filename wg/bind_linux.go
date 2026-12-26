@@ -295,6 +295,11 @@ func (b *arrivalBind) Send(bufs [][]byte, to conn.Endpoint) error {
 		s.segment = false
 		b.mu.Unlock()
 		err = b.send(s, bufs, ep, ep.src, false)
+	} else if segment && (errors.Is(err, unix.EINVAL) || errors.Is(err, unix.EMSGSIZE)) {
+		// The path is narrower than a packet. One packet is fragmented on the way
+		// down; a coalesced send is refused whole. Only here: paths differ.
+		segment = false
+		err = b.send(s, bufs, ep, ep.src, false)
 	}
 	if err != nil && len(ep.src) > 0 && !errors.Is(err, net.ErrClosed) {
 		// The interface or the address it came in on may be gone.

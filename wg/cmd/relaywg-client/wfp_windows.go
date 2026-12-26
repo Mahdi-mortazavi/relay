@@ -34,6 +34,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"unsafe"
 
@@ -311,10 +312,13 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 		return nil, errors.New("tunnel LUID is zero")
 	}
 
-	// Best-effort clear of any leftover persistent lockdown from an earlier
-	// crash before applying fresh rules.
+	// Clear any leftover persistent lockdown from an earlier crash before
+	// applying fresh rules.
 	if !opts.persistent {
-		_ = clearPersistentKillSwitch()
+		// Not best effort: READY tells the app that nothing is left to clear.
+		if err := clearPersistentKillSwitch(); err != nil {
+			return nil, fmt.Errorf("clearing an earlier kill switch: %w", err)
+		}
 	}
 
 	var sessionFlags uint32
@@ -443,10 +447,10 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 				return err
 			}
 		}
+		if err := ctx.blockEncryptedDNS(weightBlockNS, slices.Concat(lanPrefixes, opts.excludePrefixes)); err != nil {
+			return err
+		}
 		if opts.allowLAN {
-			if err := ctx.blockEncryptedDNS(weightBlockNS, lanPrefixes); err != nil {
-				return err
-			}
 			if err := ctx.permitCIDRs(weightPermit, "Relay: permit LAN prefix", lanPrefixes); err != nil {
 				return err
 			}
@@ -978,18 +982,29 @@ func (c *wfpRuleContext) blockNameResolution(weight uint8, allowLAN bool) error 
 	return portProtoBlock("Relay: block NetBIOS-NS", netbiosPort, false, v4Layers)
 }
 
-// blockEncryptedDNS keeps DNS over TLS and QUIC from a resolver on the open LAN. By
-// address, so that the same port still works through the tunnel. DNS over HTTPS
+// blockEncryptedDNS keeps DNS over TLS and QUIC from a resolver on the LAN or in an
+// excluded range, as port 53 is kept from them. By address, so that the same port still works through the tunnel. DNS over HTTPS
 // looks like any other HTTPS and cannot be told apart here.
-func (c *wfpRuleContext) blockEncryptedDNS(weight uint8, lan []netip.Prefix) error {
-	for _, p := range lan {
-		mask := &fwpV4AddrAndMask{addr: ipv4HostUint32(p.Addr()), mask: ipv4PrefixMask(p.Bits())}
-		*c.pins = append(*c.pins, mask)
+func (c *wfpRuleContext) blockEncryptedDNS(weight uint8, outside []netip.Prefix) error {
+	for _, p := range outside {
+		p = p.Masked()
+		var remote fwpConditionValue0
+		layers := []windows.GUID{layerAleAuthConnectV4, layerAleAuthRecvAcceptV4}
+		if p.Addr().Is4() {
+			mask := &fwpV4AddrAndMask{addr: ipv4HostUint32(p.Addr()), mask: ipv4PrefixMask(p.Bits())}
+			*c.pins = append(*c.pins, mask)
+			remote = fwpConditionValue0{kind: fwpV4AddrMask, value: uintptr(unsafe.Pointer(mask))}
+		} else {
+			mask := &fwpV6AddrAndMask{addr: p.Addr().As16(), prefixLength: uint8(p.Bits())}
+			*c.pins = append(*c.pins, mask)
+			remote = fwpConditionValue0{kind: fwpV6AddrMask, value: uintptr(unsafe.Pointer(mask))}
+			layers = []windows.GUID{layerAleAuthConnectV6, layerAleAuthRecvAcceptV6}
+		}
 		cond := []fwpmFilterCondition0{
 			{
 				fieldKey:       conditionIPRemoteAddress,
 				matchType:      fwpMatchEqual,
-				conditionValue: fwpConditionValue0{kind: fwpV4AddrMask, value: uintptr(unsafe.Pointer(mask))},
+				conditionValue: remote,
 			},
 			{
 				fieldKey:       conditionIPRemotePort,
@@ -997,8 +1012,8 @@ func (c *wfpRuleContext) blockEncryptedDNS(weight uint8, lan []netip.Prefix) err
 				conditionValue: fwpConditionValue0{kind: fwpUint16, value: uintptr(dnsTLSPort)},
 			},
 		}
-		for _, layer := range []windows.GUID{layerAleAuthConnectV4, layerAleAuthRecvAcceptV4} {
-			if err := c.addFilter("Relay: block encrypted DNS to the LAN", layer, fwpActionBlock, weight, 0, cond); err != nil {
+		for _, layer := range layers {
+			if err := c.addFilter("Relay: block encrypted DNS outside the tunnel", layer, fwpActionBlock, weight, 0, cond); err != nil {
 				return err
 			}
 		}
