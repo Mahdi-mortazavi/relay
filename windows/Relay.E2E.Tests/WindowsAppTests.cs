@@ -40,7 +40,7 @@ public sealed class WindowsAppTests(ITestOutputHelper output)
         {
             V = 1,
             Mode = QrPayload.ModeWireguard,
-            Host = "127.0.0.1",
+            Host = "192.0.2.1", // answers nobody; 127.0.0.1 would mean the USB cable
             Port = 9,
             Transport = QrPayload.TransportLan,
             Wg = new WgParams

@@ -551,6 +551,7 @@ jobs:
 
       # The app and its tunnel client together. Launching the app proves neither.
       - name: The app starts its tunnel
+        timeout-minutes: 5
         shell: pwsh
         env:
           RELAY_PUBLISHED_APP: ${{ github.workspace }}\publish-x64
