@@ -31,6 +31,14 @@ alone, and it proves itself to Relay with a random token made for each session, 
 no other app on the phone can ask to pair in a PC's name. Details:
 [ADR-0013](adr/0013-shizuku-lan-helper.md).
 
+### Relay's own helper
+
+The same helper, started by a PC over the USB cable after the person allows it once
+([ADR-0017](adr/0017-own-helper-over-the-cable.md)). Relay and the helper know each other
+by the UID that binder reports, and no secret is in a command line. The PC runs nothing
+until it has found Relay's release certificate in the APK on the phone. A small script
+stays on the phone until it restarts; any app can wake it, and that gains nothing.
+
 ## Upgrade path (designed now, implemented later)
 
 Pairing sits behind a `PairingStrategy` interface and the payload is versioned (`v`), so stronger schemes slot in without touching transport code:

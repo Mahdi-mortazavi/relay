@@ -36,6 +36,12 @@ memory() {
     pid="$(adb shell pidof "$name" | tr -d '\r' | cut -d' ' -f1)"
     [ -n "$pid" ] && echo "memory [$1] $name $(root cat "/proc/${pid}/smaps_rollup" | awk '/^Pss:/ {print $2}') KB"
   done
+  # What a helper's memory is, largest first.
+  pid="$(adb shell "pgrep -f '^${PKG}:[lh]'" | tr -d '\r' | head -1)"
+  [ -z "$pid" ] || root cat "/proc/${pid}/smaps" | tr -d '\r' | awk '
+    /^[0-9a-f]+-[0-9a-f]+ / {name = $6 == "" ? "(no name)" : $6; sub(/.*\//, "", name)}
+    /^Pss:/ {pss[name] += $2}
+    END {for (n in pss) print pss[n], n}' | sort -rn | head -12 | sed "s/^/memory of the helper: /"
   # The starter is a shell and what it waits in.
   local sum=0 one
   for pid in $(adb shell "pgrep -f '[r]elay-helper-starter|127.0.0.1 -[p] 47656'" | tr -d '\r'); do
@@ -65,7 +71,8 @@ session() {
   echo "the phone: ${ready:-never got ready}"
   # Its process dying mid-session, as when Shizuku is stopped. Relay looks every
   # two seconds, and the PC has to find its own ports back.
-  if [ -n "${KILL_HELPER:-}" ]; then adb shell "pkill -f '${PKG}:[lh]'"; sleep "${KILL_WAIT:-7}"; fi
+  # By the start of the line: the starter's holds the helper's name too.
+  if [ -n "${KILL_HELPER:-}" ]; then adb shell "pkill -f '^${PKG}:[lh]'"; sleep "${KILL_WAIT:-7}"; fi
   timeout "${LIMIT:-70}" "$@" > "$said" 2>&1
   tr -d '\r' < "$said" | sed 's/^/the PC: /'
   adb shell ps -A -o USER,PID,NAME | grep -E "${PKG}:(lan|helper)" | sed 's/^/helper process: /'

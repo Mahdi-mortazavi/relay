@@ -148,6 +148,18 @@ That last link is a virtual pair, not a real hotspot or cable. No real phone and
 no real VPN app was measured, so this is not a promise about either. Port
 forwards into the PC do not go through the helper, and the VPN still blocks them.
 
+### Relay's own helper (ADR-0017)
+
+The same part of Relay, without Shizuku. The Windows app starts it over the USB cable,
+after the person allows it once on the phone. Then the cable can come out. It needs
+Android 10, USB debugging, adb on the PC, and the cable once after each restart of the
+phone and after each update of Relay. It runs only while Relay shares inside a VPN.
+
+`.github/scripts/own-helper-e2e.sh` measures it on the two emulators with the Windows
+app's own code. The PC cannot pair before, and gets an answer through the VPN after, under
+a default-route VPN and under lockdown. "The cable comes out" there means that the adb
+server was stopped: no real cable, phone or VPN app was measured.
+
 ### The USB cable (ADR-0014)
 
 `adb forward` ends on the phone's loopback, which neither the VPN's filter nor
@@ -175,6 +187,7 @@ speed. [ADR-0014](adr/0014-usb-cable-and-choosing-a-path.md) has the limits.
 | | |
 |---|---|
 | Nothing in the way | the network |
+| Relay's own helper allowed and its starter waiting | the network, through the helper |
 | Shizuku helper on and running | the network, through the helper |
 | The network fails and the cable is ready | the cable, chosen by the PC |
 | None of these | both apps say so, and what would help |

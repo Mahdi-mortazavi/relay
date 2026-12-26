@@ -88,9 +88,11 @@ as before.
 ## Consequences
 
 - The person needs a PC with adb, and USB debugging on, once per restart.
-- **Turning USB debugging off probably ends the starter.** Android stops adbd and what
-  it started. Some phones also restart adbd when the USB mode changes. Neither was tried
-  on a real phone.
+- **Restarting adbd ends the starter and the helper.** Android kills what adbd started
+  with it; measured on both emulators, and the shell has no way out of that. Turning USB
+  debugging off does it. So may unplugging a phone whose USB mode is file transfer,
+  because Android then changes the mode back. That comes from reading Android's code, and
+  was not tried on a real phone. Advanced says to use "No data transfer" when it happens.
 - Only the phone's main user is served, and only Android 10 and later: before that the
   phone has no `nc`.
 - Whoever installs a build signed with another key, such as a debug build, does not get

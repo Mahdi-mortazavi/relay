@@ -69,6 +69,13 @@ test reports the battery unplugged and requires both loopback ports to close, th
 come back. Both are required by name. `TestTheTunnelRunsOverTheCableBridge` does the
 Windows half of the tunnel on a real adapter.
 
+`own-helper-e2e.sh` runs on two emulators of its own, with no Shizuku. The Windows app's
+code (`HelperTests`) asks the phone and starts Relay's own helper (ADR-0017); the PC then
+goes in over the network, under the full tunnel and under lockdown. The rest is about
+what can go wrong: the adb server stopped, the helper killed, the VPN gone, another app
+that touches the port, calls the provider or holds the helper's binder, the helper turned
+off, Relay force-stopped and updated. The universal APK job starts it in the minified build.
+
 Every run uploads an artifact with a screenshot of each state, the exact
 pairing payload the app issued, a journal of what the test did, and `logcat`.
 
