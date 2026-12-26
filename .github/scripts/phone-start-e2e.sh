@@ -89,6 +89,14 @@ build_number_seven_times() {
   done
   fail "tapping the build number did not turn developer options on"; finish
 }
+# Android 14 has the switch on the list as well, so it can be on with that screen not open yet.
+pairing_screen() {
+  for _ in 1 2 3; do
+    ui see "$CODE_SCREEN" 4 2>/dev/null && break
+    need tap 'Wireless debugging' 90 --scroll
+  done
+  need tap "$CODE_SCREEN" 20 --scroll
+}
 # The Android 11 emulator is given this computer's key in a file of root's, and Android then
 # cannot add another to it. On a phone Android makes that file itself. So its own "Revoke"
 # removes the file, and this computer pairs again, as any would, to be let in after a restart.
@@ -100,8 +108,7 @@ android_owns_the_keys() {
   need tap 'Revoke USB debugging authorizations' 90 --scroll
   need tap 'OK' 10
   sleep 1
-  need tap 'Wireless debugging' 90 --scroll
-  need tap "$CODE_SCREEN" 20 --scroll
+  pairing_screen
   code="$(ui see '\d{6}' 20)" && port="$(ui see '[\d.]+:\d+' 10)" || { fail "Android showed no code for this computer"; finish; }
   adb forward tcp:47999 "tcp:${port##*:}" >/dev/null
   timeout 30 adb pair 127.0.0.1:47999 "$code" || { fail "this computer could not pair"; finish; }
@@ -147,7 +154,7 @@ adb shell am start -n "${PKG}/.MainActivity" >/dev/null
 need see 'In developer options, turn on USB debugging, then Wireless debugging\..*' 20
 adb exec-out screencap -p > "${OUT}/step-switches.png"
 wireless_on
-need tap "$CODE_SCREEN" 20 --scroll
+pairing_screen
 CODE="$(ui see '\d{6}' 20)" || { fail "Android showed no code"; finish; }
 # Another code first: Relay has to say so, and the right one has to work after it.
 type_code "$(printf '%06d' $(( (10#$CODE + 1) % 1000000 )))"
@@ -221,7 +228,10 @@ echo "::endgroup::"
 
 echo "::group::A pairing that Android no longer knows"
 adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
-need tap 'Wireless debugging' 90 --scroll
+for _ in 1 2 3; do
+  need tap 'Wireless debugging' 90 --scroll
+  ui see "$CODE_SCREEN" 8 2>/dev/null && break
+done
 need tap 'Relay@this-phone' 20 --scroll
 need tap 'Forget' 20
 sleep 2
