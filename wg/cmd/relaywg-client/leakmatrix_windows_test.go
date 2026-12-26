@@ -201,6 +201,9 @@ func TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS(t *testing.T) {
 	if err := dialTCP(router); err == nil {
 		t.Error("-allow-lan let DNS over TCP out to a resolver on the LAN")
 	}
+	if err := dialTCP(lan + ":853"); err == nil {
+		t.Error("-allow-lan let DNS over TLS out to a resolver on the LAN")
+	}
 	dumped := installedFilters(t)
 	if !strings.Contains(dumped, "Relay: permit LAN discovery") || !strings.Contains(dumped, "Relay: block non-tunnel DNS") {
 		t.Error("the filters for local names and DNS are not both installed under -allow-lan")
@@ -243,7 +246,7 @@ func lanNeighbour(t *testing.T) string {
 	go pump(adapter, host)
 	go pump(host, adapter)
 
-	for _, port := range []uint16{80, 53} {
+	for _, port := range []uint16{80, 53, 853} {
 		listener, err := stack.ListenTCPAddrPort(netip.AddrPortFrom(netip.MustParseAddr(there), port))
 		if err != nil {
 			t.Fatal(err)
@@ -274,7 +277,7 @@ func lanNeighbour(t *testing.T) string {
 	}()
 
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(500 * time.Millisecond) {
-		err := errors.Join(dialTCP(there+":80"), dialTCP(there+":53"), resolve(there+":53"))
+		err := errors.Join(dialTCP(there+":80"), dialTCP(there+":53"), dialTCP(there+":853"), resolve(there+":53"))
 		if err == nil {
 			return there
 		}

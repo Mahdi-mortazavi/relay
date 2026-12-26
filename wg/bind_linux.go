@@ -106,7 +106,6 @@ func openArrivalSocket(network string, port int) (*arrivalSocket, int, error) {
 			fd := int(raw)
 			_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_RCVBUF, bindSocketBuffer)
 			_ = unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_SNDBUF, bindSocketBuffer)
-			_ = unix.SetsockoptInt(fd, unix.IPPROTO_UDP, unix.UDP_GRO, 1)
 			// Refused means answers go wherever the routes say, as they used to.
 			if network == "udp4" {
 				_ = unix.SetsockoptInt(fd, unix.IPPROTO_IP, unix.IP_PKTINFO, 1)
@@ -116,8 +115,11 @@ func openArrivalSocket(network string, port int) (*arrivalSocket, int, error) {
 			}
 			_, segErr := unix.GetsockoptInt(fd, unix.IPPROTO_UDP, unix.UDP_SEGMENT)
 			s.segment = segErr == nil
-			gro, groErr := unix.GetsockoptInt(fd, unix.IPPROTO_UDP, unix.UDP_GRO)
-			s.gro = groErr == nil && gro == 1
+			// Early 5.4 and 5.10 kernels coalesce but cannot be asked whether they do;
+			// they go without, as the receiver has to know.
+			if _, groErr := unix.GetsockoptInt(fd, unix.IPPROTO_UDP, unix.UDP_GRO); groErr == nil {
+				s.gro = unix.SetsockoptInt(fd, unix.IPPROTO_UDP, unix.UDP_GRO, 1) == nil
+			}
 		})
 		return errors.Join(cerr, err)
 	}}

@@ -139,10 +139,9 @@ class Beacon(
      * bind must not stop the phone from sharing.
      */
     // Note: on a phone whose own VPN captures this app, an answer sent from this
-    // socket is routed into the tunnel and never reaches the PC — send() still
-    // succeeds. Under most full-tunnel VPNs the probe does not even arrive, so
-    // there is nothing to fix here; and Network.bindSocket fails EPERM for an
-    // app inside a VPN. See /shared/pairing-beacon.md → "The answer cannot
+    // socket is routed into the tunnel unless leaveBy names the way out — send()
+    // succeeds either way. Under most full-tunnel VPNs the probe does not even
+    // arrive; and Network.bindSocket fails EPERM for an app inside a VPN. See /shared/pairing-beacon.md → "The answer cannot
     // always be sent".
     private fun openProbeSocket(): DatagramSocket? = try {
         DatagramSocket(null).apply {

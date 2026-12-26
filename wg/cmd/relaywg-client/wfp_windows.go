@@ -164,6 +164,7 @@ const (
 	ipProtoUDP = 17
 
 	dnsPort       = 53
+	dnsTLSPort    = 853
 	netbiosPort   = 137
 	mdnsPort      = 5353
 	llmnrPort     = 5355
@@ -443,6 +444,9 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 			}
 		}
 		if opts.allowLAN {
+			if err := ctx.blockEncryptedDNS(weightBlockNS, lanPrefixes); err != nil {
+				return err
+			}
 			if err := ctx.permitCIDRs(weightPermit, "Relay: permit LAN prefix", lanPrefixes); err != nil {
 				return err
 			}
@@ -972,6 +976,34 @@ func (c *wfpRuleContext) blockNameResolution(weight uint8, allowLAN bool) error 
 		return nil
 	}
 	return portProtoBlock("Relay: block NetBIOS-NS", netbiosPort, false, v4Layers)
+}
+
+// blockEncryptedDNS keeps DNS over TLS and QUIC from a resolver on the open LAN. By
+// address, so that the same port still works through the tunnel. DNS over HTTPS
+// looks like any other HTTPS and cannot be told apart here.
+func (c *wfpRuleContext) blockEncryptedDNS(weight uint8, lan []netip.Prefix) error {
+	for _, p := range lan {
+		mask := &fwpV4AddrAndMask{addr: ipv4HostUint32(p.Addr()), mask: ipv4PrefixMask(p.Bits())}
+		*c.pins = append(*c.pins, mask)
+		cond := []fwpmFilterCondition0{
+			{
+				fieldKey:       conditionIPRemoteAddress,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpConditionValue0{kind: fwpV4AddrMask, value: uintptr(unsafe.Pointer(mask))},
+			},
+			{
+				fieldKey:       conditionIPRemotePort,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpConditionValue0{kind: fwpUint16, value: uintptr(dnsTLSPort)},
+			},
+		}
+		for _, layer := range []windows.GUID{layerAleAuthConnectV4, layerAleAuthRecvAcceptV4} {
+			if err := c.addFilter("Relay: block encrypted DNS to the LAN", layer, fwpActionBlock, weight, 0, cond); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (c *wfpRuleContext) permitInterfaceIPv4(weight uint8, tunLUID uint64) error {
