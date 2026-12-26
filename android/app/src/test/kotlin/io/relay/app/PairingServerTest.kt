@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 
 /**
@@ -242,6 +243,24 @@ class PairingServerTest {
         assertNull(PairingServer.requestName("""{"v":1,"pair":1,"name":"   "}"""))
         assertNull(PairingServer.requestName("""{"v":1,"pair":1,"name":7}"""))
         assertNull(PairingServer.requestName("not json"))
+    }
+
+    /** As when the helper dies: loopback is given up and every address is taken, on the same port. */
+    @Test
+    fun `the port is free as soon as the server has stopped`() {
+        repeat(50) {
+            val server = PairingServer(
+                preferredPort = 0,
+                gate = ClientGate(timeoutMs = 300),
+                configuration = { config },
+                bindTo = PairingServer.LOOPBACK,
+            )
+            server.start()
+            val port = server.boundPort
+            Thread.sleep(5) // Long enough to be inside accept(), which is what held it.
+            server.stop()
+            ServerSocket(port).close()
+        }
     }
 
     /** What the LAN helper sends first: the session's token and the PC's address (ADR-0013). */

@@ -25,6 +25,8 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Hands a laptop the tunnel configuration, once the person holding the phone
@@ -85,6 +87,9 @@ class PairingServer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var socket: ServerSocket? = null
     private var job: Job? = null
+
+    /** Opens once nothing is inside accept() on [socket] any more. */
+    private var accepting: CountDownLatch? = null
     private var door: ServerSocket? = null
 
     /** The port actually bound, or -1 before [start] succeeds. */
@@ -105,11 +110,14 @@ class PairingServer(
         val server = ServerSocket(preferredPort, BACKLOG, bindTo)
         socket = server
         boundPort = server.localPort
+        val done = CountDownLatch(1)
+        accepting = done
         job = scope.launch {
             while (isActive) {
                 val client = try {
                     server.accept()
                 } catch (_: IOException) {
+                    done.countDown()
                     return@launch // closed, or the interface went away
                 }
                 // One connection per coroutine: approval blocks for up to a
@@ -160,11 +168,17 @@ class PairingServer(
         null
     }
 
+    /**
+     * The port is free on return: a thread still inside accept() holds it for a
+     * moment after the close, and the next server may want it at once.
+     */
     fun stop() {
         job?.cancel()
         job = null
         runCatching { socket?.close() }
         socket = null
+        accepting?.await(STOP_MS, TimeUnit.MILLISECONDS)
+        accepting = null
         runCatching { door?.close() }
         door = null
         boundPort = -1
@@ -288,6 +302,7 @@ class PairingServer(
         val LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
 
         private const val BACKLOG = 50
+        private const val STOP_MS = 500L
         private const val INTRODUCTION_MS = 2_000
 
         /** How long a connection may stay silent before it is closed. */
