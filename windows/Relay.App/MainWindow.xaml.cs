@@ -64,7 +64,6 @@ public sealed partial class MainWindow : Window
     private string? _errorAction;
     private bool _shown;
     private bool _pulsing;
-    private bool _pickingExclusionFile;
     private bool _strictLeakBlock = true;
 
     /// <summary>Kept so the window can stop floating once it stops being transient.</summary>
@@ -294,7 +293,6 @@ public sealed partial class MainWindow : Window
             // Minimise the window reported visible=false, iconic=false, which is
             // hidden, not minimised.
             if (_presenter?.State == OverlappedPresenterState.Minimized) return;
-            if (_pickingExclusionFile) return;
 
             if (e.WindowActivationState == WindowActivationState.Deactivated
                 && _mode == InputMode.None
@@ -582,10 +580,10 @@ public sealed partial class MainWindow : Window
         AdvancedKillSwitchToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
         ToolTipService.SetToolTip(AdvancedKillSwitchToggle, Strings.Get("AdvancedKillSwitchHint"));
         SyncKillSwitchToggle();
-        AdvancedAllowLanLabel.Text = Strings.Get("AdvancedAllowLan");
-        AdvancedAllowLanToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedAllowLanToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedAllowLanToggle, Strings.Get("AdvancedAllowLanHint"));
+        AdvancedBlockLanLabel.Text = Strings.Get("AdvancedBlockLan");
+        AdvancedBlockLanToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
+        AdvancedBlockLanToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
+        ToolTipService.SetToolTip(AdvancedBlockLanToggle, Strings.Get("AdvancedBlockLanHint"));
         AdvancedAllowDiscoveryLabel.Text = Strings.Get("AdvancedAllowDiscovery");
         AdvancedAllowDiscoveryToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
         AdvancedAllowDiscoveryToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
@@ -594,9 +592,6 @@ public sealed partial class MainWindow : Window
         AdvancedPersistKillSwitchToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
         AdvancedPersistKillSwitchToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
         ToolTipService.SetToolTip(AdvancedPersistKillSwitchToggle, Strings.Get("AdvancedPersistKillSwitchHint"));
-        AdvancedExcludeAppsLabel.Text = Strings.Get("AdvancedExcludeApps");
-        ToolTipService.SetToolTip(AdvancedExcludeAppsBox, Strings.Get("AdvancedExcludeAppsHint"));
-        AdvancedExcludeBrowseButton.Content = Strings.Get("AdvancedExcludeBrowse");
         AdvancedExcludeCidrsLabel.Text = Strings.Get("AdvancedExcludeCidrs");
         ToolTipService.SetToolTip(AdvancedExcludeCidrsBox, Strings.Get("AdvancedExcludeCidrsHint"));
         AdvancedSaveExclusionsButton.Content = Strings.Get("AdvancedExclusionsSave");
@@ -770,10 +765,9 @@ public sealed partial class MainWindow : Window
         try
         {
             _strictLeakBlock = loaded.StrictLeakBlock;
-            AdvancedAllowLanToggle.IsOn = loaded.AllowLan;
+            AdvancedBlockLanToggle.IsOn = loaded.BlockLan;
             AdvancedAllowDiscoveryToggle.IsOn = loaded.AllowDiscovery;
             AdvancedPersistKillSwitchToggle.IsOn = loaded.PersistKillSwitch;
-            AdvancedExcludeAppsBox.Text = string.Join(Environment.NewLine, loaded.ExcludeApps);
             AdvancedExcludeCidrsBox.Text = string.Join(Environment.NewLine, loaded.ExcludeCidrs);
             AdvancedExclusionsStatusText.Text = string.Empty;
         }
@@ -783,7 +777,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnAllowLanToggled(object sender, RoutedEventArgs e)
+    private void OnBlockLanToggled(object sender, RoutedEventArgs e)
     {
         if (_syncingExclusions) return;
         SaveExclusionsFromUi();
@@ -804,46 +798,14 @@ public sealed partial class MainWindow : Window
     private void OnSaveExclusionsClick(object sender, RoutedEventArgs e) =>
         SaveExclusionsFromUi();
 
-    private async void OnBrowseExcludeAppClick(object sender, RoutedEventArgs e)
-    {
-        _pickingExclusionFile = true;
-        try
-        {
-            var picker = new Windows.Storage.Pickers.FileOpenPicker
-            {
-                SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.ComputerFolder,
-            };
-            picker.FileTypeFilter.Add(".exe");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, Hwnd);
-            var file = await picker.PickSingleFileAsync();
-            if (file is null || string.IsNullOrWhiteSpace(file.Path)) return;
-
-            var merged = LeakExclusions.SplitPaths(AdvancedExcludeAppsBox.Text)
-                .Append(file.Path)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            AdvancedExcludeAppsBox.Text = string.Join(Environment.NewLine, merged);
-            SaveExclusionsFromUi();
-        }
-        catch (Exception ex)
-        {
-            LocalLog.Add($"Browse executable failed: {ex.Message}");
-        }
-        finally
-        {
-            _pickingExclusionFile = false;
-        }
-    }
-
     private void SaveExclusionsFromUi()
     {
         var draft = new LeakExclusions
         {
-            AllowLan = AdvancedAllowLanToggle.IsOn,
+            BlockLan = AdvancedBlockLanToggle.IsOn,
             AllowDiscovery = AdvancedAllowDiscoveryToggle.IsOn,
             StrictLeakBlock = _strictLeakBlock,
             PersistKillSwitch = AdvancedPersistKillSwitchToggle.IsOn,
-            ExcludeApps = LeakExclusions.SplitPaths(AdvancedExcludeAppsBox.Text),
             ExcludeCidrs = LeakExclusions.SplitEntries(AdvancedExcludeCidrsBox.Text),
         };
 
@@ -857,10 +819,9 @@ public sealed partial class MainWindow : Window
         _syncingExclusions = true;
         try
         {
-            AdvancedAllowLanToggle.IsOn = saved.AllowLan;
+            AdvancedBlockLanToggle.IsOn = saved.BlockLan;
             AdvancedAllowDiscoveryToggle.IsOn = saved.AllowDiscovery;
             AdvancedPersistKillSwitchToggle.IsOn = saved.PersistKillSwitch;
-            AdvancedExcludeAppsBox.Text = string.Join(Environment.NewLine, saved.ExcludeApps);
             AdvancedExcludeCidrsBox.Text = string.Join(Environment.NewLine, saved.ExcludeCidrs);
         }
         finally
@@ -870,13 +831,13 @@ public sealed partial class MainWindow : Window
 
         var message = _controller.StateName == "Connected"
             ? Strings.Get("AdvancedExclusionsSavedReconnect")
-            : Strings.Format("AdvancedExclusionsSaved", saved.ExcludeApps.Count, saved.ExcludeCidrs.Count);
+            : Strings.Format("AdvancedExclusionsSaved", saved.ExcludeCidrs.Count);
         if (warnings.Count > 0)
         {
             message = $"{message} — {Strings.Format("AdvancedExclusionsWarnings", warnings.Count)}";
         }
         AdvancedExclusionsStatusText.Text = message;
-        LocalLog.Add($"Saved leak exclusions (allowLan={saved.AllowLan}, allowDiscovery={saved.AllowDiscovery}, persistKillSwitch={saved.PersistKillSwitch}, apps={saved.ExcludeApps.Count}, cidrs={saved.ExcludeCidrs.Count})");
+        LocalLog.Add($"Saved leak exclusions (blockLan={saved.BlockLan}, allowDiscovery={saved.AllowDiscovery}, persistKillSwitch={saved.PersistKillSwitch}, cidrs={saved.ExcludeCidrs.Count})");
     }
 
     private bool _syncingPrefs;

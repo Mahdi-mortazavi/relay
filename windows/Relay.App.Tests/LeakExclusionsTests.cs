@@ -6,22 +6,22 @@ namespace Relay.App.Tests;
 public class LeakExclusionsTests
 {
     [Fact]
-    public void DefaultsAreFailClosed()
+    public void TheDefaultsLeaveTheLocalNetworkOpenAndNothingElse()
     {
         var d = LeakExclusions.Default;
-        Assert.False(d.AllowLan);
+        // The owner's decision: printers, shares and RDP work as they did in 2.12.
+        Assert.False(d.BlockLan);
         // Open on purpose, to one program and one port: pairing-beacon.md says a
         // client MUST keep listening while the tunnel is up, or a phone whose
         // address changes ends the session.
         Assert.True(d.AllowDiscovery);
         Assert.True(d.StrictLeakBlock);
         Assert.False(d.PersistKillSwitch);
-        Assert.Empty(d.ExcludeApps);
         Assert.Empty(d.ExcludeCidrs);
     }
 
     [Fact]
-    public void MissingOrMalformedFileFallsBackToStrictDefaults()
+    public void AMissingFileIsTheDefaultsAndAnUnreadableOneBlocksTheLan()
     {
         var temp = Path.Combine(Path.GetTempPath(), $"relay-excl-{Guid.NewGuid():N}.json");
         try
@@ -33,7 +33,7 @@ public class LeakExclusionsTests
             var loaded = LeakExclusions.LoadOrDefault(temp, warnings.Add);
 
             Assert.True(loaded.StrictLeakBlock);
-            Assert.False(loaded.AllowLan);
+            Assert.True(loaded.BlockLan);
             Assert.NotEmpty(warnings);
         }
         finally
@@ -48,11 +48,37 @@ public class LeakExclusionsTests
         var temp = Path.Combine(Path.GetTempPath(), $"relay-excl-{Guid.NewGuid():N}.json");
         try
         {
-            File.WriteAllText(temp, """{ "allowLan": true }""");
+            File.WriteAllText(temp, """{ "blockLan": true }""");
             var loaded = LeakExclusions.LoadOrDefault(temp);
 
-            Assert.True(loaded.AllowLan);
+            Assert.True(loaded.BlockLan);
             Assert.True(loaded.StrictLeakBlock);
+        }
+        finally
+        {
+            try { File.Delete(temp); } catch { }
+        }
+    }
+
+    [Fact]
+    public void SettingsSavedWithTheRemovedOptionsStillLoad()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), $"relay-excl-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(temp, """
+                { "allowLan": false, "persistKillSwitch": true,
+                  "excludeApps": ["C:\\Tools\\helper.exe"], "excludeCidrs": ["203.0.113.0/24"] }
+                """);
+            var complaints = new List<string>();
+            var loaded = LeakExclusions.LoadOrDefault(temp, complaints.Add);
+
+            Assert.Empty(complaints);
+            Assert.True(loaded.PersistKillSwitch);
+            Assert.Equal(new[] { "203.0.113.0/24" }, loaded.ExcludeCidrs);
+            // "allowLan": false was only ever the default, so it is not a wish to block.
+            Assert.False(loaded.BlockLan);
+            Assert.DoesNotContain("excludeApps", loaded.ToJson());
         }
         finally
         {
@@ -65,20 +91,8 @@ public class LeakExclusionsTests
     {
         var dirty = new LeakExclusions
         {
-            AllowLan = true,
             AllowDiscovery = true,
             PersistKillSwitch = true,
-            ExcludeApps =
-            [
-                @"C:\Program Files\Tailscale\tailscale.exe",
-                @"C:\Program Files\Tailscale\tailscale.exe", // duplicate
-                "tailscale.exe",                             // relative
-                @"C:\Windows\System32\svchost.exe",          // dangerous system host
-                @"C:\Windows\System32\cmd.exe",              // dangerous shell
-                @"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
-                @"C:\Temp\bad,comma.exe",                    // delimiter
-                @"C:\Temp\library.dll",                      // non-exe
-            ],
             ExcludeCidrs =
             [
                 "192.168.10.42/24",                          // masked to network
@@ -93,11 +107,8 @@ public class LeakExclusionsTests
         var warnings = new List<string>();
         var clean = dirty.Sanitize(warnings.Add);
 
-        Assert.Single(clean.ExcludeApps);
-        Assert.Equal(Path.GetFullPath(@"C:\Program Files\Tailscale\tailscale.exe"), clean.ExcludeApps[0]);
-
         Assert.Equal(new[] { "192.168.10.0/24", "fd00::/64" }, clean.ExcludeCidrs);
-        Assert.True(warnings.Count >= 9);
+        Assert.True(warnings.Count >= 4);
     }
 
     [Fact]
@@ -108,29 +119,22 @@ public class LeakExclusionsTests
         {
             var input = new LeakExclusions
             {
-                AllowLan = true,
+                BlockLan = true,
                 AllowDiscovery = true,
                 PersistKillSwitch = true,
-                ExcludeApps =
-                [
-                    @"C:\Program Files\RustDesk\rustdesk.exe",
-                    @"C:\Windows\System32\cmd.exe",
-                ],
                 ExcludeCidrs = ["192.168.1.44/24", "0.0.0.0/0"],
             };
 
             var (ok, saved, warnings) = LeakExclusions.Save(input, temp);
 
             Assert.True(ok);
-            Assert.Equal(2, warnings.Count);
-            Assert.Single(saved.ExcludeApps);
+            Assert.Single(warnings);
             Assert.Single(saved.ExcludeCidrs);
 
             var reloaded = LeakExclusions.LoadOrDefault(temp);
-            Assert.True(reloaded.AllowLan);
+            Assert.True(reloaded.BlockLan);
             Assert.True(reloaded.AllowDiscovery);
             Assert.True(reloaded.PersistKillSwitch);
-            Assert.Equal(new[] { Path.GetFullPath(@"C:\Program Files\RustDesk\rustdesk.exe") }, reloaded.ExcludeApps);
             Assert.Equal(new[] { "192.168.1.0/24" }, reloaded.ExcludeCidrs);
         }
         finally
@@ -152,15 +156,9 @@ public class LeakExclusionsTests
         Assert.False(LeakExclusions.TryValidateCidr(cidr, out var normalized, out _), $"accepted as {normalized}");
 
     [Fact]
-    public void ACommaInAPathIsNotTheEndOfIt() =>
-        Assert.Equal(
-            new[] { @"C:\Foo, Inc\app.exe", @"C:\Apps\b.exe" },
-            LeakExclusions.SplitPaths("\"C:\\Foo, Inc\\app.exe\"\r\nC:\\Apps\\b.exe"));
-
-    [Fact]
     public void SplitEntriesHandlesNewlinesCommasAndQuotes()
     {
-        var split = LeakExclusions.SplitEntries("\"C:\\Apps\\a.exe\",\n  \"C:\\Apps\\b.exe\"; 192.168.1.0/24\r\n");
-        Assert.Equal(new[] { @"C:\Apps\a.exe", @"C:\Apps\b.exe", "192.168.1.0/24" }, split);
+        var split = LeakExclusions.SplitEntries("\"203.0.113.0/24\",\n  \"fd00::/64\"; 192.168.1.0/24\r\n");
+        Assert.Equal(new[] { "203.0.113.0/24", "fd00::/64", "192.168.1.0/24" }, split);
     }
 }

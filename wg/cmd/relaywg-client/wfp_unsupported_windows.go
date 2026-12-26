@@ -14,7 +14,6 @@ type leakOptions struct {
 	allowLAN        bool
 	allowDiscovery  bool
 	discoveryApp    string
-	excludeApps     []string
 	excludePrefixes []netip.Prefix
 	persistent      bool
 }
@@ -24,13 +23,6 @@ func parsePrefixExclusions(list string) ([]netip.Prefix, error) {
 		return nil, nil
 	}
 	return nil, errors.New("CIDR exclusions are not supported on this architecture")
-}
-
-func parseAppExclusions(list string) ([]string, error) {
-	if strings.TrimSpace(list) == "" {
-		return nil, nil
-	}
-	return nil, errors.New("app exclusions are not supported on this architecture")
 }
 
 func enableLeakProtection(_ leakOptions) (func(), error) {

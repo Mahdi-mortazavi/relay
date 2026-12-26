@@ -111,7 +111,6 @@ type runConfig struct {
 	allowLAN          bool
 	allowDiscovery    bool
 	discoveryApp      string
-	excludeApps       []string
 	excludePrefixes   []netip.Prefix
 }
 
@@ -138,13 +137,11 @@ func main() {
 	clearKillSwitch := flag.Bool("clear-killswitch", false,
 		"remove any persisted Relay kill-switch filters from Windows Filtering Platform and exit")
 	allowLAN := flag.Bool("allow-lan", false,
-		"exclusion: permit RFC1918 and link-local IPv4 LAN traffic outside the tunnel (DNS/mDNS/LLMNR stay blocked)")
+		"exclusion: permit RFC1918 and link-local IPv4 LAN traffic outside the tunnel, local name lookups included (DNS stays blocked)")
 	allowDiscovery := flag.Bool("allow-discovery", false,
 		"exclusion: permit Relay UI UDP port 47654 discovery and roaming beacons on physical adapters")
 	discoveryApp := flag.String("discovery-app", "",
 		"optional path to Relay.App.exe used with -allow-discovery")
-	excludeApps := flag.String("exclude-apps", "",
-		"exclusion: comma-separated absolute .exe paths allowed to bypass the tunnel (non-DNS IPv4 only)")
 	excludeCIDRs := flag.String("exclude-cidrs", "",
 		"exclusion: comma-separated CIDR prefixes allowed to bypass the tunnel (non-DNS only)")
 	flag.Parse()
@@ -158,11 +155,6 @@ func main() {
 		return
 	}
 
-	parsedApps, err := parseAppExclusions(*excludeApps)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
-		os.Exit(1)
-	}
 	parsedCIDRs, err := parsePrefixExclusions(*excludeCIDRs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
@@ -195,7 +187,6 @@ func main() {
 		allowLAN:          *allowLAN,
 		allowDiscovery:    *allowDiscovery,
 		discoveryApp:      *discoveryApp,
-		excludeApps:       parsedApps,
 		excludePrefixes:   parsedCIDRs,
 	}
 
@@ -336,7 +327,6 @@ func run(cfg runConfig) error {
 			allowLAN:        cfg.allowLAN,
 			allowDiscovery:  cfg.allowDiscovery,
 			discoveryApp:    cfg.discoveryApp,
-			excludeApps:     cfg.excludeApps,
 			excludePrefixes: cfg.excludePrefixes,
 			persistent:      persistent,
 		})

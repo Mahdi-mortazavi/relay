@@ -165,6 +165,48 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	}
 }
 
+// The app passes -allow-lan unless the person blocks the local network. The LAN
+// host here is the runner's own metadata service, the one address in a private or
+// link-local range that is sure to answer. The same host without the flag shows
+// that it is the flag that opens it.
+func TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	const lanHost, otherResolver = "169.254.169.254:80", "9.9.9.9:53"
+	if err := dialTCP(lanHost); err != nil {
+		t.Skipf("%s unreachable at baseline: %v", lanHost, err)
+	}
+	if err := resolve(otherResolver); err != nil {
+		t.Skipf("%s unreachable at baseline: %v", otherResolver, err)
+	}
+
+	stop := startProtectedTunnel(t, "RelayTestLanShut", "1.1.1.1")
+	if err := dialTCP(lanHost); err == nil {
+		t.Error("the LAN was reachable without -allow-lan")
+	}
+	stop()
+
+	stop = startProtectedTunnel(t, "RelayTestLanOpen", "1.1.1.1", "-allow-lan")
+	defer stop()
+	if err := dialTCP(lanHost); err != nil {
+		t.Errorf("-allow-lan did not keep the LAN reachable: %v", err)
+	}
+	if err := dialTCP("1.1.1.1:443"); err == nil {
+		t.Error("-allow-lan let a public address out around the tunnel")
+	}
+	if err := resolve(otherResolver); err == nil {
+		t.Error("-allow-lan let DNS out around the tunnel")
+	}
+	if err := dialTCP(otherResolver); err == nil {
+		t.Error("-allow-lan let DNS over TCP out around the tunnel")
+	}
+	dumped := installedFilters(t)
+	if !strings.Contains(dumped, "Relay: permit LAN discovery") || !strings.Contains(dumped, "Relay: block non-tunnel DNS") {
+		t.Error("the filters for local names and DNS are not both installed under -allow-lan")
+	}
+}
+
 // startProtectedTunnel brings the client up far enough that its filters are
 // live, and returns a function that tears it down.
 func startProtectedTunnel(t *testing.T, adapter, resolver string, extraArgs ...string) func() {

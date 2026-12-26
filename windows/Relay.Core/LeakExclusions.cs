@@ -9,10 +9,11 @@ namespace Relay.Core;
 /// Explicit exclusions and strictness knobs for Full Mode WFP leak protection
 /// (<c>relaywg-client</c>).
 ///
-/// Defaults are strictly fail-closed: LAN, LAN discovery beacons (UDP 47654),
-/// non-tunnel apps, and non-tunnel CIDRs are all blocked outside the WinTun
-/// interface, and <see cref="StrictLeakBlock"/> refuses to bring up the tunnel
-/// if WFP filters fail to install.
+/// By default the local network stays reachable, as it was before there were
+/// filters, and everything else outside the WinTun interface is blocked. DNS is
+/// blocked outside the tunnel whatever is set here, and
+/// <see cref="StrictLeakBlock"/> refuses to bring up the tunnel if WFP filters
+/// fail to install.
 /// </summary>
 public sealed record LeakExclusions
 {
@@ -26,28 +27,9 @@ public sealed record LeakExclusions
         WriteIndented = true,
     };
 
-    private static readonly HashSet<string> DangerousAppNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "svchost.exe",
-        "cmd.exe",
-        "powershell.exe",
-        "pwsh.exe",
-        "conhost.exe",
-        "rundll32.exe",
-        "regsvr32.exe",
-        "mshta.exe",
-        "wscript.exe",
-        "cscript.exe",
-        "services.exe",
-        "lsass.exe",
-        "csrss.exe",
-        "explorer.exe",
-        "backgroundtaskhost.exe",
-    };
-
-    /// <summary>Allow RFC1918 + link-local IPv4 LAN access outside the tunnel (DNS/mDNS/LLMNR remain blocked).</summary>
-    [JsonPropertyName("allowLan")]
-    public bool AllowLan { get; init; }
+    /// <summary>Block the IPv4 local network too: printers, shared folders, remote desktop.</summary>
+    [JsonPropertyName("blockLan")]
+    public bool BlockLan { get; init; }
 
     /// <summary>
     /// Allow Relay UI UDP port 47654 on physical NICs for pairing beacons and roaming updates. On by default:
@@ -64,11 +46,7 @@ public sealed record LeakExclusions
     [JsonPropertyName("persistKillSwitch")]
     public bool PersistKillSwitch { get; init; }
 
-    /// <summary>Absolute .exe paths permitted to bypass the tunnel on IPv4 (DNS/mDNS/LLMNR remain blocked).</summary>
-    [JsonPropertyName("excludeApps")]
-    public IReadOnlyList<string> ExcludeApps { get; init; } = Array.Empty<string>();
-
-    /// <summary>IPv4/IPv6 CIDR prefixes permitted outside the tunnel (/0 rejected; DNS/mDNS/LLMNR remain blocked).</summary>
+    /// <summary>IPv4/IPv6 CIDR prefixes permitted outside the tunnel (wider than /8 rejected; DNS remains blocked).</summary>
     [JsonPropertyName("excludeCidrs")]
     public IReadOnlyList<string> ExcludeCidrs { get; init; } = Array.Empty<string>();
 
@@ -80,7 +58,8 @@ public sealed record LeakExclusions
 
     /// <summary>
     /// Loads exclusions from <paramref name="path"/> (or <see cref="DefaultFilePath"/>),
-    /// returning safe fail-closed defaults on missing or corrupt files.
+    /// or the defaults when there is none. A file that cannot be read may have said
+    /// to block the local network, so then it is blocked.
     /// </summary>
     public static LeakExclusions LoadOrDefault(string? path = null, Action<string>? log = null)
     {
@@ -99,26 +78,14 @@ public sealed record LeakExclusions
         }
         catch (Exception ex)
         {
-            log?.Invoke($"Could not load leak exclusions from {target} ({ex.Message}); using strict defaults");
-            return Default;
+            log?.Invoke($"Could not load leak exclusions from {target} ({ex.Message}); blocking the local network too");
+            return Default with { BlockLan = true };
         }
     }
 
-    /// <summary>Validates and deduplicates app paths and CIDR prefixes, dropping unsafe entries.</summary>
+    /// <summary>Validates and deduplicates CIDR prefixes, dropping unsafe entries.</summary>
     public LeakExclusions Sanitize(Action<string>? log = null)
     {
-        var apps = new List<string>();
-        var seenApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in ExcludeApps ?? Array.Empty<string>())
-        {
-            if (!TryValidateAppPath(raw, out var normalized, out var reason))
-            {
-                log?.Invoke($"Ignored excluded app '{raw}': {reason}");
-                continue;
-            }
-            if (seenApps.Add(normalized)) apps.Add(normalized);
-        }
-
         var cidrs = new List<string>();
         var seenCidrs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var raw in ExcludeCidrs ?? Array.Empty<string>())
@@ -133,51 +100,8 @@ public sealed record LeakExclusions
 
         return this with
         {
-            ExcludeApps = apps,
             ExcludeCidrs = cidrs,
         };
-    }
-
-    public static bool TryValidateAppPath(string? raw, out string normalized, out string reason)
-    {
-        normalized = string.Empty;
-        reason = string.Empty;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            reason = "empty path";
-            return false;
-        }
-
-        var trimmed = raw.Trim().Trim('"');
-        if (trimmed.Contains(',') || trimmed.Contains('"'))
-        {
-            reason = "path contains disallowed delimiter characters";
-            return false;
-        }
-
-        var expanded = Environment.ExpandEnvironmentVariables(trimmed);
-        if (!Path.IsPathFullyQualified(expanded))
-        {
-            reason = "executable path must be fully qualified";
-            return false;
-        }
-
-        var full = Path.GetFullPath(expanded);
-        if (!string.Equals(Path.GetExtension(full), ".exe", StringComparison.OrdinalIgnoreCase))
-        {
-            reason = "only .exe binaries may be excluded";
-            return false;
-        }
-
-        var fileName = Path.GetFileName(full);
-        if (DangerousAppNames.Contains(fileName))
-        {
-            reason = $"system host binary '{fileName}' cannot be safely excluded";
-            return false;
-        }
-
-        normalized = full;
-        return true;
     }
 
     private const int MinExcludedBits = 8;
@@ -250,12 +174,6 @@ public sealed record LeakExclusions
         }
         return new IPAddress(bytes);
     }
-
-    /// <summary>Splits app paths on newlines only: a comma or a semicolon is a legal character in one.</summary>
-    public static IReadOnlyList<string> SplitPaths(string? text) =>
-        SplitEntries(text?.Replace(',', '\u0001').Replace(';', '\u0002'))
-            .Select(s => s.Replace('\u0001', ',').Replace('\u0002', ';'))
-            .ToArray();
 
     /// <summary>Splits user-entered CIDR prefixes on newlines, commas, or semicolons.</summary>
     public static IReadOnlyList<string> SplitEntries(string? text)

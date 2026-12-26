@@ -119,9 +119,6 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// <summary>Exclusion: allow Relay UI UDP port 47654 discovery/roaming beacons.</summary>
     public const string AllowDiscoveryArgument = "-allow-discovery";
 
-    /// <summary>Exclusion: comma-separated absolute .exe paths permitted outside the tunnel.</summary>
-    public const string ExcludeAppsArgument = "-exclude-apps";
-
     /// <summary>Exclusion: comma-separated CIDR prefixes permitted outside the tunnel.</summary>
     public const string ExcludeCidrsArgument = "-exclude-cidrs";
 
@@ -548,13 +545,8 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             var clean = exclusions.Sanitize();
             if (!clean.StrictLeakBlock) arguments.Add(DisableStrictLeakBlockArgument);
             if (holdOnLoss && clean.PersistKillSwitch) arguments.Add(PersistKillSwitchArgument);
-            if (clean.AllowLan) arguments.Add(AllowLanArgument);
+            if (!clean.BlockLan) arguments.Add(AllowLanArgument);
             if (clean.AllowDiscovery) arguments.Add(AllowDiscoveryArgument);
-            if (clean.ExcludeApps.Count > 0)
-            {
-                arguments.Add(ExcludeAppsArgument);
-                arguments.Add(string.Join(',', clean.ExcludeApps));
-            }
             if (clean.ExcludeCidrs.Count > 0)
             {
                 arguments.Add(ExcludeCidrsArgument);

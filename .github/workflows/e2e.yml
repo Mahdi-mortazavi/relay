@@ -191,6 +191,7 @@ jobs:
             'TestLeakProtectionBlocksWhatItShouldAndNothingElse', # and blocks exactly what it should, no more
             'TestLeakProtectionInstallsUDPBlocks',                # including the UDP blocks no probe can observe
             'TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS', # exclusions open a CIDR, never DNS
+            'TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS',     # printers and shares work; DNS still never escapes
             'TestTurningProtectionOffClearsAnEarlierLockdown',    # a crash's kill switch does not outlive the choice
             'TestALineReachesTheAppWhileTheClientWaitsForACommand' # PEER-LOST is not held back by the pending read
           )

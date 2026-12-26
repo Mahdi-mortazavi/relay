@@ -369,11 +369,9 @@ public class WgTunnelSessionTests
         var host = new StubHost(ReadyProcess());
         var excl = new LeakExclusions
         {
-            AllowLan = true,
             AllowDiscovery = true,
             StrictLeakBlock = false,
             PersistKillSwitch = true,
-            ExcludeApps = [@"C:\Tools\helper.exe"],
             ExcludeCidrs = ["198.51.100.12/24"],
         };
 
@@ -383,8 +381,10 @@ public class WgTunnelSessionTests
         Assert.Contains(WgTunnelSession.AllowDiscoveryArgument, args);
         Assert.Contains(WgTunnelSession.DisableStrictLeakBlockArgument, args);
         Assert.Contains(WgTunnelSession.PersistKillSwitchArgument, args);
-        Assert.Contains(@"-exclude-apps C:\Tools\helper.exe", args);
         Assert.Contains("-exclude-cidrs 198.51.100.0/24", args);
+
+        var blocked = WgTunnelSession.Arguments(Params(), exclusions: excl with { BlockLan = true });
+        Assert.DoesNotContain(WgTunnelSession.AllowLanArgument, blocked);
         _ = host;
     }
 
