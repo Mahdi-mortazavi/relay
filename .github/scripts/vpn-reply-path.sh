@@ -72,7 +72,7 @@ probe() {
   wait
 }
 
-MODES="udp-plain udp-bindtodevice udp-unicastif udp-pktinfo tcp-plain tcp-bindtodevice shell:udp-plain shell:udp-pktinfo"
+MODES="udp-plain udp-bindtodevice udp-unicastif udp-pktinfo tcp-plain tcp-bindtodevice shell:udp-plain shell:udp-pktinfo shell:tcp-plain"
 
 # What each probe must end in. $1 round, $2 mode, $3 what setsockopt said.
 expected() {
@@ -83,6 +83,8 @@ expected() {
     # moment, so "dropped" below is about Relay's UID and not a dead link.
     *:shell:udp-plain) echo swallowed ;;
     *:shell:udp-pktinfo) echo answered ;;
+    # What the Shizuku helper's pairing port rests on (ADR-0013).
+    *:shell:tcp-plain) echo answered ;;
     # A default route, or lockdown: Android drops what arrives for the apps
     # inside. There is nothing to answer, whatever the socket.
     full:* | lockdown:*) echo dropped ;;

@@ -20,9 +20,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.IOException
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.security.MessageDigest
 
 /**
  * Hands a laptop the tunnel configuration, once the person holding the phone
@@ -60,6 +62,8 @@ class PairingServer(
     private val trust: TrustedDevices? = null,
     /** Overridable so a test can know the challenge it is expected to sign. */
     private val newChallenge: () -> ByteArray = { TrustProof.newChallenge() },
+    /** Where to listen, or null for every address. Loopback while [openDoor]'s caller has the LAN. */
+    private val bindTo: InetAddress? = null,
 ) {
     /** Everything a client needs, matching the `wg` block in qr-payload.schema.json. */
     data class Configuration(val host: String, val port: Int, val wg: WgParams)
@@ -76,6 +80,7 @@ class PairingServer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var socket: ServerSocket? = null
     private var job: Job? = null
+    private var door: ServerSocket? = null
 
     /** The port actually bound, or -1 before [start] succeeds. */
     var boundPort: Int = -1
@@ -92,7 +97,7 @@ class PairingServer(
     @Throws(IOException::class)
     fun start() {
         if (socket != null) return
-        val server = ServerSocket(preferredPort)
+        val server = ServerSocket(preferredPort, BACKLOG, bindTo)
         socket = server
         boundPort = server.localPort
         job = scope.launch {
@@ -105,9 +110,48 @@ class PairingServer(
                 // One connection per coroutine: approval blocks for up to a
                 // minute, and a second laptop has to be able to queue behind it
                 // rather than find a port that never answers.
-                launch { serve(client) }
+                launch { serve(client, client.inetAddress?.hostAddress) }
             }
         }
+    }
+
+    /**
+     * Opens a second port, on loopback only, for the helper that stands on the
+     * LAN for this phone (ADR-0013). Returns the port.
+     *
+     * Such a connection comes from this phone, so the PC behind it is whoever the
+     * helper says. Only a caller that starts with [token] is believed: without
+     * it, any app here could ask in the name of a computer already allowed.
+     */
+    @Throws(IOException::class)
+    fun openDoor(token: ByteArray): Int {
+        val opened = ServerSocket(0, BACKLOG, LOOPBACK)
+        door = opened
+        scope.launch {
+            while (isActive) {
+                val client = try {
+                    opened.accept()
+                } catch (_: IOException) {
+                    return@launch
+                }
+                launch { serve(client, introduced(client, token)) }
+            }
+        }
+        return opened.localPort
+    }
+
+    /** The PC's address from the helper's opening bytes, or null when it is not the helper. */
+    private fun introduced(client: Socket, token: ByteArray): String? = try {
+        client.soTimeout = INTRODUCTION_MS
+        val said = ByteArray(token.size + 4)
+        java.io.DataInputStream(client.getInputStream()).readFully(said)
+        if (MessageDigest.isEqual(token, said.copyOf(token.size))) {
+            InetAddress.getByAddress(said.copyOfRange(token.size, said.size)).hostAddress
+        } else {
+            null
+        }
+    } catch (_: IOException) {
+        null
     }
 
     fun stop() {
@@ -115,12 +159,17 @@ class PairingServer(
         job = null
         runCatching { socket?.close() }
         socket = null
+        runCatching { door?.close() }
+        door = null
         boundPort = -1
         scope.cancel()
     }
 
-    private suspend fun serve(client: Socket) {
-        val address = client.inetAddress?.hostAddress ?: return
+    private suspend fun serve(client: Socket, address: String?) {
+        if (address == null) {
+            runCatching { client.close() }
+            return
+        }
         try {
             client.soTimeout = idleTimeoutMs
             val reader = client.getInputStream().bufferedReader()
@@ -228,6 +277,12 @@ class PairingServer(
     companion object {
         /** Where the phone offers configurations. Announced in the beacon. */
         const val DEFAULT_PORT = 47655
+
+        /** 127.0.0.1 by number; Android's getLoopbackAddress() is ::1. */
+        val LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+
+        private const val BACKLOG = 50
+        private const val INTRODUCTION_MS = 2_000
 
         /** How long a connection may stay silent before it is closed. */
         const val IDLE_TIMEOUT_MS = 10_000

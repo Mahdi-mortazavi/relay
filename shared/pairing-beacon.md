@@ -203,6 +203,11 @@ to one person and broadcast to nobody.
 A listener MUST treat an unrecognised value the same as an absent field, so a
 later cause can be added without any client needing to change.
 
+A phone whose LAN side is carried by a helper the VPN does not capture
+([ADR-0013](../docs/adr/0013-shizuku-lan-helper.md)) MUST NOT send `replies` for
+lockdown: its answers do reach the PC, and a listener that believed the field
+would refuse a pairing that works.
+
 This is a real conflict between two of Relay's own requirements rather than an
 oversight. The proxy has to be *inside* the VPN or the shared traffic would not
 use the VPN at all — which is the entire product — and anything inside the VPN
@@ -259,6 +264,12 @@ those give a client one inference:
 is the same sharing session at a new address.** The keys it was given still
 apply, so it MAY re-point an existing tunnel at the new `host`/`port` rather
 than tearing it down and asking the person to pair again.
+
+The same holds for the same `host` with a different `port`: a phone may move its
+endpoint within a session. It says `stopped` for the old port first, so the two
+are not taken for two phones. The **pairing** port is different. A phone listens
+for pairing on 47655 whenever it can, because a code read off the screen
+([typed-code.md](typed-code.md)) carries an address and no pairing port.
 
 A client that does this MUST:
 

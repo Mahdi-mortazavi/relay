@@ -121,6 +121,15 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user-initiated local hotspot connection sharing session alive while devices are paired" />
         </service>
+
+        <!-- Where Shizuku introduces itself. The permission is one only the
+             system and the shell hold, so no other app can call it. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 
 </manifest>

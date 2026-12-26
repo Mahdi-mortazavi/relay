@@ -84,7 +84,13 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_ADB_BRIDGE, true)
         set(value) = prefs.edit().putBoolean(KEY_ADB_BRIDGE, value).apply()
 
+    /** Opt-in: let a helper started through Shizuku stand on the LAN for Relay (ADR-0013). */
+    var lanHelper: Boolean
+        get() = prefs.getBoolean(KEY_LAN_HELPER, false)
+        set(value) = prefs.edit().putBoolean(KEY_LAN_HELPER, value).apply()
+
     companion object {
+        private const val KEY_LAN_HELPER = "lan_helper"
         private const val KEY_TRUSTED = "trusted_devices"
         private const val KEY_AUTOMATIC_ROUTE = "automatic_route"
         private const val KEY_THEME = "theme_mode"

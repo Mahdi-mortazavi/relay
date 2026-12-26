@@ -5,6 +5,7 @@
 //
 //	vpnlab listen <port> <mode> <interface> <index>   on the device, as Relay's UID
 //	vpnlab ask udp|tcp <address>                      on the host, playing the PC
+//	vpnlab pc <host>                                  the same, as a whole Relay client
 package main
 
 import (
@@ -29,11 +30,15 @@ func main() {
 		listen(os.Args[2], os.Args[3], os.Args[4], index)
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "pc" {
+		pc(os.Args[2])
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "ask" {
 		ask(os.Args[2], os.Args[3])
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage: vpnlab listen <port> <mode> <interface> <index> | vpnlab ask udp|tcp <address>")
+	fmt.Fprintln(os.Stderr, "usage: vpnlab listen <port> <mode> <interface> <index> | vpnlab ask udp|tcp <address> | vpnlab pc <host>")
 	os.Exit(2)
 }
 

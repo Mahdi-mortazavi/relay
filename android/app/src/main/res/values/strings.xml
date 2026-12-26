@@ -221,6 +221,13 @@
     <string name="adb_bridge_title">ADB USB forwarding bridge</string>
     <string name="adb_bridge_hint">Run on your PC, with USB debugging on. This path does not use Wi-Fi:</string>
     <string name="adb_bridge_toggle">Keep ADB TCP bridge ready</string>
+    <string name="lan_helper_toggle">Use Shizuku when a VPN blocks the PC</string>
+    <string name="lan_helper_hint">Some VPNs stop your PC\'s packets before they reach Relay. With Shizuku (or Shevery) running, a small part of Relay can receive them instead. It only carries the PC\'s connection and does not change your VPN.</string>
+    <string name="lan_helper_not_running">Shizuku (or Shevery) is not running. Start it, then start sharing again.</string>
+    <string name="lan_helper_root">Shizuku is running as root. Relay uses it only when it was started with adb or wireless debugging.</string>
+    <string name="lan_helper_needs_permission">Relay does not have permission yet. Allow it in Shizuku, or turn this off and on to be asked again.</string>
+    <string name="lan_helper_ready">Ready. Relay uses it the next time you start sharing.</string>
+    <string name="lan_helper_active">In use: Shizuku is carrying your PC\'s connection.</string>
     <string name="wifi_direct_credentials">Wi-Fi Direct: %1$s · Passphrase: %2$s · Host: %3$s</string>
     <string name="advanced_section_power">Power-user controls</string>
     <string name="power_dns_label">In-tunnel DNS server</string>

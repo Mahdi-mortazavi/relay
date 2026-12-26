@@ -69,6 +69,11 @@ echo "::group::What a VPN does to Relay's answers"
 .github/scripts/vpn-reply-path.sh "$OUT"
 echo "::endgroup::"
 
+# The same VPN, with Relay itself and a real Shizuku server. Also its own verdict:
+# every session in it, including the ones that must fail, is named there.
+echo "Relay's LAN helper under a VPN"
+.github/scripts/shizuku-e2e.sh "$OUT"
+
 echo "::group::Instrumented tests"
 # The host-harness test needs the host side of the workflow driving it; it runs
 # in the cross-platform job instead.

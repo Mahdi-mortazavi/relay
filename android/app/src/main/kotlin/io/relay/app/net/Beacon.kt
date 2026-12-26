@@ -59,6 +59,12 @@ class Beacon(
      */
     private val blocked: () -> String? = { null },
     private val intervalMs: Long = INTERVAL_MS,
+    /**
+     * Something else that stands on the LAN for this phone (ADR-0013). Given one
+     * datagram per address, it broadcasts them and answers probes with them;
+     * false means it is gone, and this class uses its own sockets again.
+     */
+    private val carry: ((beacons: Map<String, String>, leaving: Boolean) -> Boolean)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -89,7 +95,7 @@ class Beacon(
         // decides what to put on screen from it, and cannot wait for a
         // coroutine to be scheduled first. Both operations are local socket and
         // interface lookups; neither talks to the network.
-        val probeSocket = openProbeSocket()
+        val probeSocket = if (carry == null) openProbeSocket() else null
         canAnnounce = probeSocket != null || waysOut().isNotEmpty()
         if (!canAnnounce) {
             Log.d(TAG, "no way to announce on this network; the short code would be a dead end")
@@ -198,6 +204,11 @@ class Beacon(
         job = null
         answerJob?.cancel()
         answerJob = null
+        // The carrier queues it, so it goes out before whatever is asked of it next.
+        if (carry != null && carry(offers(STATE_STOPPED), true)) {
+            scope.cancel()
+            return
+        }
         kotlin.concurrent.thread(isDaemon = true, name = "relay-beacon-goodbye") {
             try {
                 DatagramSocket().use { socket ->
@@ -251,12 +262,10 @@ class Beacon(
             // on a link that has no listener anyway.
             return
         }
-        for ((index, way) in ways.withIndex()) {
-            // The best path keeps v1 so a client that predates paths is left with
-            // exactly one address instead of listing this phone once per link and
-            // refusing to connect to either. See /shared/pairing-beacon.md ->
-            // "What an older client does with a second path".
-            val bytes = payload(state, way.address, way.link, versionFor(index == 0))
+        val offers = offers(state, ways)
+        if (carry != null && carry(offers, state == STATE_STOPPED)) return
+        for (way in ways) {
+            val bytes = offers.getValue(way.address).toByteArray(Charsets.UTF_8)
             try {
                 socket.send(DatagramPacket(bytes, bytes.size, way.broadcast, PORT))
             } catch (e: IOException) {
@@ -267,6 +276,19 @@ class Beacon(
             }
         }
     }
+
+    /**
+     * What to say on each link, by the phone's address there.
+     *
+     * The best path keeps v1 so a client that predates paths is left with
+     * exactly one address instead of listing this phone once per link and
+     * refusing to connect to either. See /shared/pairing-beacon.md ->
+     * "What an older client does with a second path".
+     */
+    private fun offers(state: String, ways: List<WayOut> = waysOut()): Map<String, String> =
+        ways.withIndex().associate { (index, way) ->
+            way.address to String(payload(state, way.address, way.link, versionFor(index == 0)), Charsets.UTF_8)
+        }
 
     /**
      * The way out that shares a network with [asker].

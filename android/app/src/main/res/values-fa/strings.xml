@@ -218,6 +218,13 @@
     <string name="adb_bridge_title">پل انتقال USB ADB</string>
     <string name="adb_bridge_hint">با روشن بودن USB debugging این دستور را روی رایانه اجرا کنید. این مسیر از وای‌فای استفاده نمی‌کند:</string>
     <string name="adb_bridge_toggle">آماده نگه‌داشتن پل TCP ADB</string>
+    <string name="lan_helper_toggle">استفاده از Shizuku وقتی VPN جلوی رایانه را می‌گیرد</string>
+    <string name="lan_helper_hint">بعضی VPNها بسته‌های رایانه را پیش از رسیدن به رله دور می‌ریزند. اگر Shizuku (یا Shevery) روشن باشد، بخش کوچکی از رله می‌تواند آن‌ها را به‌جایش بگیرد. این بخش فقط اتصال رایانه را جابه‌جا می‌کند و VPN شما را تغییر نمی‌دهد.</string>
+    <string name="lan_helper_not_running">Shizuku (یا Shevery) روشن نیست. آن را روشن کنید و اشتراک‌گذاری را دوباره شروع کنید.</string>
+    <string name="lan_helper_root">Shizuku با دسترسی root اجرا شده است. رله فقط وقتی از آن استفاده می‌کند که با adb یا اشکال‌زدایی بی‌سیم روشن شده باشد.</string>
+    <string name="lan_helper_needs_permission">رله هنوز اجازه ندارد. در Shizuku به آن اجازه دهید، یا این گزینه را خاموش و روشن کنید تا دوباره پرسیده شود.</string>
+    <string name="lan_helper_ready">آماده است. رله از شروع بعدی اشتراک‌گذاری از آن استفاده می‌کند.</string>
+    <string name="lan_helper_active">در حال استفاده: Shizuku اتصال رایانهٔ شما را جابه‌جا می‌کند.</string>
     <string name="wifi_direct_credentials">Wi-Fi Direct: %1$s · گذرواژه: %2$s · نشانی: %3$s</string>
     <string name="advanced_section_power">کنترل‌های حرفه‌ای</string>
     <string name="power_dns_label">سرور DNS داخل تونل</string>

@@ -7,6 +7,7 @@ import android.os.Binder;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -14,7 +15,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * A full-tunnel VPN that answers nothing and writes down what it was handed.
+ * A full-tunnel VPN that writes down what it was handed. It answers nothing but
+ * UDP to port 7007, which it sends back, so that a round trip can be measured.
  *
  * It takes every IPv4 packet of every app, like any VPN with no "allow local
  * network" option, and counts them by flow. A packet listed here entered the
@@ -140,14 +142,31 @@ public final class TestVpn extends VpnService {
 
     private static void read(ParcelFileDescriptor from) {
         byte[] p = new byte[2048];
-        try (FileInputStream in = new FileInputStream(from.getFileDescriptor())) {
+        try (FileInputStream in = new FileInputStream(from.getFileDescriptor());
+             FileOutputStream out = new FileOutputStream(from.getFileDescriptor())) {
             while (true) {
                 int n = in.read(p);
                 if (n < 0) return;
-                if (n >= 20 && (p[0] >> 4) == 4) note(p, n);
+                if (n < 20 || (p[0] >> 4) != 4) continue;
+                note(p, n);
+                int header = (p[0] & 0xF) * 4;
+                if (p[9] == 17 && n >= header + 8 && port(p, header + 2) == 7007) {
+                    // Swapping whole fields leaves both checksums right.
+                    swap(p, 12, 16, 4);
+                    swap(p, header, header + 2, 2);
+                    out.write(p, 0, n);
+                }
             }
         } catch (IOException closed) {
             // down() closed it.
+        }
+    }
+
+    private static void swap(byte[] p, int a, int b, int length) {
+        for (int i = 0; i < length; i++) {
+            byte kept = p[a + i];
+            p[a + i] = p[b + i];
+            p[b + i] = kept;
         }
     }
 

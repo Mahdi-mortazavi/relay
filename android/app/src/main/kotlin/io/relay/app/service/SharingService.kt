@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -40,6 +41,8 @@ import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
 import io.relay.app.net.VpnStatus
 import io.relay.app.net.WifiDirectLink
+import io.relay.app.net.lan.LanCarrier
+import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarder
 import io.relay.app.net.wg.WgForwarderException
 import io.relay.app.net.wg.WgForwarderProvider
@@ -62,6 +65,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.security.SecureRandom
 
 /**
  * Foreground service owning the WireGuard endpoint (ADR-0003, ADR-0009). Runs with a
@@ -109,6 +113,10 @@ class SharingService : Service() {
     private var wifiDirectLink: WifiDirectLink? = null
     private var wifiDirectTransport: Boolean = false
     private var adbTransportOnly: Boolean = false
+
+    /** The helper standing on the LAN for this phone, or null when Relay does it itself (ADR-0013). */
+    @Volatile
+    private var lan: ShizukuLink.Session? = null
     private var activeAdbStatus: AdbBridge.Status = AdbBridge.Status()
     private var appliedSettingsSignature: String = ""
     private var failedSettingsSignature: String = ""
@@ -140,7 +148,11 @@ class SharingService : Service() {
      * /shared/pairing-beacon.md.
      */
     private fun blockedForBeacon(): String? =
-        VpnLockdown.blockedValue(VpnLockdown.read(this), pcWentUnanswered)
+        VpnLockdown.blockedValue(
+            // Lockdown does not reach the helper, so it is no ground to turn a PC away.
+            if (lan != null) VpnLockdown.State.OFF else VpnLockdown.read(this),
+            pcWentUnanswered,
+        )
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -375,6 +387,7 @@ class SharingService : Service() {
             deviceName = payload.name,
             pairingPort = pairingServer?.boundPort,
             blocked = ::blockedForBeacon,
+            carry = lan?.let { it::carry },
         ).also { it.start() }
         beacon = announcer
 
@@ -446,7 +459,7 @@ class SharingService : Service() {
             LocalLog.Area.TUNNEL, "WireGuard endpoint up",
             "host" to host, "port" to keys.endpointPort.toString(),
         )
-        startPairingServer()
+        if (!standOnTheLan(host, keys.endpointPort)) startPairingServer()
         activeAdbStatus = if (settings.adbBridgeEnabled || adbTransportOnly) {
             AdbBridge.start(
                 forwarder = forwarder,
@@ -467,15 +480,63 @@ class SharingService : Service() {
         return pairing.issuePayload(
             mode = QrPayload.MODE_WIREGUARD,
             host = host,
-            port = keys.endpointPort,
+            port = offeredPort(keys),
             deviceName = Build.MODEL.take(64),
             wg = pool.toWgParams(
                 allocation = pool.initialAllocation,
                 dns = settings.usableDns,
                 dohUrl = settings.usableDohUrl.ifBlank { null },
                 dualStackIpv6 = qrHasIpv6,
-            ),
+            ).copy(endpointPort = offeredPort(keys)),
         ).copy(transport = transport)
+    }
+
+    /** The tunnel port a PC is told: the helper's while it stands on the LAN, else the endpoint's own. */
+    private fun offeredPort(keys: WgConfig.KeySet): Int =
+        if (lan != null) LanCarrier.TUNNEL_PORT else keys.endpointPort
+
+    /**
+     * Lets a helper running as the shell's UID stand on the LAN for Relay, when
+     * the person asked for it and Shizuku can start it (ADR-0013). It starts the
+     * pairing server too, on loopback, because the helper takes that port on the
+     * LAN. False means nothing was started and sharing goes on as it always did.
+     */
+    private suspend fun standOnTheLan(host: String, endpointPort: Int): Boolean {
+        if (!settings.lanHelper || adbTransportOnly) return false
+        // The helper is not bound by what the person refused Relay itself.
+        if (Build.VERSION.SDK_INT >= 37 &&
+            checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            LocalLog.warn(LocalLog.Area.LINK, "LAN helper not used: Relay has no local network permission")
+            return false
+        }
+        startPairingServer(bindTo = PairingServer.LOOPBACK)
+        val token = ByteArray(LanCarrier.TOKEN_BYTES).also { SecureRandom().nextBytes(it) }
+        val door = try {
+            pairingServer?.openDoor(token)
+        } catch (_: IOException) {
+            null
+        }
+        val session = door?.let { ShizukuLink.open(this, endpointPort, it, token) }
+        if (session == null || !session.standsOn(host)) {
+            session?.close()
+            LocalLog.warn(
+                LocalLog.Area.LINK, "LAN helper not running; Relay answers the PC itself",
+                "shizuku" to ShizukuLink.state.value.name, "started" to (session != null).toString(),
+            )
+            return false
+        }
+        lan = session
+        LocalLog.info(LocalLog.Area.LINK, "LAN helper carries the PC's packets", "host" to host)
+        return true
+    }
+
+    /** The helper went away mid-session: take its ports back and say where they are now. */
+    private fun leaveTheHelper() {
+        LocalLog.warn(LocalLog.Area.LINK, "LAN helper is gone; Relay answers the PC itself")
+        lan = null
+        startPairingServer()
+        currentHost?.let(::rebind)
     }
 
     private fun applyPowerUserSettings(forwarder: WgForwarder, host: String, force: Boolean = false) {
@@ -678,11 +739,12 @@ class SharingService : Service() {
      * PC says to scan — which is true — rather than reporting a correct code as
      * invalid.
      */
-    private fun startPairingServer() {
+    private fun startPairingServer(bindTo: InetAddress? = null) {
         pairingServer?.stop()
         val server = PairingServer(
             preferredPort = PairingServer.DEFAULT_PORT,
             gate = clientGate,
+            bindTo = bindTo,
             trust = ConnectionRepository.trustedDevices,
             // Read at approval time, not captured: a rebind onto a new hotspot
             // address mid-session would otherwise send the laptop to where this
@@ -732,12 +794,12 @@ class SharingService : Service() {
                 } else {
                     PairingServer.Configuration(
                         host = host,
-                        port = keys.endpointPort,
+                        port = offeredPort(keys),
                         wg = pool.toWgParams(
                             allocation = allocation,
                             dns = settings.usableDns,
                             dohUrl = settings.usableDohUrl.ifBlank { null },
-                        ),
+                        ).copy(endpointPort = offeredPort(keys)),
                     )
                 }
             },
@@ -777,7 +839,12 @@ class SharingService : Service() {
             while (isActive) {
                 delay(PEER_POLL_MS)
                 val nowSec = System.currentTimeMillis() / 1000
-                val peers = parsePeerSummaries(forwarder.peersStatsJson())
+                val peers = parsePeerSummaries(forwarder.peersStatsJson()).map { peer ->
+                    // The helper's PCs all reach the endpoint from loopback.
+                    val port = peer.endpoint.removePrefix("127.0.0.1:").toIntOrNull()
+                    val pc = port?.let { lan?.pcBehind(it) }
+                    if (pc == null) peer else peer.copy(endpoint = pc)
+                }
                 val handshake = peers.maxOfOrNull { it.lastHandshake } ?: forwarder.lastHandshakeUnix()
                 val age = nowSec - handshake
 
@@ -835,6 +902,7 @@ class SharingService : Service() {
                         quotaLimitBytes = settings.quotaMb * 1024L * 1024L,
                         quotaExceeded = forwarder.quotaExceeded(),
                         adbStatus = activeAdbStatus,
+                        lanHelper = lan != null,
                         wifiDirect = wifiDirectLink?.state?.value ?: WifiDirectLink.State.Inactive,
                     ),
                 )
@@ -890,6 +958,7 @@ class SharingService : Service() {
                 val state = ConnectionRepository.state.value
                 if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
                 if (adbTransportOnly) continue
+                if (lan?.alive == false) leaveTheHelper()
                 if (wifiDirectTransport) {
                     // The group has its own address, and Android can take the group
                     // away (Wi-Fi off, another app). Judged only once the address has
@@ -972,7 +1041,7 @@ class SharingService : Service() {
         val pool = peerPool
         LocalLog.info(
             LocalLog.Area.TUNNEL, "Re-advertising WireGuard",
-            "host" to host, "port" to keys.endpointPort.toString(),
+            "host" to host, "port" to offeredPort(keys).toString(),
         )
         val wg = if (pool != null) {
             pool.toWgParams(
@@ -985,8 +1054,8 @@ class SharingService : Service() {
             WgConfig.toWgParams(keys)
         }
         val payload = pairing.issuePayload(
-            mode = QrPayload.MODE_WIREGUARD, host = host, port = keys.endpointPort,
-            deviceName = Build.MODEL.take(64), wg = wg,
+            mode = QrPayload.MODE_WIREGUARD, host = host, port = offeredPort(keys),
+            deviceName = Build.MODEL.take(64), wg = wg.copy(endpointPort = offeredPort(keys)),
         ).copy(
             transport = when {
                 adbTransportOnly -> QrPayload.TRANSPORT_ADB
@@ -1013,6 +1082,7 @@ class SharingService : Service() {
                 // not on an address — so it keeps announcing the same one.
                 pairingPort = pairingServer?.boundPort,
                 blocked = ::blockedForBeacon,
+                carry = lan?.let { it::carry },
             ).also { it.start() }
             beacon = announcer
             // The new network may be able to carry the announcement where the
@@ -1074,6 +1144,9 @@ class SharingService : Service() {
         // leaving the beacon broadcasting after the user pressed Stop.
         beacon?.stop()
         beacon = null
+        // After the goodbye above, which the helper sends for the beacon.
+        lan?.close()
+        lan = null
         // Stop offering configurations before the keys they describe are
         // discarded, or a laptop could be handed a tunnel that no longer exists.
         pairingServer?.stop()

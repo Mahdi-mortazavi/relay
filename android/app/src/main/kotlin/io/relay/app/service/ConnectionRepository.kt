@@ -62,6 +62,8 @@ object ConnectionRepository {
         val quotaLimitBytes: Long = 0L,
         val quotaExceeded: Boolean = false,
         val adbStatus: io.relay.app.net.AdbBridge.Status = io.relay.app.net.AdbBridge.Status(),
+        /** Whether the Shizuku helper stands on the LAN for this phone (ADR-0013). */
+        val lanHelper: Boolean = false,
         val wifiDirect: io.relay.app.net.WifiDirectLink.State = io.relay.app.net.WifiDirectLink.State.Inactive,
     )
 

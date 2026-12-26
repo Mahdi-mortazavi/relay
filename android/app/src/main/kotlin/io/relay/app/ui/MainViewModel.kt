@@ -11,6 +11,7 @@ import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.InstallSource
@@ -145,6 +146,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAdbBridgeEnabled(enabled: Boolean) {
         settings.adbBridgeEnabled = enabled
         _adbBridgeEnabled.value = enabled
+    }
+
+    private val _lanHelper = MutableStateFlow(settings.lanHelper)
+    val lanHelper: StateFlow<Boolean> = _lanHelper.asStateFlow()
+    val shizuku: StateFlow<ShizukuLink.State> = ShizukuLink.state
+
+    /** Takes effect the next time sharing starts. Turning it on is also what asks Shizuku for permission. */
+    fun setLanHelper(enabled: Boolean) {
+        settings.lanHelper = enabled
+        _lanHelper.value = enabled
+        if (enabled) ShizukuLink.requestPermission()
     }
 
     fun refreshPreFlight() {

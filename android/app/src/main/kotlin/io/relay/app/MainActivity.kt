@@ -105,6 +105,8 @@ class MainActivity : ComponentActivity() {
                     val quotaMb by viewModel.quotaMb.collectAsState()
                     val inboundForwardsSpec by viewModel.inboundForwardsSpec.collectAsState()
                     val adbBridgeEnabled by viewModel.adbBridgeEnabled.collectAsState()
+                    val lanHelper by viewModel.lanHelper.collectAsState()
+                    val shizuku by viewModel.shizuku.collectAsState()
                     val batteryExempt by viewModel.batteryExempt.collectAsState()
                     val warnings by viewModel.warnings.collectAsState()
                     val logs by viewModel.logs.collectAsState()
@@ -287,6 +289,9 @@ class MainActivity : ComponentActivity() {
                         onAddInboundForward = viewModel::addInboundForwardRule,
                         onRemoveInboundForward = viewModel::removeInboundForwardRule,
                         adbBridgeEnabled = adbBridgeEnabled,
+                        lanHelper = lanHelper,
+                        onSetLanHelper = viewModel::setLanHelper,
+                        shizuku = shizuku,
                         onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
                         onStartAdbBridge = { start { viewModel.startAdbBridge() } },
                         onStartWifiDirect = startWifiDirectWithPerm,

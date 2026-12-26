@@ -230,4 +230,41 @@ class PairingServerTest {
         assertNull(PairingServer.requestName("""{"v":1,"pair":1,"name":7}"""))
         assertNull(PairingServer.requestName("not json"))
     }
+
+    /** What the LAN helper sends first: the session's token and the PC's address (ADR-0013). */
+    private fun throughTheDoor(server: PairingServer, token: ByteArray, saysToken: ByteArray): String? =
+        Socket(PairingServer.LOOPBACK, server.openDoor(token)).use { socket ->
+            socket.soTimeout = 5_000
+            val request = "{\"v\":1,\"pair\":1}\n".toByteArray()
+            socket.getOutputStream().write(saysToken + byteArrayOf(192.toByte(), 168.toByte(), 1, 77) + request)
+            try {
+                socket.getInputStream().bufferedReader().readLine()
+            } catch (_: java.io.IOException) {
+                null // Closed with bytes unread arrives as a reset.
+            }
+        }
+
+    @Test
+    fun `the helper's door believes the address only with the token`() {
+        val gate = ClientGate(timeoutMs = 300)
+        val server = PairingServer(
+            preferredPort = 0,
+            gate = gate,
+            configuration = { client -> configured += client; config },
+            bindTo = PairingServer.LOOPBACK,
+        )
+        // The PC the person already allowed is the one worth impersonating.
+        gate.admit("192.168.1.77")
+        server.start()
+        try {
+            val token = ByteArray(32) { 7 }
+            assertNull(throughTheDoor(server, token, saysToken = ByteArray(32) { 8 }))
+            assertTrue("nothing was configured for a stranger", configured.isEmpty())
+
+            assertNotNull(throughTheDoor(server, token, saysToken = token))
+            assertEquals(listOf("192.168.1.77"), configured.map { it.address })
+        } finally {
+            server.stop()
+        }
+    }
 }

@@ -94,6 +94,7 @@ import io.relay.app.core.RouteChoice
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnPreFlight
 import io.relay.app.net.WifiDirectLink
+import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -181,6 +182,9 @@ fun HomeScreen(
     onRemoveInboundForward: (String, Int) -> Unit = { _, _ -> },
     adbBridgeEnabled: Boolean = true,
     onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
+    lanHelper: Boolean = false,
+    onSetLanHelper: (Boolean) -> Unit = {},
+    shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
     onStartAdbBridge: () -> Unit = {},
     onStartWifiDirect: () -> Unit = {},
 ) {
@@ -209,7 +213,7 @@ fun HomeScreen(
             // the warning of the same name would only say it twice.
             WarningBanners(warnings - WarningCode.BATTERY_UNRESTRICTED_DENIED, onDismissWarning, onOpenVpnSettings)
 
-            if (preFlight != null && (preFlight.finding == VpnPreFlight.Finding.LOCKDOWN_BLOCKING_LAN || preFlight.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN)) {
+            if (preFlight != null && ((preFlight.finding == VpnPreFlight.Finding.LOCKDOWN_BLOCKING_LAN && !telemetry.lanHelper) || preFlight.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN)) {
                 PreFlightBanner(
                     report = preFlight,
                     onOpenVpnSettings = onOpenVpnSettings,
@@ -296,6 +300,7 @@ fun HomeScreen(
                 quotaMb, onSetQuotaMb,
                 inboundForwardsSpec, onAddInboundForward, onRemoveInboundForward,
                 adbBridgeEnabled, onSetAdbBridgeEnabled,
+                lanHelper, onSetLanHelper, shizuku,
                 telemetry,
             )
         }
@@ -1352,6 +1357,9 @@ private fun AdvancedSection(
     onRemoveInboundForward: (String, Int) -> Unit = { _, _ -> },
     adbBridgeEnabled: Boolean = true,
     onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
+    lanHelper: Boolean = false,
+    onSetLanHelper: (Boolean) -> Unit = {},
+    shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
     telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
 ) {
     val glass = LocalGlass.current
@@ -1587,6 +1595,9 @@ private fun AdvancedSection(
                     onRemoveInboundForward = onRemoveInboundForward,
                     adbBridgeEnabled = adbBridgeEnabled,
                     onSetAdbBridgeEnabled = onSetAdbBridgeEnabled,
+                    lanHelper = lanHelper,
+                    onSetLanHelper = onSetLanHelper,
+                    shizuku = shizuku,
                     telemetry = telemetry,
                     accelCapabilities = accelCapabilities,
                 )
@@ -1775,6 +1786,9 @@ private fun PowerUserControls(
     onRemoveInboundForward: (String, Int) -> Unit,
     adbBridgeEnabled: Boolean,
     onSetAdbBridgeEnabled: (Boolean) -> Unit,
+    lanHelper: Boolean,
+    onSetLanHelper: (Boolean) -> Unit,
+    shizuku: ShizukuLink.State,
     telemetry: ConnectionRepository.LiveTelemetry,
     accelCapabilities: AccelHelper.Capabilities,
 ) {
@@ -1853,6 +1867,22 @@ private fun PowerUserControls(
                 color = glass.textTertiary,
             )
         }
+
+        ToggleOptionChip(stringResource(R.string.lan_helper_toggle), lanHelper, onSetLanHelper)
+        Text(
+            stringResource(
+                when {
+                    !lanHelper -> R.string.lan_helper_hint
+                    telemetry.lanHelper -> R.string.lan_helper_active
+                    shizuku == ShizukuLink.State.READY -> R.string.lan_helper_ready
+                    shizuku == ShizukuLink.State.NEEDS_PERMISSION -> R.string.lan_helper_needs_permission
+                    shizuku == ShizukuLink.State.ROOT -> R.string.lan_helper_root
+                    else -> R.string.lan_helper_not_running
+                },
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = glass.textTertiary,
+        )
 
         // Rate caps and session quota
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
