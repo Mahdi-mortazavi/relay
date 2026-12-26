@@ -48,6 +48,12 @@ Alongside it: a port-collision failure injection (the preferred port is
 occupied; the phone must fall back and still work) and a UI-follows-service
 check.
 
+`vpn-reply-path.sh` runs first, on both levels. The test APK contains a real
+`VpnService`; the host plays the PC, and the script checks for each kind of VPN
+whether the PC's packet reaches Relay's UID and which way the answer leaves. Its
+results are in [`vpn-compat.md`](vpn-compat.md) → "What Android does with a
+PC's packet".
+
 Every run uploads an artifact with a screenshot of each state, the exact
 pairing payload the app issued, a journal of what the test did, and `logcat`.
 

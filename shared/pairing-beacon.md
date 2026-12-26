@@ -147,13 +147,17 @@ never reaches the PC, while its *broadcast* beacon, being link-scoped, bypasses
 the tunnel and arrives normally. `send()` reports success either way, and
 nothing is logged: the datagram simply goes the wrong way.
 
-There is no app-level escape, and all three obvious ones were tried on hardware:
+There is no general app-level escape. Three were tried:
 
 | Attempt | Result |
 |---|---|
 | `Network.bindSocket` to the Wi-Fi network | `EPERM` — an app inside a VPN may not bind outside it |
 | Binding the source address to the LAN address | routing unchanged; the UID rule still wins |
-| `SO_BINDTODEVICE` | needs `CAP_NET_RAW` |
+| `SO_BINDTODEVICE` | needs `CAP_NET_RAW` before Linux 5.7. After it, the answer leaves by the right interface, but see below |
+
+Under a VPN that takes the default route, Android 11 and 14 drop the *probe*
+before the app sees it, so no way of sending the answer helps. Measured in the
+device lab; `docs/vpn-compat.md` → "What Android does with a PC's packet".
 
 Escaping requires `CONNECTIVITY_USE_RESTRICTED_NETWORKS`, which is
 signature-level and not available to a normal app.

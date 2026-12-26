@@ -14,17 +14,17 @@ import java.net.InetSocketAddress
  *     ip route get 192.168.1.13 uid 10677  -> dev tun0  src 26.26.26.1   (Relay)
  *     ip route get 192.168.1.13 uid 10601  -> dev wlan0 src 192.168.1.14 (the VPN app)
  *
- * Inbound still works, so the pairing exchange completes and the WireGuard
- * endpoint receives the laptop's handshake. What never arrives is the *reply*,
- * and the laptop reports a tunnel that came up and was never answered -- a
- * message that sends someone looking at their QR code for a fault that is on
- * the other device entirely.
+ * On that phone inbound still worked, so the pairing exchange completed and the
+ * WireGuard endpoint received the laptop's handshake. What never arrived was the
+ * *reply*, and the laptop reports a tunnel that came up and was never answered
+ * -- a message that sends someone looking at their QR code for a fault that is
+ * on the other device entirely.
  *
- * There is no way out from inside the app, and all three obvious ones were
- * tried on hardware: `Network.bindSocket` fails EPERM for an app inside a VPN,
- * binding the source address leaves the UID rule deciding the interface, and
- * `SO_BINDTODEVICE` needs CAP_NET_RAW. wireguard-go's sticky sockets, which
- * would reply out of the arrival interface, are disabled on Android upstream.
+ * Under a VPN that takes the default route, Android 11 and 14 do more: they drop
+ * the PC's packets before Relay sees them, so there is nothing to reply to and
+ * no socket option helps. Where they do not, a UDP reply that names its
+ * interface does get out. Both are measured by `vpn-reply-path.sh`;
+ * docs/vpn-compat.md, "What Android does with a PC's packet".
  *
  * So this does not fix it. It detects it, so the apps can say what is actually
  * wrong instead of blaming the pairing.

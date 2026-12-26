@@ -4,7 +4,7 @@
 // full-tunnels Relay, which way out does a reply take, and what changes it?
 //
 //	vpnlab listen <port> <mode> <interface> <index>   on the device, as Relay's UID
-//	vpnlab ask udp|tcp <address>              on the host, playing the PC
+//	vpnlab ask udp|tcp <address>                      on the host, playing the PC
 package main
 
 import (

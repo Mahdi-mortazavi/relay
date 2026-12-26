@@ -75,7 +75,8 @@ the phone actually observes:
 2. the WireGuard endpoint has recorded **no completed handshake** in the
    20 seconds since.
 
-Inbound still arrives under a capture; what a capture eats is the reply. "It
+When inbound arrives under a capture (it does not always, see below), what the
+capture eats is the reply. "It
 asked and nothing came back" is therefore the exact signature of this fault and
 of nothing else. The 20 seconds are `handshakeTimeout` in
 `wg/cmd/relaywg-client/main.go`, so the phone's banner appears at the same
@@ -86,6 +87,42 @@ numbers stay equal.
 This still does not help group 3, where `accept()` never returns and so no
 configuration is ever taken. Nothing inside the app can: the fix there is one of
 the two settings below.
+
+### What Android does with a PC's packet
+
+Measured 2026-12-26 on emulators (Android 11 on Linux 5.4, Android 14 on Linux
+6.1) with a real `VpnService` capturing Relay and a listener running as Relay's
+own UID. `.github/scripts/vpn-reply-path.sh` repeats it on every E2E run and fails
+if a platform behaves differently. Not measured on a real phone.
+
+| The VPN | The PC's packet | Ordinary UDP answer | UDP answer that names its interface | Ordinary TCP answer |
+|---|---|---|---|---|
+| Takes the default route (`0.0.0.0/0`) | **dropped before Relay sees it** | — | — | — |
+| Lockdown | **dropped before Relay sees it** | — | — | — |
+| Covers everything as `0.0.0.0/1` + `128.0.0.0/1` | arrives | goes into the VPN | reaches the PC | reaches the PC |
+| Takes the default route and calls `allowBypass` | arrives | goes into the VPN | reaches the PC | reaches the PC |
+
+In the first two rows a listener under another UID (the shell's) got the PC's
+packets on the same link at the same moment. Android isolates the apps inside
+such a VPN: a packet filter keyed on UID (`IIF_MATCH` in `dumpsys connectivity
+trafficcontroller`) discards whatever did not come in through the tunnel.
+`requiresVpnIsolation` in AOSP's `ConnectivityService` holds the conditions; it
+is in Android 10 and not in 9.
+
+What follows:
+
+- **This is group 3.** No SYN reaches Relay, so there is no `accept()`, no prompt
+  and no warning. The reply path is not involved.
+- **Turning lockdown off is not enough** under a VPN that takes the default route.
+- **Binding the reply sockets is not a fix**, so Relay does not do it. It would
+  help only in the last two rows and on phones whose kernel has no such filter.
+  The SM-A307FN measured below, where inbound did arrive, is probably one of
+  those; that is inferred, not checked.
+- If it is ever wanted for those, `IP_PKTINFO` or `IP_UNICAST_IF` is the way:
+  both worked on both kernels. `SO_BINDTODEVICE` is refused before Linux 5.7.
+- Accepted TCP connections need nothing. Android marks what arrives, the socket
+  inherits the mark, and the mark skips the VPN.
+- What Relay sends *out* entered the VPN in every row.
 
 ### Two settings worth trying before anything else
 
@@ -136,8 +173,8 @@ So the honest order of preference is:
 1. **"Allow local network access" / "LAN access"**, if the VPN app has it. Relay's
    replies escape, its forwarded traffic still goes through the tunnel, and the
    PC gets the VPN. This is the only *VPN* setting that keeps both.
-2. **Turn off lockdown**, which has the same shape: it restores the local-route
-   exemption without taking Relay out of the tunnel.
+2. **Turn off lockdown.** It keeps Relay in the tunnel, but it is enough only when
+   the VPN does not take the default route (see above).
 3. **Exclude Relay per-app, or switch the VPN app to its proxy-only mode** —
    Relay then finds the VPN's local proxy and uses it by itself (2.10.0, see
    below). This is the arrangement that works when the VPN offers no exemption.
@@ -294,8 +331,8 @@ Three rules hold this honest:
   back is exactly the round trip this is meant to remove.
 
 Neither is a Relay setting; Android gives an app inside a VPN no way to opt out
-of either (`Network.bindSocket` fails `EPERM`, `SO_BINDTODEVICE` needs
-`CAP_NET_RAW`). Saying so plainly is better than implying Relay can route around
+of either (`Network.bindSocket` fails `EPERM`, and no socket option brings back
+a packet Android has dropped). Saying so plainly is better than implying Relay can route around
 a policy the system is enforcing on purpose.
 
 ## Hardware verification checklist (per VPN app)

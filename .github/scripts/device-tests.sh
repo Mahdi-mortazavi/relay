@@ -63,8 +63,10 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 adb shell run-as "$PKG" rm -rf "$EVIDENCE" 2>/dev/null || true
 echo "::endgroup::"
 
-echo "::group::VPN experiment"
-.github/scripts/vpn-explore.sh "$OUT" || true
+# Its own verdicts and exit status, so it is not in the class list below: what
+# it needs is two UIDs, a VPN app and a host that asks, not a test runner.
+echo "::group::What a VPN does to Relay's answers"
+.github/scripts/vpn-reply-path.sh "$OUT"
 echo "::endgroup::"
 
 echo "::group::Instrumented tests"
