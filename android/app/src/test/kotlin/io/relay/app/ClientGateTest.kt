@@ -144,6 +144,22 @@ class ClientGateTest {
     }
 
     @Test
+    fun `answering one asker leaves the next one's prompt on screen`() = runTest {
+        val gate = ClientGate()
+        val first = async { gate.authorize("127.0.0.1", "ONE") }
+        val second = async { gate.authorize("127.0.0.1", "TWO") }
+        waitForPrompt(gate, "127.0.0.1")
+        val one = gate.pending.value!!
+        gate.resolve("127.0.0.1", allowed = true, id = one.id)
+        assertTrue(first.await())
+        waitForPrompt(gate, "127.0.0.1")
+        gate.resolve("127.0.0.1", allowed = true, id = one.id) // a second tap on the first
+        assertEquals("TWO", gate.pending.value?.name)
+        gate.resolve("127.0.0.1", allowed = false, id = gate.pending.value!!.id)
+        assertFalse(second.await())
+    }
+
+    @Test
     fun `a denied address is refused without asking again`() = runTest {
         val gate = ClientGate()
         val first = async { gate.authorize("10.0.0.9") }

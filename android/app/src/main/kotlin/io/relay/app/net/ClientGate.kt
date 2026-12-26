@@ -63,7 +63,8 @@ class ClientGate(
     private val decisions = ConcurrentHashMap<String, Decision>()
 
     /**
-     * One promise per waiting client.
+     * The prompt on screen and the promise it answers, held together: found by
+     * address, an answer could reach the next asker on loopback.
      *
      * Deliberately a CompletableDeferred rather than a raw continuation. A
      * continuation resumed by hand runs the rest of the coroutine *inline, on
@@ -74,7 +75,10 @@ class ClientGate(
      * NetworkOnMainThreadException. Completing a deferred instead wakes the
      * waiter on its own dispatcher, where it belongs.
      */
-    private val waiters = ConcurrentHashMap<String, CompletableDeferred<Decision>>()
+    private class Asked(val prompt: Pending, val answer: CompletableDeferred<Decision>)
+
+    @Volatile
+    private var asked: Asked? = null
     private val queue = Mutex()
 
     /** Loopback prompts since a person last allowed one. See [MAX_LOOPBACK_PROMPTS]. */
@@ -104,8 +108,9 @@ class ClientGate(
             decisions[address]?.let { return@withLock it == Decision.ALLOWED }
             if (isLoopback(address) && loopbackPrompts++ >= MAX_LOOPBACK_PROMPTS) return@withLock false
             val answer = CompletableDeferred<Decision>()
-            waiters[address] = answer
-            _pending.value = Pending(address, name, provenKey?.let(TrustProof::encode), ++lastId)
+            val prompt = Pending(address, name, provenKey?.let(TrustProof::encode), ++lastId)
+            asked = Asked(prompt, answer)
+            _pending.value = prompt
             var answered = true
             val decision = try {
                 withTimeout(timeoutMs) { answer.await() }
@@ -113,8 +118,7 @@ class ClientGate(
                 answered = false
                 Decision.DENIED
             } finally {
-                waiters.remove(address)
-                _pending.value = null
+                _pending.compareAndSet(prompt, null)
             }
             // Only a person's answer is remembered.
             //
@@ -145,17 +149,18 @@ class ClientGate(
      * asker took its place is dropped, not given to that one.
      */
     fun resolve(address: String, allowed: Boolean, remember: Boolean = false, id: Long? = null) {
-        if (id != null && _pending.value?.id != id) return
+        val now = asked?.takeIf { it.prompt.address == address && (id == null || it.prompt.id == id) }
+        if (id != null && now == null) return
         val decision = if (allowed) Decision.ALLOWED else Decision.DENIED
         // Read before the prompt is cleared below. Remembering needs a key that
         // was proven for *this* prompt: nothing else can make a computer trusted.
-        val pending = _pending.value?.takeIf { it.address == address }
+        val prompt = now?.prompt?.takeIf { it == _pending.value }
         if (allowed && remember) {
-            pending?.provenKey?.let(TrustProof::decode)?.let { onRemember(it, pending.name) }
+            prompt?.provenKey?.let(TrustProof::decode)?.let { onRemember(it, prompt.name) }
         }
         keep(address, decision)
-        waiters.remove(address)?.complete(decision)
-        if (_pending.value?.address == address) _pending.value = null
+        now?.answer?.complete(decision)
+        now?.let { _pending.compareAndSet(it.prompt, null) }
     }
 
     /**
@@ -184,7 +189,7 @@ class ClientGate(
     fun reset() {
         decisions.clear()
         loopbackPrompts = 0
-        waiters.keys.toList().forEach { waiters.remove(it)?.complete(Decision.DENIED) }
+        asked?.answer?.complete(Decision.DENIED)
         _pending.value = null
     }
 

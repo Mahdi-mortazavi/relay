@@ -89,6 +89,15 @@ public sealed partial class MainWindow : Window
     /// <summary>Guards the two paths that can resolve a code at the same moment.</summary>
     private bool _connecting;
 
+    /// <summary>Moves on when the person cancels, so what an abandoned attempt still brings back is dropped.</summary>
+    private int _attempt;
+
+    private void AbandonAttempt()
+    {
+        _attempt++;
+        _connecting = false;
+    }
+
     /// <summary>
     /// The last connection attempt, so "Try Again" can make it again.
     ///
@@ -1170,7 +1179,7 @@ public sealed partial class MainWindow : Window
         var (title, body, primary) = ErrorWords(code);
         _errorAction = primary;
         ErrorTitle.Text = Strings.Get(title);
-        ErrorText.Text = _localError is not null && _cableError is { } cable
+        ErrorText.Text = (_localError is not null ? _cableError : _controller.CableError) is { } cable
             ? $"{Strings.Get(body)}\n\n{Strings.Format("CableTriedToo", Strings.Get(ErrorWords(cable).Body))}"
             : Strings.Get(body);
         ErrorPrimaryButton.Content = primary is null ? string.Empty : Strings.Get(primary);
@@ -1866,6 +1875,7 @@ public sealed partial class MainWindow : Window
         // who turns the setting off and clicks again gets straight through, and
         // that retry is its own confirmation that the fix worked.
         _connecting = true;
+        var attempt = _attempt;
         _localError = null;
         _lastAttempt = () => RetryPhoneAsync(device);
         try
@@ -1881,7 +1891,7 @@ public sealed partial class MainWindow : Window
             {
                 // PairAsync surfaced the reason. When it is silence from a phone that
                 // still announces itself, something on the phone eats what this PC sends.
-                if (_localError == "ERR_HOST_UNREACHABLE" && _discovery.Devices.Any(d => d.Code == device.Code))
+                if (attempt == _attempt && _localError == "ERR_HOST_UNREACHABLE" && _discovery.Devices.Any(d => d.Code == device.Code))
                     await ConnectByCableAsync(device, "ERR_PHONE_SEEN_NOT_REACHED");
                 return;
             }
@@ -1895,7 +1905,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            _connecting = false;
+            if (attempt == _attempt) _connecting = false;
         }
     }
 
@@ -1956,6 +1966,7 @@ public sealed partial class MainWindow : Window
     {
         if (_connecting) return;
         _connecting = true;
+        var attempt = _attempt;
         _lastAttempt = () => ConnectByCableAsync();
         try
         {
@@ -1963,7 +1974,7 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            _connecting = false;
+            if (attempt == _attempt) _connecting = false;
         }
     }
 
@@ -1976,26 +1987,35 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private async Task ConnectByCableAsync(LanDiscovery.Device? wanted = null, string? networkError = null)
     {
+        if (networkError is not null && wanted is not { Name.Length: > 0 })
+        {
+            // Without a name it cannot be told from another phone on the cable.
+            ShowLocalError(networkError);
+            return;
+        }
         _localError = null;
         BusyText.Text = Strings.Get("BusyCable");
         BusyDetailText.Text = Strings.Get("BusyCableDetail");
         _mode = InputMode.Pairing;
         Render();
 
-        // A phone that gave no name cannot be told from another one on the cable.
-        var opened = wanted is { Name: not { Length: > 0 } }
-            ? new AdbCable.Result(null, "ERR_USB_OTHER_PHONE")
-            : await _controller.OpenCableAsync(wanted?.Name);
+        var attempt = _attempt;
+        var opened = await _controller.OpenCableAsync(wanted?.Name);
+        if (attempt != _attempt)
+        {
+            if (opened.Link is { } late) await _controller.CloseCableAsync(late);
+            return;
+        }
         if (opened.Link is not { } link)
         {
             ShowLocalError(networkError ?? opened.ErrorCode!, networkError is null ? null : opened.ErrorCode);
             return;
         }
         var name = wanted?.Name ?? link.Model?.Replace('_', ' ');
-        var payload = await PairAsync("127.0.0.1", link.PairingPort, name, forceTransport: QrPayload.TransportAdb);
+        var payload = await PairAsync("127.0.0.1", link.PairingPort, name, forceTransport: QrPayload.TransportAdb, networkError);
         if (payload is null)
         {
-            await _controller.CloseCableAsync();
+            await _controller.CloseCableAsync(link);
             return;
         }
         await _controller.ConnectAsync(payload);
@@ -2012,8 +2032,9 @@ public sealed partial class MainWindow : Window
     /// rather than appearing to hang — "look at your phone" is the whole
     /// instruction, and a spinner alone would not give it.
     /// </summary>
-    private async Task<QrPayload?> PairAsync(string host, int pairingPort, string? name, string? forceTransport = null)
+    private async Task<QrPayload?> PairAsync(string host, int pairingPort, string? name, string? forceTransport = null, string? networkError = null)
     {
+        var attempt = _attempt;
         BusyText.Text = Strings.Get("BusyPairing");
         // The name the phone is shown, so the two screens can be checked
         // against each other (P-15). PairingClient sends this same name.
@@ -2029,7 +2050,7 @@ public sealed partial class MainWindow : Window
                 .Fetch(host, pairingPort, Environment.MachineName));
 
         // Cancelled while the phone was asking.
-        if (_mode != InputMode.Pairing) return null;
+        if (attempt != _attempt) return null;
 
         // Both lines, not just the headline: leaving the pairing detail behind
         // put "Tap Allow on your phone" under "Setting up the connection", which
@@ -2041,14 +2062,15 @@ public sealed partial class MainWindow : Window
         if (!result.Ok)
         {
             var code = result.ErrorCode ?? "ERR_HOST_UNREACHABLE";
-            ShowLocalError(forceTransport != QrPayload.TransportAdb ? code : code switch
+            if (forceTransport == QrPayload.TransportAdb) code = code switch
             {
                 // adb takes the connection itself, so a phone that does not serve the
                 // cable shows up as a line that closes, not as one that does not open.
                 "ERR_HOST_UNREACHABLE" => "ERR_USB_NOT_SHARING",
                 "ERR_PAIRING_DENIED" => "ERR_USB_DENIED",
                 _ => code,
-            });
+            };
+            ShowLocalError(networkError ?? code, networkError is null ? null : code);
             return null;
         }
 
@@ -2245,6 +2267,7 @@ public sealed partial class MainWindow : Window
         // Escape reaches here from the error surface too, and a cancel that
         // leaves the error still on screen is a key that appears to do nothing.
         _localError = null;
+        AbandonAttempt();
         StopScanning();
     }
 
@@ -2258,6 +2281,7 @@ public sealed partial class MainWindow : Window
     {
         _localError = null;
         _mode = InputMode.None;
+        AbandonAttempt();
         await _controller.DisconnectAsync();
     }
 

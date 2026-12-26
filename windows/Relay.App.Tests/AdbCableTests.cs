@@ -98,7 +98,8 @@ public class AdbCableTests
     [Fact]
     public void WithNoServerAndNoAdbItSaysSo()
     {
-        Assert.Equal("ERR_USB_NO_ADB", new AdbCable(FreePort(), () => false).Open().ErrorCode);
+        Assert.Equal("ERR_USB_NO_ADB", new AdbCable(FreePort(), () => null).Open().ErrorCode);
+        Assert.Equal("ERR_USB_FORWARD_FAILED", new AdbCable(FreePort(), () => false).Open().ErrorCode);
     }
 
     [Fact]
@@ -115,6 +116,18 @@ public class AdbCableTests
         {
             started?.Dispose();
         }
+    }
+
+    [Fact]
+    public void AServerThatWasStoppedIsNotStartedAgainToCleanUp()
+    {
+        var starts = 0;
+        var cable = new AdbCable(FreePort(), () => { starts++; return true; });
+        var link = new AdbCable.Link("R58M123", null, 1, 2);
+
+        Assert.False(cable.Restore(link));
+        cable.Close(link);
+        Assert.Equal(0, starts);
     }
 
     [Fact]

@@ -18,6 +18,7 @@ class PcPathTest {
     fun `the network is used when nothing is in its way`() {
         assertEquals(PcPath.NETWORK, path())
         assertEquals(PcPath.NETWORK, path(cable = true))
+        assertEquals("no VPN to get past", PcPath.NETWORK, path(helper = true))
     }
 
     @Test

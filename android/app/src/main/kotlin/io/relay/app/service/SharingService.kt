@@ -534,7 +534,7 @@ class SharingService : Service() {
         var carrying = false
         try {
             carrying = session?.standsOn(host) == true &&
-                ConnectionRepository.state.value is ConnectionState.Preparing
+                ConnectionRepository.state.value.let { it is ConnectionState.Preparing || it is ConnectionState.Advertising }
             // Assigned in here, so that a Stop in the meantime closes it below.
             if (carrying) lan = session
         } finally {
@@ -574,7 +574,7 @@ class SharingService : Service() {
     private fun tendCable(forwarder: WgForwarder) {
         val keys = wgKeys ?: return
         // Without the pairing port there is nothing to hand such a PC.
-        val want = (settings.adbBridgeEnabled || adbTransportOnly) &&
+        val want = (settings.adbBridgeEnabled || (adbTransportOnly && !cableUntilNetwork)) &&
             pairingServer?.boundPort == PairingServer.DEFAULT_PORT && UsbLink.adbReady(this)
         // A port that was taken is tried again when the cable is next plugged in.
         if (want == cableWanted) return
@@ -1024,12 +1024,7 @@ class SharingService : Service() {
                 if (adbTransportOnly) {
                     val found = if (cableUntilNetwork) LocalAddress.findAdvertisableIpv4() else null
                     // Not under a connected PC, for the reason ShouldRetarget gives.
-                    if (found != null && state is ConnectionState.Advertising) {
-                        LocalLog.info(LocalLog.Area.LINK, "A network appeared; sharing on it too", "host" to found)
-                        cableUntilNetwork = false
-                        adbTransportOnly = false
-                        rebind(found)
-                    }
+                    if (found != null && state is ConnectionState.Advertising) joinNetwork(found)
                     continue
                 }
                 if (lan?.alive == false) leaveTheHelper()
@@ -1076,6 +1071,21 @@ class SharingService : Service() {
         }
     }
 
+    /** A network came up while sharing over the cable for lack of one. The cable stays. */
+    private suspend fun joinNetwork(host: String) {
+        LocalLog.info(LocalLog.Area.LINK, "A network appeared; sharing on it too", "host" to host)
+        val keys = wgKeys ?: return
+        adbTransportOnly = false
+        cableUntilNetwork = false
+        // As at the start: under a VPN the helper is what makes this network worth announcing on.
+        val carried = lan != null || standOnTheLan(host, keys.endpointPort)
+        synchronized(this) {
+            if (wgKeys == null) return // Stopped meanwhile.
+            if (!carried) startPairingServer()
+            rebind(host)
+        }
+    }
+
     /** Returns true when the hotspot came back (session restored), false when the budget was exhausted. */
     private suspend fun runReconnect(): Boolean {
         LocalLog.warn(
@@ -1085,6 +1095,10 @@ class SharingService : Service() {
         ConnectionRepository.annotateReconnecting(true)
         for ((attempt, wait) in ReconnectPolicy.attemptDelaysMs.withIndex()) {
             delay(wait)
+            if (pcOnCable) {
+                ConnectionRepository.annotateReconnecting(false)
+                return true
+            }
             val host = LocalAddress.findAdvertisableIpv4()
             if (host != null) {
                 LocalLog.info(
@@ -1095,6 +1109,17 @@ class SharingService : Service() {
                 if (host != currentHost) rebind(host)
                 return true
             }
+        }
+        if (cableOpen) {
+            LocalLog.warn(LocalLog.Area.LINK, "The network did not come back; sharing over the USB cable")
+            ConnectionRepository.annotateReconnecting(false)
+            synchronized(this) {
+                if (wgKeys == null) return false // Stopped meanwhile.
+                adbTransportOnly = true
+                cableUntilNetwork = true
+                rebind("127.0.0.1")
+            }
+            return true
         }
         LocalLog.error(
             LocalLog.Area.LINK, "Reconnect budget exhausted",
@@ -1146,7 +1171,11 @@ class SharingService : Service() {
         // the new one, keeping the code: the number on screen must not change
         // under someone who is part-way through typing it.
         val code = pairingCode
-        if (code != null) {
+        if (adbTransportOnly) {
+            beacon?.stop()
+            beacon = null
+            shortCode = null
+        } else if (code != null) {
             beacon?.stop()
             val announcer = Beacon(
                 code = code,

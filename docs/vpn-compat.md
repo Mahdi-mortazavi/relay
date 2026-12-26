@@ -85,8 +85,10 @@ phone is saying so on its own screen. `HandshakeWatchTest` asserts the two
 numbers stay equal.
 
 This still does not help group 3, where `accept()` never returns and so no
-configuration is ever taken. Nothing inside the app can: the fix there is one of
-the two settings below, or the Shizuku helper.
+configuration is ever taken. Nothing the app does on the LAN can: the fix there is
+one of the two settings below, the Shizuku helper, or a USB cable. The PC says so
+(`ERR_PHONE_SEEN_NOT_REACHED`), because it hears a phone that does not answer, and
+it tries the cable by itself.
 
 ### What Android does with a PC's packet
 
@@ -150,6 +152,41 @@ packet that went out through the VPN.
 That last link is a virtual pair, not a real hotspot or cable. No real phone and
 no real VPN app was measured, so this is not a promise about either. Port
 forwards into the PC do not go through the helper, and the VPN still blocks them.
+
+### The USB cable (ADR-0014)
+
+`adb forward` ends on the phone's loopback, which neither the VPN's filter nor
+lockdown covers. The PC still gets the VPN, because Relay sends its traffic out as
+it always does. It needs a cable that carries data, USB debugging on the phone, and
+adb on the PC (`winget install Google.PlatformTools`; Relay does not download it).
+
+The Windows app opens and closes the forwards itself. It uses the cable when someone
+presses **Connect by USB cable**, and by itself when the phone cannot be reached on
+the network. The same E2E script measures it on the two emulators, with the code the
+app uses and the real adb server, in one session where the PC is turned away on the
+network first:
+
+| | On the network | Over `adb forward` |
+|---|---|---|
+| Default-route VPN | the PC cannot pair | works |
+| Lockdown | the PC cannot pair | works |
+
+An emulator has no cable. A real phone, a real USB port, Windows' USB driver for the
+phone and a whole Windows PC on the other end were not measured, and neither was
+speed. [ADR-0014](adr/0014-usb-cable-and-choosing-a-path.md) has the limits.
+
+### Which way Relay takes
+
+| | |
+|---|---|
+| Nothing in the way | the network |
+| Shizuku helper on and running | the network, through the helper |
+| The network fails and the cable is ready | the cable, chosen by the PC |
+| None of these | both apps say so, and what would help |
+
+While it waits for a PC, the phone shows which of these is ready. A VPN without
+lockdown is only said to be *able* to block the PC: the phone cannot read every
+option that decides it.
 
 ### Two settings worth trying before anything else
 
@@ -359,8 +396,8 @@ Three rules hold this honest:
 
 Neither is a Relay setting; Android gives an app inside a VPN no way to opt out
 of either (`Network.bindSocket` fails `EPERM`, and no socket option brings back
-a packet Android has dropped). Saying so plainly is better than implying Relay can route around
-a policy the system is enforcing on purpose.
+a packet Android has dropped). The helper and the cable go around the LAN filter
+without changing the setting, and what Relay sends out still goes through the VPN.
 
 ## Hardware verification checklist (per VPN app)
 

@@ -17,9 +17,9 @@ namespace Relay.Core;
 /// server when there is none. Relay never downloads it.
 /// </summary>
 /// <param name="serverPort">Where the adb server listens.</param>
-/// <param name="startServer">Starts one; false when there is no adb to start it with.</param>
+/// <param name="startServer">Starts one: false when it would not start, null when there is no adb.</param>
 /// <param name="look">How long to wait between looks for a phone that is still appearing.</param>
-public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = null, TimeSpan? look = null)
+public sealed class AdbCable(int serverPort = 5037, Func<bool?>? startServer = null, TimeSpan? look = null)
 {
     /// <summary>The phone's loopback ports.</summary>
     public const int PhonePairingPort = 47655;
@@ -40,7 +40,7 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = nu
     private const int Looks = 5;
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
-    private readonly Func<bool> _startServer = startServer ?? StartServer;
+    private readonly Func<bool?> _startServer = startServer ?? StartServer;
     private readonly TimeSpan _look = look ?? TimeSpan.FromMilliseconds(700);
 
     /// <summary>
@@ -86,15 +86,15 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = nu
         try
         {
             // "serial local remote", a line each.
-            var forwards = Ask("host:list-forward", ReadBlock);
+            var forwards = Ask("host:list-forward", ReadBlock, start: false);
             if (forwards.Split('\n').Any(f => f.StartsWith($"{link.Serial} tcp:{link.TunnelPort} ", StringComparison.Ordinal)))
                 return false;
-            Forward(link.Serial, link.TunnelPort, PhoneTunnelPort);
+            Forward(link.Serial, link.TunnelPort, PhoneTunnelPort, start: false);
             return true;
         }
-        catch (Exception e) when (IsAdbFault(e) || e is NoAdb)
+        catch (Exception e) when (IsAdbFault(e))
         {
-            return false; // still unplugged
+            return false; // still unplugged, or someone stopped adb
         }
     }
 
@@ -156,20 +156,20 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = nu
     }
 
     /// <summary>Returns the local port, which adb picks when <paramref name="local"/> is 0.</summary>
-    private int Forward(string serial, int local, int phone) =>
+    private int Forward(string serial, int local, int phone, bool start = true) =>
         Ask($"host-serial:{serial}:forward:tcp:{local};tcp:{phone}", stream =>
         {
             ReadStatus(stream); // the first said the request was understood, this one that it worked
             return local != 0 ? local : int.Parse(ReadBlock(stream), CultureInfo.InvariantCulture);
-        });
+        }, start);
 
     private void Remove(string serial, int local)
     {
         try
         {
-            Ask($"host-serial:{serial}:killforward:tcp:{local}", stream => { ReadStatus(stream); return 0; });
+            Ask($"host-serial:{serial}:killforward:tcp:{local}", stream => { ReadStatus(stream); return 0; }, start: false);
         }
-        catch (Exception e) when (IsAdbFault(e) || e is NoAdb)
+        catch (Exception e) when (IsAdbFault(e))
         {
             // Gone with the cable or with the server.
         }
@@ -183,9 +183,9 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = nu
     private static bool IsAdbFault(Exception e) =>
         e is IOException or SocketException or FormatException or InvalidOperationException;
 
-    private T Ask<T>(string request, Func<Stream, T> read)
+    private T Ask<T>(string request, Func<Stream, T> read, bool start = true)
     {
-        using var client = Dial();
+        using var client = Dial(start);
         var stream = client.GetStream();
         stream.ReadTimeout = stream.WriteTimeout = (int)Patience.TotalMilliseconds;
         stream.Write(Encoding.UTF8.GetBytes($"{Encoding.UTF8.GetByteCount(request):x4}{request}"));
@@ -193,15 +193,16 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = nu
         return read(stream);
     }
 
-    private TcpClient Dial()
+    private TcpClient Dial(bool start)
     {
         try
         {
             return Connect();
         }
-        catch (SocketException)
+        catch (SocketException) when (start)
         {
-            if (!_startServer()) throw new NoAdb();
+            if (_startServer() is not { } started) throw new NoAdb();
+            if (!started) throw new InvalidOperationException("the adb server did not start");
             return Connect();
         }
 
@@ -239,9 +240,9 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool>? startServer = nu
 
     // --- adb.exe -------------------------------------------------------------------
 
-    private static bool StartServer()
+    private static bool? StartServer()
     {
-        if (FindAdb() is not { } adb) return false;
+        if (FindAdb() is not { } adb) return null;
         try
         {
             // Nothing is redirected: the server it leaves behind would hold the pipe open.

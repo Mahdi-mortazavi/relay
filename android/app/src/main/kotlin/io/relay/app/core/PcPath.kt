@@ -38,7 +38,7 @@ enum class PcPath {
             insideVpn: Boolean,
         ): PcPath = when {
             !network -> if (cable) CABLE_ONLY else CABLE_MISSING
-            helper -> HELPER
+            helper && (lockdown || insideVpn) -> HELPER
             lockdown -> if (cable) CABLE else NONE
             // Not a promise either way: whether it blocks depends on the routes and
             // options the VPN app chose (docs/vpn-compat.md).
