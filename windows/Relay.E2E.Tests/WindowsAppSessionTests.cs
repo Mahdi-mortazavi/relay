@@ -401,45 +401,23 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
     [Trait("Category", "DnsExperiment")]
     public async Task DnsExperiment()
     {
-        if (Environment.GetEnvironmentVariable("RELAY_DNS_VARIANT") == "no-filters") SetSwitch("LeakProtection", false);
-        byte[] question = [0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 3, 114, 97, 119, 7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0, 0, 1, 0, 1];
-        async Task<string> Ask(string address, int port)
-        {
-            var asked = Stopwatch.StartNew();
-            try
-            {
-                using var client = new UdpClient(IPAddress.Parse(address).AddressFamily);
-                client.Connect(IPAddress.Parse(address), port);
-                await client.SendAsync(question);
-                var local = client.Client.LocalEndPoint;
-                var answer = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(2));
-                return $"{address}:{port} answered {answer.Buffer.Length} in {asked.ElapsedMilliseconds} ms from {local}";
-            }
-            catch (Exception e) { return $"{address}:{port} {e.GetType().Name} {e.Message} in {asked.ElapsedMilliseconds} ms"; }
-        }
-        for (var turn = 0; turn < 3; turn++)
+        if (Environment.GetEnvironmentVariable("RELAY_DNS_VARIANT") == "no-ipv6")
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(AppData).FullName, "preferences.json"), "{\"enableIpv6Tunnel\":false}");
+        for (var turn = 0; turn < 14; turn++)
         {
             await Connect();
-            for (var round = 0; round < 2; round++)
+            var line = $"{DateTime.UtcNow:HH:mm:ss.fff} turn {turn}:";
+            for (var n = 0; n < 2; n++)
             {
-                foreach (var (address, port) in new[] { ("fd13:37::1", 53), ("1.1.1.1", 53), ("2001:db8::8", 3478), ("fd13:37::1", 53) })
-                    output.WriteLine($"{DateTime.UtcNow:HH:mm:ss.fff} turn {turn}: {await Ask(address, port)}");
                 var asked = Stopwatch.StartNew();
-                await Dns.GetHostAddressesAsync($"probe{turn}-{round}-{Guid.NewGuid():N}.example.com", AddressFamily.InterNetwork);
-                output.WriteLine($"{DateTime.UtcNow:HH:mm:ss.fff} turn {turn}: a name took {asked.Elapsed.TotalSeconds:F2} s");
+                string said;
+                try { said = string.Join(",", (await Dns.GetHostAddressesAsync($"probe{turn}-{n}-{Guid.NewGuid():N}.example.com", AddressFamily.InterNetwork)).Select(a => a.ToString())); }
+                catch (Exception e) { said = e.Message; }
+                line += $" {asked.Elapsed.TotalSeconds:F2}s {said};";
             }
-            if (turn == 0)
-            {
-                output.WriteLine(Run("netsh", "interface ipv6 show addresses"));
-                output.WriteLine(Run("netsh", "interface ipv6 show route"));
-                output.WriteLine(Run("netsh", "interface ipv6 show dnsservers"));
-                output.WriteLine(Run("netsh", "interface ipv4 show dnsservers"));
-                output.WriteLine(Run("netsh", "interface ipv6 show interfaces"));
-                Run("netsh", "wfp show netevents file=netevents.xml timewindow=60");
-                var filters = Filters();
-                File.WriteAllText("filters.xml", filters);
-            }
+            output.WriteLine(line);
             await Disconnect();
+            await Task.Delay(500 * (turn % 3));
         }
     }
 

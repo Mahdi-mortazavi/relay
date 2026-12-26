@@ -4,6 +4,129 @@ on:
 permissions:
   contents: read
 jobs:
+  broken:
+    name: ${{ matrix.break }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { break: static-field, test: ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing }
+          - { break: no-stats, test: ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing }
+          - { break: no-dns, test: ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing }
+          - { break: no-filters, test: ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing }
+          - { break: process-left, test: ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing }
+          - { break: route-left, test: ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing }
+          - { break: no-second, test: ReconnectingStraightAwayWorksEveryTime }
+          - { break: no-second-after-failure, test: AFailedConnectionDoesNotSpoilTheNext }
+          - { break: lan-open, test: BlockingTheLocalNetworkBlocksItAndNotThePhone }
+          - { break: not-cleared, test: APersistentKillSwitchOutlivesItsTunnelAndIsRemoved }
+          - { break: old-stops-new, test: ACancelledAttemptLeavesTheNextOneAlone }
+          - { break: old-backup, test: TheSettingsOf212StillWork }
+          - { break: never-gone, test: APhoneThatDiesGivesTheInternetBackAndCanBeUsedAgain }
+          - { break: no-hold, test: TheKillSwitchHoldsTrafficUntilThePhoneIsBack }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Break it
+        shell: bash
+        run: python .github/scripts/sabotage.py "${{ matrix.break }}"
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Publish the app (x64, self-contained)
+        shell: pwsh
+        run: |
+          $proj = "windows/Relay.App/Relay.App.csproj"
+          $pub = "$env:GITHUB_WORKSPACE\publish-x64"
+          $props = "/p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:WindowsAppSDKSelfContained=true"
+          msbuild $proj /restore /t:Build /v:minimal $props.Split(' ')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          msbuild $proj /t:Publish /v:minimal $props.Split(' ') /p:PublishDir="$pub\"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path "$pub\resources.pri")) {
+            $bin = "windows/Relay.App/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64"
+            $pri = Get-ChildItem $bin -Filter resources.pri -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pri) { Copy-Item $pri.FullName "$pub\resources.pri" }
+          }
+          if (-not (Test-Path "$pub\resources.pri")) {
+            Write-Error "resources.pri missing - the app would crash at launch."
+            exit 1
+          }
+
+      # The same two files the release puts beside Relay.exe. Built here too,
+      # so the job that installs the real installer is checking the layout the
+      # real installer has -- otherwise the assertion below would pass on an
+      # installer nobody ships.
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
+          cache-dependency-path: wg/go.sum
+
+      - name: Bundle the Full Mode client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $zip = "$env:RUNNER_TEMP\wintun.zip"
+          Invoke-WebRequest -Uri 'https://www.wintun.net/builds/wintun-0.14.1.zip' -OutFile $zip
+          $expected = '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { Write-Error "wintun.zip hash is $actual, expected $expected" }
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\wintun" -Force
+          $out = "$env:GITHUB_WORKSPACE\publish-x64"
+          $env:GOOS = 'windows'; $env:GOARCH = 'amd64'
+          Push-Location wg
+          go build -o "$out\relaywg-client.exe" ./cmd/relaywg-client
+          if ($LASTEXITCODE -ne 0) { Pop-Location; Write-Error 'building the client failed' }
+          Pop-Location
+          Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" "$out\wintun.dll" -Force
+
+      - name: Build the lab phone
+        shell: pwsh
+        run: |
+          $phone = "$env:GITHUB_WORKSPACE\publish-x64\labphone"
+          go -C wg build -o "$phone\labphone.exe" ./cmd/labphone
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item "$env:GITHUB_WORKSPACE\publish-x64\wintun.dll" $phone
+
+
+      - name: The test has to fail
+        timeout-minutes: 12
+        shell: pwsh
+        env:
+          RELAY_PUBLISHED_APP: ${{ github.workspace }}\publish-x64
+          RELAY_LAB_PHONE: ${{ github.workspace }}\publish-x64\labphone\labphone.exe
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          dotnet build windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release
+          Copy-Item publish-x64\Relay.Core.dll windows\Relay.E2E.Tests\bin\Release\net8.0 -Force
+          dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release --no-build `
+            --filter "FullyQualifiedName~${{ matrix.test }}" --logger "console;verbosity=detailed" 2>&1 |
+            Tee-Object -FilePath out/broken.log
+          if (-not (Select-String -Path out/broken.log -SimpleMatch 'Failed Relay.E2E.Tests.WindowsAppSessionTests.${{ matrix.test }}' -Quiet)) {
+            Write-Error 'still green with the product broken'; exit 1
+          }
+          exit 0
+      - name: Give the network back
+        if: always()
+        shell: pwsh
+        run: |
+          Get-Process relaywg-client, labphone -ErrorAction SilentlyContinue | Stop-Process -Force
+          & publish-x64\relaywg-client.exe -clear-killswitch
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: broken-${{ matrix.break }}
+          path: out/**
   dns:
     name: ${{ matrix.break }}
     runs-on: windows-latest
@@ -11,13 +134,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        break: [baseline, no-filters]
+        break: [baseline, flush, no-ipv6]
     steps:
       - uses: actions/checkout@v7
 
       - name: Break it
         shell: bash
-        run: echo nothing
+        run: python .github/scripts/sabotage.py "${{ matrix.break }}"
 
       - name: Set up .NET 8
         uses: actions/setup-dotnet@v6
@@ -94,7 +217,6 @@ jobs:
           RELAY_DNS_VARIANT: ${{ matrix.break }}
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          netsh wfp set options netevents=on
           wevtutil sl Microsoft-Windows-DNS-Client/Operational /e:true /q:true
           dotnet build windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release
           Copy-Item publish-x64\Relay.Core.dll windows\Relay.E2E.Tests\bin\Release\net8.0 -Force
@@ -104,8 +226,6 @@ jobs:
             Where-Object { $_.Message -match 'probe' } |
             ForEach-Object { '{0:HH:mm:ss.fff} {1} {2}' -f $_.TimeCreated.ToUniversalTime(), $_.Id, ($_.Message -replace '\s+', ' ') } |
             Out-File out/dns-client.txt -Encoding utf8
-          Copy-Item windows\Relay.E2E.Tests\bin\Release\net8.0\netevents.xml, windows\Relay.E2E.Tests\bin\Release\net8.0\filters.xml out -ErrorAction SilentlyContinue
-          Get-ComputerInfo -Property OsName, OsBuildNumber | Out-File out/os.txt
           exit 0
       - name: Give the network back
         if: always()
