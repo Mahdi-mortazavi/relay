@@ -93,7 +93,7 @@ RELAY_PAIRING_PORT="${HOST_PORT}" \
 RELAY_HOST_ALIAS="10.0.2.2" \
   dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj \
     --configuration Release \
-    --filter "Category!=Cable" \
+    --filter "Category!=Cable&Category!=WindowsApp" \
     --logger "trx;LogFileName=cross-platform.trx" \
     --results-directory "${OUT}"
 HOST_RESULT=$?

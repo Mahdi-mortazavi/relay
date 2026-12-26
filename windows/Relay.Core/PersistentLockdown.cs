@@ -10,10 +10,16 @@ namespace Relay.Core;
 /// </summary>
 public sealed class PersistentLockdown(string markerPath, Func<bool> clear)
 {
+    // Checked here because File.Exists(null) is quietly false: 2.13.0 was given null,
+    // started normally, and then failed every connection.
+    private readonly string _markerPath = !string.IsNullOrEmpty(markerPath)
+        ? markerPath
+        : throw new ArgumentException("the marker needs a path", nameof(markerPath));
+
     /// <summary>What the tunnel did, and whether it was stopped by force or was already dead.</summary>
     public readonly record struct Outcome(WgTunnelSession.Result Result, bool HelperDied);
 
-    public bool Armed => File.Exists(markerPath);
+    public bool Armed => File.Exists(_markerPath);
 
     /// <summary>
     /// Runs <paramref name="connect"/>, telling it whether to persist. It is told
@@ -59,9 +65,9 @@ public sealed class PersistentLockdown(string markerPath, Func<bool> clear)
     {
         try
         {
-            var directory = Path.GetDirectoryName(markerPath);
+            var directory = Path.GetDirectoryName(_markerPath);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(markerPath, DateTimeOffset.UtcNow.ToString("O"));
+            File.WriteAllText(_markerPath, DateTimeOffset.UtcNow.ToString("O"));
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -73,7 +79,7 @@ public sealed class PersistentLockdown(string markerPath, Func<bool> clear)
     private void Forget()
     {
         // Left behind, the marker costs one prompt at the next start.
-        try { File.Delete(markerPath); }
+        try { File.Delete(_markerPath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

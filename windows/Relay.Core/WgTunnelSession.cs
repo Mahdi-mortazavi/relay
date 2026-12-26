@@ -607,6 +607,10 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 /// </summary>
 public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.IProcessHost
 {
+    private readonly string _executablePath = !string.IsNullOrEmpty(executablePath)
+        ? executablePath
+        : throw new ArgumentException("the tunnel client needs a path", nameof(executablePath));
+
     /// <summary>Windows' code for "the user cancelled the elevation prompt".</summary>
     private const int ErrorCancelled = 1223;
 
@@ -632,7 +636,7 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         Process process;
         try
         {
-            var info = new ProcessStartInfo(executablePath, $"{arguments} -config-pipe {name}")
+            var info = new ProcessStartInfo(_executablePath, $"{arguments} -config-pipe {name}")
             {
                 UseShellExecute = true,
                 Verb = "runas", // the elevation prompt, for this one process

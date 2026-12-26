@@ -549,6 +549,22 @@ jobs:
           Pop-Location
           Copy-Item "$env:RUNNER_TEMP\wintun\wintun\bin\amd64\wintun.dll" "$out\wintun.dll" -Force
 
+      # The app and its tunnel client together. Launching the app proves neither.
+      - name: The app starts its tunnel
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          RELAY_PUBLISHED_APP: ${{ github.workspace }}\publish-x64
+        run: |
+          $output = dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release `
+            --filter Category=WindowsApp --logger "console;verbosity=detailed" 2>&1 |
+            ForEach-Object { Write-Host $_; $_ }
+          if ($LASTEXITCODE -ne 0) { Write-Error 'the app could not start its tunnel'; exit 1 }
+          if (-not ($output | Select-String -SimpleMatch 'Passed Relay.E2E.Tests.WindowsAppTests' -Quiet)) {
+            Write-Error 'the test did not run - this step proves nothing without it'; exit 1
+          }
+          Remove-ItemProperty 'HKCU:\Software\Relay' BlockLeaks -ErrorAction SilentlyContinue
+
       - name: Build the installer
         shell: pwsh
         run: |

@@ -9,6 +9,14 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.13.1] — 2026-12-26
+
+### Fixed
+
+- **Windows could not connect at all in 2.13.0.** Every attempt ended in
+  `ERR_WG_START_FAILED`, with or without a VPN on the phone, over Wi-Fi, a hotspot or a
+  cable. Update the PC; a phone on 2.13.0 needs nothing.
+
 ## [2.13.0] — 2026-12-26
 
 A PC can now get in when the phone's VPN blocks it. The ways past a VPN and the Windows
