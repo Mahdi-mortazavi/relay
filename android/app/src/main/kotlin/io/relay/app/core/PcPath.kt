@@ -17,7 +17,7 @@ enum class PcPath {
     /** As above, with nothing ready if it does. */
     VPN_MAY_BLOCK,
 
-    /** Lockdown stops the network for certain. The cable is ready. */
+    /** The VPN stops the network for certain. The cable is ready. */
     CABLE,
 
     /** There is no network to share on. The cable is ready. */
@@ -26,7 +26,7 @@ enum class PcPath {
     /** Sharing over the cable only, and no usable cable is in. */
     CABLE_MISSING,
 
-    /** Lockdown stops the network and nothing else is ready: no PC can get in. */
+    /** The VPN stops the network for certain and nothing else is ready: no PC can get in. */
     NONE;
 
     companion object {
@@ -34,12 +34,13 @@ enum class PcPath {
             network: Boolean,
             helper: Boolean,
             cable: Boolean,
-            lockdown: Boolean,
+            /** Known, not suspected: lockdown, or a VPN that isolates the apps inside it. */
+            vpnBlocks: Boolean,
             insideVpn: Boolean,
         ): PcPath = when {
             !network -> if (cable) CABLE_ONLY else CABLE_MISSING
-            helper && (lockdown || insideVpn) -> HELPER
-            lockdown -> if (cable) CABLE else NONE
+            helper && (vpnBlocks || insideVpn) -> HELPER
+            vpnBlocks -> if (cable) CABLE else NONE
             // Not a promise either way: whether it blocks depends on the routes and
             // options the VPN app chose (docs/vpn-compat.md).
             insideVpn -> if (cable) NETWORK_OR_CABLE else VPN_MAY_BLOCK

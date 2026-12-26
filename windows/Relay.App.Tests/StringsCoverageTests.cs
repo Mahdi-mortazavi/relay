@@ -71,6 +71,29 @@ public class StringsCoverageTests
             .ToHashSet();
     }
 
+    /// <summary>
+    /// A PC that cannot get in is most often kept out by the phone's VPN, and "it failed"
+    /// told people nothing. Each of these names it, and each way past it.
+    /// </summary>
+    [Theory]
+    [InlineData("ErrPhoneRepliesBlocked")]
+    [InlineData("ErrPhoneSeenNotReached")]
+    [InlineData("ErrWgNoHandshake")]
+    [InlineData("ErrHostUnreachable")]
+    [InlineData("ErrCodeNotFound")]
+    public void A_phone_that_cannot_be_reached_has_its_VPN_named(string key)
+    {
+        var texts = Regex.Matches(StringsSource, $$"""\["{{key}}"\] = "((?:[^"\\]|\\.)*)";?""");
+        Assert.Equal(2, texts.Count);
+        foreach (Match text in texts)
+        {
+            foreach (var word in new[] { "VPN", "LAN access", "USB debugging", "Shizuku" })
+            {
+                Assert.Contains(word, text.Groups[1].Value);
+            }
+        }
+    }
+
     [Fact]
     public void The_app_only_asks_for_strings_that_exist()
     {

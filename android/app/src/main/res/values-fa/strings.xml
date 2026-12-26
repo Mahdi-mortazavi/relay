@@ -210,8 +210,8 @@
     <string name="monitor_peers_heading">دستگاه‌های متصل</string>
     <string name="monitor_flows_heading">جریان‌های فعال (%1$d)</string>
     <string name="monitor_empty">در حال حاضر جریان فعالی نیست.</string>
-    <string name="preflight_lockdown_title">رایانه نمی‌تواند وصل شود</string>
-    <string name="preflight_lockdown_body">گزینهٔ «Block connections without VPN» روشن است و جلوی رایانه را روی وای‌فای و هات‌اسپات می‌گیرد. کابل USB را وصل کنید و USB debugging را روشن کنید، یا Shizuku را در بخش «پیشرفته» روشن کنید و اشتراک‌گذاری را دوباره شروع کنید. در هر دو حالت VPN روشن می‌ماند.</string>
+    <string name="preflight_vpn_blocks_title">VPN جلوی رایانه را گرفته است</string>
+    <string name="preflight_vpn_blocks_body">تا وقتی VPN این‌طور روشن است، رایانه روی وای‌فای و هات‌اسپات به این گوشی نمی‌رسد. یکی از این کارها را بکنید. رایانه همچنان از VPN استفاده می‌کند:\n۱. در برنامهٔ VPN «دسترسی شبکهٔ محلی» یا «LAN access» را روشن کنید. اگر در تنظیمات VPN گزینهٔ «Block connections without VPN» روشن است، آن را هم خاموش کنید.\n۲. کابل USB را وصل کنید و USB debugging را روشن کنید.\n۳. Shizuku را در بخش «پیشرفته» روشن کنید و اشتراک‌گذاری را دوباره شروع کنید.</string>
     <string name="preflight_outside_vpn_body">VPN روشن است، ولی رله بیرون از آن است و هیچ پروکسی VPN روی این گوشی جواب نداد. رایانه اتصال معمولی گوشی را می‌گیرد. پروکسی محلی را در برنامهٔ VPN روشن کنید، یا بگذارید VPN رله را هم پوشش دهد و دسترسی LAN آن را روشن کنید.</string>
     <string name="transport_adb_button">کابل USB</string>
     <string name="transport_wifi_direct_button">Wi-Fi Direct</string>

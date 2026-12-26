@@ -152,6 +152,16 @@ round() {
     fi
     port=$((port + 1))
   done
+  # And what Relay itself says about this VPN, which its screen and the PC go by.
+  case "$1" in full | lockdown) want=true ;; *) want=false ;; esac
+  if adb shell am instrument -w -e class io.relay.app.e2e.VpnIsolationTest -e isolated "$want" \
+      "${VPN}/androidx.test.runner.AndroidJUnitRunner" > "${WORK}/says" 2>&1 && grep -q '^OK (1 test)' "${WORK}/says"; then
+    echo "[$1] Relay says isolated=${want}, as measured"
+  else
+    echo "::error::VPN '$1': Relay should have said isolated=${want}"
+    cat "${WORK}/says"
+    FAILED=1
+  fi
   if [ "$1" != none ]; then
     if grep -q ">203\.0\.113\.7:$2 " <<< "$seen"; then
       echo "[$1] what Relay sends out  entered the VPN"

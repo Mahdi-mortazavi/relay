@@ -178,9 +178,14 @@ speed. [ADR-0014](adr/0014-usb-cable-and-choosing-a-path.md) has the limits.
 | The network fails and the cable is ready | the cable, chosen by the PC |
 | None of these | both apps say so, and what would help |
 
-While it waits for a PC, the phone shows which of these is ready. A VPN without
-lockdown is only said to be *able* to block the PC: the phone cannot read every
-option that decides it.
+While it waits for a PC, the phone shows which of these is ready. It says that the VPN
+**is** blocking the PC, and tells the PC so in its beacon, when lockdown is on or when
+`VpnStatus.isRelayIsolated` finds the first row of the table above: Relay inside, the
+default route taken, nothing left out, and no socket allowed on another network. The
+lab asks it in every row and compares. Any other VPN is only said to be *able* to block
+the PC. That includes a phone with no second network to try a socket on (a hotspot
+without mobile data), and Android 11 and 12 on a kernel older than 5.4, where the filter
+may be missing. That Android 13 and later always have it is inferred, not measured.
 
 ### Two settings worth trying before anything else
 

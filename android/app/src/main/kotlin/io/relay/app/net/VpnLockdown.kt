@@ -106,16 +106,17 @@ object VpnLockdown {
      * will not complete. See /shared/pairing-beacon.md → "`blocked`: the one
      * thing the phone can still say".
      *
-     * Two grounds, both of them facts rather than forecasts. Lockdown drops
-     * every non-tunnel packet **by definition**, LAN replies included; and a PC
-     * that took a configuration and never handshaked is direct evidence.
+     * Three grounds, all of them facts rather than forecasts. Lockdown drops
+     * every non-tunnel packet **by definition**, LAN replies included; a VPN that
+     * isolates Relay ([VpnStatus.isRelayIsolated]) does the same without it; and a
+     * PC that took a configuration and never handshaked is direct evidence.
      *
      * [State.UNKNOWN] is not a ground. Absent means "nothing known to be wrong",
      * which is exactly the truth when the setting could not be read, and a
      * warning broadcast on a guess is worse than silence.
      */
-    fun blockedValue(lockdown: State, pcWentUnanswered: Boolean): String? =
-        if (lockdown == State.ON || pcWentUnanswered) BLOCKED_REPLIES else null
+    fun blockedValue(lockdown: State, isolated: Boolean, pcWentUnanswered: Boolean): String? =
+        if (lockdown == State.ON || isolated || pcWentUnanswered) BLOCKED_REPLIES else null
 
     /**
      * The single value the contract defines. Deliberately not `lockdown` or

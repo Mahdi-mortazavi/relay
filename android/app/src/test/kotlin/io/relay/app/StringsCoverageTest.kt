@@ -114,6 +114,19 @@ class StringsCoverageTest {
             }
             .toList()
 
+    @Test
+    fun `a VPN in the way is named, with every way past it`() {
+        for (language in listOf("values", "values-fa")) {
+            val strings = strings(File(resources, "$language/strings.xml").readText())
+            for (key in listOf("preflight_vpn_blocks_body", "path_vpn_may_block", "warning_no_reply_body")) {
+                val text = strings.getValue(key)
+                for (word in listOf("VPN", "LAN access", "USB", "Shizuku")) {
+                    assertTrue("$language/$key does not mention $word", word in text)
+                }
+            }
+        }
+    }
+
     private fun names(xml: String, tag: String = "string"): Set<String> =
         Regex("<" + Regex.escape(tag) + " name=\"([^\"]+)\"")
             .findAll(xml).map { it.groupValues[1] }.toSet()

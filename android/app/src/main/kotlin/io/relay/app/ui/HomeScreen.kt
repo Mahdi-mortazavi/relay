@@ -168,7 +168,7 @@ fun HomeScreen(
             WarningBanners(warnings - WarningCode.BATTERY_UNRESTRICTED_DENIED, onDismissWarning, onOpenVpnSettings)
 
             if (telemetry.path == PcPath.NONE || preFlight?.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN) {
-                PreFlightBanner(isLockdown = telemetry.path == PcPath.NONE, onOpenVpnSettings = onOpenVpnSettings)
+                PreFlightBanner(vpnBlocksPc = telemetry.path == PcPath.NONE, onOpenVpnSettings = onOpenVpnSettings)
             }
 
             updateTransition(targetState = state, label = "state").Crossfade(

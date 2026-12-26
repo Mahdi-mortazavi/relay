@@ -137,15 +137,16 @@ class SharingService : Service() {
      * What the beacon should say about this phone's replies, asked once per
      * datagram.
      *
-     * Read at send time rather than captured, because both grounds appear
+     * Read at send time rather than captured, because every ground can appear
      * mid-session and the broadcast is the only channel that still leaves a
      * captured phone. See [VpnLockdown.blockedValue] and
      * /shared/pairing-beacon.md.
      */
     private fun blockedForBeacon(): String? =
         VpnLockdown.blockedValue(
-            // Lockdown does not reach the helper, so it is no ground to turn a PC away.
+            // Neither reaches the helper, so with it they are no ground to turn a PC away.
             if (lan != null) VpnLockdown.State.OFF else VpnLockdown.read(this),
+            lan == null && VpnStatus.isRelayIsolated(this),
             peers.pcWentUnanswered,
         )
 
@@ -307,6 +308,7 @@ class SharingService : Service() {
             "vpn" to vpnActive.toString(),
             "relay_in_vpn" to preFlight.relayInsideVpn.toString(),
             "lockdown" to VpnLockdown.describe(preFlight.lockdown),
+            "isolated" to VpnStatus.isRelayIsolated(this).toString(),
             "preflight" to preFlight.finding.name,
             "mode" to when {
                 preferAdbOnly -> "adb_bridge"
@@ -574,7 +576,7 @@ class SharingService : Service() {
         network = !adbTransportOnly,
         helper = lan != null,
         cable = cableOpen,
-        lockdown = VpnLockdown.read(this) == VpnLockdown.State.ON,
+        vpnBlocks = VpnLockdown.read(this) == VpnLockdown.State.ON || VpnStatus.isRelayIsolated(this),
         insideVpn = VpnStatus.isRelayInsideVpn(this),
     )
 

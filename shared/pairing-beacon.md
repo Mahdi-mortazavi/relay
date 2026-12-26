@@ -178,6 +178,11 @@ not complete:
 - Android's **"Block connections without VPN"** reads as on. That setting drops
   every non-tunnel packet by definition, LAN replies included, so this is not an
   inference — it is what the switch does.
+- Or the VPN **isolates the apps inside it**: Relay is inside, the VPN takes the
+  IPv4 default route and leaves nothing out, it refuses Relay a socket on any other
+  network (so it did not call `allowBypass`), and the platform is one that filters by
+  app. Android then drops what the PC sends before Relay sees it, as measured in
+  `docs/vpn-compat.md`. If any one of these cannot be read, this is not a ground.
 - Or a PC took a configuration and **no handshake came back** within the client's
   own timeout, which is direct evidence rather than a forecast.
 
@@ -208,7 +213,7 @@ later cause can be added without any client needing to change.
 
 A phone whose LAN side is carried by a helper the VPN does not capture
 ([ADR-0013](../docs/adr/0013-shizuku-lan-helper.md)) MUST NOT send `replies` for
-lockdown: its answers do reach the PC, and a listener that believed the field
+lockdown or isolation: its answers do reach the PC, and a listener that believed the field
 would refuse a pairing that works.
 
 This is a real conflict between two of Relay's own requirements rather than an
