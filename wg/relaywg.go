@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -527,11 +528,12 @@ var spliceBuffers = sync.Pool{
 	},
 }
 
-// forward splices two connections and returns when either side is done.
+// forward splices two connections and returns when both sides are done.
 //
-// Both directions are needed and both must be able to end the pair: a download
-// finishes when the remote closes, an upload when the client does, and waiting
-// for the wrong one hangs the transfer.
+// A side that finishes its half has that passed on, and the other half goes on:
+// a client may send everything, close its half and only then read the answer.
+// Anything else -- an error, the idle timeout, a connection with no halves to
+// close -- ends the pair at once, whichever direction it happens in.
 func forward(a, b net.Conn, idle time.Duration) {
 	forwardTracked(a, b, idle, context.Background(), nil, nil, nil)
 }
@@ -553,10 +555,15 @@ func forwardTracked(
 	var seen activity
 	seen.mark()
 
-	done := make(chan struct{}, 2)
+	done := make(chan bool, 2)
 	go copyUntilIdle(remoteConn, tunConn, idle, &seen, done, ctx, flows, limiter, entry, dirUp)
 	go copyUntilIdle(tunConn, remoteConn, idle, &seen, done, ctx, flows, limiter, entry, dirDown)
-	<-done
+	if halfClosed := <-done; halfClosed {
+		select {
+		case <-done:
+		case <-ctx.Done(): // the endpoint stopped, and a silent remote would not say so
+		}
+	}
 }
 
 // activity is when either direction of a pair last moved a byte.
@@ -571,7 +578,8 @@ func (a *activity) last() time.Time { return time.Unix(0, a.nanos.Load()) }
 func (a *activity) idleFor() time.Duration { return time.Since(a.last()) }
 
 // copyUntilIdle copies until the source ends, the destination fails, or nothing
-// crosses for [idle].
+// crosses for [idle]. It reports on done whether the source ended cleanly and
+// dst was told so, which is the one ending that leaves the other half open.
 //
 // The deadline moves forward as data flows, which is what an idle timeout is
 // and what this was documented to be. What it actually did was call SetDeadline
@@ -585,14 +593,15 @@ func copyUntilIdle(
 	dst, src net.Conn,
 	idle time.Duration,
 	seen *activity,
-	done chan<- struct{},
+	done chan<- bool,
 	ctx context.Context,
 	flows *flowTracker,
 	limiter *trafficLimiter,
 	entry *flowEntry,
 	dir trafficDirection,
 ) {
-	defer func() { done <- struct{}{} }()
+	halfClosed := false
+	defer func() { done <- halfClosed }()
 
 	// Pooled, and larger than io.Copy's default 32 KB. io.Copy allocates a
 	// fresh buffer for every call, which is two allocations per connection on a
@@ -649,6 +658,9 @@ func copyUntilIdle(
 				// arriving data unread until the pair is reaped.
 				armed = time.Time{}
 				continue
+			}
+			if half, ok := dst.(interface{ CloseWrite() error }); ok && readErr == io.EOF {
+				halfClosed = half.CloseWrite() == nil
 			}
 			return
 		}
