@@ -513,7 +513,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             NetworkInterface.GetAllNetworkInterfaces().All(a => a.Name != "Relay")));
         await Eventually("the routes are as they were", 15, () => Task.FromResult(Routes() == _routes));
         Assert.DoesNotContain("Relay: ", Filters());
-        await Eventually("this machine has its own internet back", 30, OwnInternet);
+        await Eventually("this machine has its own internet back", 30, () => OwnInternet());
     }
 
     /// <summary>The routing tables, without the list of adapters above them.</summary>
