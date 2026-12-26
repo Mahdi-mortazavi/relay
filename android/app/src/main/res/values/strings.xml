@@ -23,10 +23,10 @@
 
     <!-- Warnings (non-blocking banners) -->
     <string name="warning_lockdown_title">“Block connections without VPN” is on</string>
-    <string name="warning_lockdown_body">That setting drops everything except the VPN — including this phone\'s replies to your PC, so your PC can reach the phone but never hears back. Open VPN settings, tap the ⚙ beside your VPN app\'s name, and turn it off. Your VPN keeps running, and Relay will share it.</string>
+    <string name="warning_lockdown_body">That setting stops your PC from reaching Relay over Wi‑Fi or a hotspot.\n1. Keep the setting: connect the PC with a USB cable and turn on USB debugging, or turn on Shizuku in Advanced. The PC still gets your VPN.\n2. Or open VPN settings, tap the ⚙ beside your VPN app\'s name, and turn it off. Some VPNs keep blocking the PC even then, so also turn on LAN access in the VPN app.</string>
     <string name="warning_lockdown_action">VPN settings</string>
     <string name="warning_no_reply_title">Your PC is not getting an answer</string>
-    <string name="warning_no_reply_body">A PC took Relay\'s settings, but no reply ever left this phone — a VPN on it is catching the replies.\n1. Best: turn on “local network access” (or “LAN access”) in your VPN app. The PC keeps your VPN.\n2. Otherwise: exclude Relay in the VPN app\'s per-app list, or switch the app to proxy-only mode, then turn the VPN off and on. Relay finds the VPN\'s local proxy by itself, so the PC still gets your VPN.</string>
+    <string name="warning_no_reply_body">A PC took Relay\'s settings, but no reply ever left this phone — a VPN on it is catching the replies.\n1. Best: turn on “local network access” (or “LAN access”) in your VPN app. The PC keeps your VPN.\n2. Or connect the PC with a USB cable and turn on USB debugging, or turn on Shizuku in Advanced. The PC keeps your VPN.\n3. Otherwise: exclude Relay in the VPN app\'s per-app list, or switch the app to proxy-only mode, then turn the VPN off and on. Relay finds the VPN\'s local proxy by itself, so the PC still gets your VPN.</string>
     <string name="warning_no_vpn_title">No VPN is active</string>
     <string name="warning_no_vpn_body">You\'re sharing your regular connection. Turn on your VPN first if you meant to share it.</string>
 
@@ -213,14 +213,20 @@
     <string name="monitor_peers_heading">Connected peers</string>
     <string name="monitor_flows_heading">Active flows (%1$d)</string>
     <string name="monitor_empty">No active flows right now.</string>
-    <string name="preflight_lockdown_title">Strict VPN lockdown detected</string>
-    <string name="preflight_lockdown_body">“Block connections without VPN” is enabled, which blocks LAN sharing replies. Disable it in VPN settings or connect via ADB USB Bridge.</string>
+    <string name="preflight_lockdown_title">Your PC can\'t get in</string>
+    <string name="preflight_lockdown_body">“Block connections without VPN” is on, and it blocks your PC on Wi‑Fi and hotspot. Plug in a USB cable and turn on USB debugging, or turn on Shizuku in Advanced and start sharing again. Your VPN stays on either way.</string>
     <string name="preflight_outside_vpn_body">Your VPN is on, but Relay is outside it and no VPN proxy answered on this phone. Your PC would get the phone\'s ordinary connection. Turn on the local proxy in your VPN app, or let the VPN cover Relay and turn on its LAN access.</string>
-    <string name="transport_adb_button">ADB USB Bridge</string>
+    <string name="transport_adb_button">USB cable</string>
     <string name="transport_wifi_direct_button">Wi-Fi Direct</string>
-    <string name="adb_bridge_title">ADB USB forwarding bridge</string>
-    <string name="adb_bridge_hint">Run on your PC, with USB debugging on. This path does not use Wi-Fi:</string>
-    <string name="adb_bridge_toggle">Keep ADB TCP bridge ready</string>
+    <string name="adb_bridge_hint">Works past a VPN that blocks your PC. Needs USB debugging on this phone and adb on the PC. Open only while a cable is plugged in, and Relay still asks before letting a PC in.</string>
+    <string name="adb_bridge_toggle">Let a PC in over a USB cable</string>
+    <string name="path_helper">Shizuku is letting your PC past the VPN.</string>
+    <string name="path_network_or_cable">Your VPN may block the PC on Wi‑Fi. The USB cable is ready if it does.</string>
+    <string name="path_vpn_may_block">If your PC can\'t connect, your VPN is probably blocking it. Turn on LAN access in the VPN app, plug in a USB cable with USB debugging on, or turn on Shizuku in Advanced.</string>
+    <string name="path_cable">Your VPN blocks the PC on Wi‑Fi and hotspot. The USB cable is ready.</string>
+    <string name="path_cable_only">Sharing over the USB cable only. On the PC, choose “Connect by USB cable”.</string>
+    <string name="path_cable_missing">Waiting for the USB cable. Plug this phone into the PC and turn on USB debugging in Developer options.</string>
+    <string name="approve_from_cable">the USB cable, or an app on this phone</string>
     <string name="lan_helper_toggle">Use Shizuku when a VPN blocks the PC</string>
     <string name="lan_helper_hint">Some VPNs stop your PC\'s packets before they reach Relay. With Shizuku (or Shevery) running, a small part of Relay can receive them instead. It only carries the PC\'s connection and does not change your VPN.</string>
     <string name="lan_helper_not_running">Shizuku (or Shevery) is not running. Start it, then start sharing again.</string>

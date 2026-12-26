@@ -96,14 +96,33 @@ object UsbLink {
      * registering a live receiver — no receiver to leak, and an answer
      * immediately instead of on the next battery change.
      */
-    fun cableToComputer(context: Context): Boolean {
-        val battery = try {
-            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        } catch (e: Exception) {
-            Log.d(TAG, "battery state unavailable: ${e.message}")
-            null
-        } ?: return false
-        return battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) == BatteryManager.BATTERY_PLUGGED_USB
+    fun cableToComputer(context: Context): Boolean = plugged(context) == BatteryManager.BATTERY_PLUGGED_USB
+
+    private fun plugged(context: Context): Int = try {
+        context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+    } catch (e: Exception) {
+        Log.d(TAG, "battery state unavailable: ${e.message}")
+        0
+    }
+
+    /**
+     * Whether a PC could be on the other end of an `adb forward` right now: a
+     * cable is in and USB debugging is on. Decides whether Relay serves loopback
+     * at all (/shared/pairing-beacon.md → "Over a USB cable").
+     *
+     * AC counts too. Android reports a PC's fast-charging port as AC, and opening
+     * loopback for a wall charger costs less than closing it on a real PC.
+     */
+    fun adbReady(context: Context): Boolean {
+        val wired = plugged(context) and (BatteryManager.BATTERY_PLUGGED_USB or BatteryManager.BATTERY_PLUGGED_AC)
+        if (wired == 0) return false
+        return try {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) != 0
+        } catch (e: SecurityException) {
+            Log.d(TAG, "cannot tell whether USB debugging is on: ${e.message}")
+            false
+        }
     }
 
     /**

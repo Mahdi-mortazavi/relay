@@ -23,6 +23,7 @@ import io.relay.app.core.DirectPairingStrategy
 import io.relay.app.core.ErrorCode
 import io.relay.app.core.HandshakeWatch
 import io.relay.app.core.LinkWait
+import io.relay.app.core.PcPath
 import io.relay.app.core.PeerPool
 import io.relay.app.core.QrPayload
 import io.relay.app.core.ReconnectPolicy
@@ -36,6 +37,7 @@ import io.relay.app.core.PairingCode
 import io.relay.app.net.Beacon
 import io.relay.app.net.PairingServer
 import io.relay.app.net.ProxyScan
+import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnCapture
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
@@ -117,7 +119,19 @@ class SharingService : Service() {
     /** The helper standing on the LAN for this phone, or null when Relay does it itself (ADR-0013). */
     @Volatile
     private var lan: ShizukuLink.Session? = null
-    private var activeAdbStatus: AdbBridge.Status = AdbBridge.Status()
+
+    /** Sharing over the cable because there was no network, so one that appears is taken. */
+    private var cableUntilNetwork = false
+
+    /** What [tendCable] last asked for, and whether loopback is served as a result. */
+    private var cableWanted = false
+
+    @Volatile
+    private var cableOpen = false
+
+    /** Whether a connected PC is on the cable, as [startPeerWatcher] last saw it. */
+    @Volatile
+    private var pcOnCable = false
     private var appliedSettingsSignature: String = ""
     private var failedSettingsSignature: String = ""
     private var qrHasIpv6 = false
@@ -206,7 +220,7 @@ class SharingService : Service() {
                 if (waiting == null) {
                     ApprovalNotice.clear(this@SharingService)
                 } else {
-                    ApprovalNotice.show(this@SharingService, waiting.address, waiting.name)
+                    ApprovalNotice.show(this@SharingService, waiting.address, waiting.name, waiting.id)
                 }
             }
         }
@@ -266,6 +280,7 @@ class SharingService : Service() {
                     ConnectionRepository.clientGate.resolve(
                         address,
                         allowed = intent.action == ACTION_ALLOW_CLIENT,
+                        id = intent.getLongExtra(EXTRA_PROMPT_ID, -1),
                     )
                 }
                 ApprovalNotice.clear(this)
@@ -321,6 +336,7 @@ class SharingService : Service() {
 
         wifiDirectTransport = false
         adbTransportOnly = false
+        cableUntilNetwork = false
 
         val host: String? = when {
             preferAdbOnly -> {
@@ -351,6 +367,11 @@ class SharingService : Service() {
                     if (group != null) {
                         wifiDirectTransport = true
                         group.ownerIp
+                    } else if (settings.adbBridgeEnabled && UsbLink.adbReady(this) && UsbLink.cableToComputer(this)) {
+                        LocalLog.info(LocalLog.Area.LINK, "No network to share on; sharing over the USB cable")
+                        adbTransportOnly = true
+                        cableUntilNetwork = true
+                        "127.0.0.1"
                     } else null
                 }
             }
@@ -460,15 +481,7 @@ class SharingService : Service() {
             "host" to host, "port" to keys.endpointPort.toString(),
         )
         if (!standOnTheLan(host, keys.endpointPort)) startPairingServer()
-        activeAdbStatus = if (settings.adbBridgeEnabled || adbTransportOnly) {
-            AdbBridge.start(
-                forwarder = forwarder,
-                pairingPort = pairingServer?.boundPort ?: PairingServer.DEFAULT_PORT,
-                wgUdpPort = keys.endpointPort,
-            )
-        } else {
-            AdbBridge.Status()
-        }
+        tendCable(forwarder)
         startPeerWatcher(forwarder)
         startRouteWatcher(forwarder)
 
@@ -551,6 +564,38 @@ class SharingService : Service() {
             currentHost?.let(::rebind)
         }
     }
+
+    /**
+     * Serves loopback exactly while a PC could be on a USB cable, and says so in
+     * the log once per change. Called once a second, so a cable plugged in
+     * mid-session works and one pulled out leaves nothing open.
+     */
+    @Synchronized // With [teardown], which must not find it reopened.
+    private fun tendCable(forwarder: WgForwarder) {
+        val keys = wgKeys ?: return
+        // Without the pairing port there is nothing to hand such a PC.
+        val want = (settings.adbBridgeEnabled || adbTransportOnly) &&
+            pairingServer?.boundPort == PairingServer.DEFAULT_PORT && UsbLink.adbReady(this)
+        // A port that was taken is tried again when the cable is next plugged in.
+        if (want == cableWanted) return
+        cableWanted = want
+        if (want) {
+            cableOpen = AdbBridge.start(forwarder, keys.endpointPort)
+        } else {
+            AdbBridge.stop(forwarder)
+            cableOpen = false
+            LocalLog.info(LocalLog.Area.LINK, "No USB cable with debugging on; its port is closed")
+        }
+    }
+
+    /** What the screen says about how a PC gets in. */
+    private fun pcPath(): PcPath = PcPath.choose(
+        network = !adbTransportOnly,
+        helper = lan != null,
+        cable = cableOpen,
+        lockdown = VpnLockdown.read(this) == VpnLockdown.State.ON,
+        insideVpn = VpnStatus.isRelayInsideVpn(this),
+    )
 
     private fun applyPowerUserSettings(forwarder: WgForwarder, host: String, force: Boolean = false) {
         val sig = listOf(
@@ -758,6 +803,7 @@ class SharingService : Service() {
             preferredPort = PairingServer.DEFAULT_PORT,
             gate = clientGate,
             bindTo = bindTo,
+            cable = { cableOpen },
             trust = ConnectionRepository.trustedDevices,
             // Read at approval time, not captured: a rebind onto a new hotspot
             // address mid-session would otherwise send the laptop to where this
@@ -851,6 +897,7 @@ class SharingService : Service() {
             var raised: WarningCode? = null
             while (isActive) {
                 delay(PEER_POLL_MS)
+                tendCable(forwarder)
                 val nowSec = System.currentTimeMillis() / 1000
                 val peers = parsePeerSummaries(forwarder.peersStatsJson()).map { peer ->
                     // The helper's PCs all reach the endpoint from loopback.
@@ -889,8 +936,11 @@ class SharingService : Service() {
                     }
                 }
 
+                val alive = peers.filter { it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS }
+                // The helper's PCs were given their own address above.
+                pcOnCable = alive.any { it.endpoint.startsWith("127.") }
                 val activePeers = if (peers.isNotEmpty()) {
-                    peers.count { it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS }
+                    alive.size
                 } else {
                     if (handshake > 0 && age in 0..PEER_ALIVE_SECONDS) 1 else 0
                 }
@@ -914,7 +964,8 @@ class SharingService : Service() {
                         quotaUsedBytes = forwarder.quotaUsedBytes(),
                         quotaLimitBytes = settings.quotaMb * 1024L * 1024L,
                         quotaExceeded = forwarder.quotaExceeded(),
-                        adbStatus = activeAdbStatus,
+                        path = pcPath(),
+                        pcOnCable = pcOnCable,
                         lanHelper = lan != null,
                         wifiDirect = wifiDirectLink?.state?.value ?: WifiDirectLink.State.Inactive,
                     ),
@@ -970,7 +1021,17 @@ class SharingService : Service() {
                 delay(HOTSPOT_POLL_MS)
                 val state = ConnectionRepository.state.value
                 if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
-                if (adbTransportOnly) continue
+                if (adbTransportOnly) {
+                    val found = if (cableUntilNetwork) LocalAddress.findAdvertisableIpv4() else null
+                    // Not under a connected PC, for the reason ShouldRetarget gives.
+                    if (found != null && state is ConnectionState.Advertising) {
+                        LocalLog.info(LocalLog.Area.LINK, "A network appeared; sharing on it too", "host" to found)
+                        cableUntilNetwork = false
+                        adbTransportOnly = false
+                        rebind(found)
+                    }
+                    continue
+                }
                 if (lan?.alive == false) leaveTheHelper()
                 if (wifiDirectTransport) {
                     // The group has its own address, and Android can take the group
@@ -1008,6 +1069,8 @@ class SharingService : Service() {
                     }
                     continue
                 }
+                // The PC is not on the link that went away.
+                if (pcOnCable) continue
                 if (!runReconnect()) return@launch // exhausted → Error, stop watching
             }
         }
@@ -1177,7 +1240,10 @@ class SharingService : Service() {
         routeWatcher = null
         ConnectionRepository.setRoute(null)
         AdbBridge.stop(wgForwarder)
-        activeAdbStatus = AdbBridge.Status()
+        cableWanted = false
+        cableOpen = false
+        pcOnCable = false
+        cableUntilNetwork = false
         wifiDirectLink?.stopGroup()
         wifiDirectLink = null
         wifiDirectTransport = false
@@ -1334,6 +1400,7 @@ class SharingService : Service() {
         const val ACTION_ALLOW_CLIENT = "io.relay.app.action.ALLOW_CLIENT"
         const val ACTION_DENY_CLIENT = "io.relay.app.action.DENY_CLIENT"
         const val EXTRA_CLIENT_ADDRESS = "io.relay.app.extra.CLIENT_ADDRESS"
+        const val EXTRA_PROMPT_ID = "io.relay.app.extra.PROMPT_ID"
         const val CHANNEL_ID = "sharing"
         const val NOTIFICATION_ID = 1
         const val HOTSPOT_POLL_MS = 2000L

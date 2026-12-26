@@ -147,6 +147,73 @@ func TestTheAdapterComesUpAndCarriesRoutedTraffic(t *testing.T) {
 	}
 }
 
+// The USB cable's data path: the shipped client, given only the TCP address an
+// `adb forward` would give it, against the phone's own bridge. The endpoint it is
+// told is wrong on purpose, so READY can only have come over the bridge.
+func TestTheTunnelRunsOverTheCableBridge(t *testing.T) {
+	binary := os.Getenv("RELAYWG_CLIENT")
+	if binary == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+
+	serverPrivate, serverPublic := keyPair(t)
+	clientPrivate, clientPublic := keyPair(t)
+	port := freeUDPPort(t)
+	endpoint, err := relaywg.Start(fmt.Sprintf(
+		"private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\n",
+		serverPrivate, port, clientPublic))
+	if err != nil {
+		t.Fatalf("the endpoint did not start: %v", err)
+	}
+	defer endpoint.Stop()
+	bridge, err := relaywg.StartTcpBridge("127.0.0.1:0", port)
+	if err != nil {
+		t.Fatalf("the phone's bridge did not start: %v", err)
+	}
+	defer bridge.Stop()
+
+	client := exec.Command(binary,
+		"-name", "RelayTestCable",
+		"-address", "10.13.37.2/32",
+		"-routes", "198.51.100.0/24",
+		"-wg-tcp-bridge", fmt.Sprintf("127.0.0.1:%d", bridge.Port()),
+	)
+	stdin, err := client.StdinPipe()
+	if err != nil {
+		t.Fatalf("stdin: %v", err)
+	}
+	stdout, err := client.StdoutPipe()
+	if err != nil {
+		t.Fatalf("stdout: %v", err)
+	}
+	client.Stderr = os.Stderr
+	if err := client.Start(); err != nil {
+		t.Fatalf("starting the client: %v", err)
+	}
+	defer func() {
+		stdin.Close()
+		client.Wait()
+	}()
+	fmt.Fprintf(stdin, "private_key=%s\npublic_key=%s\nendpoint=127.0.0.1:%d\n"+
+		"allowed_ip=0.0.0.0/0\npersistent_keepalive_interval=1\n%s\n",
+		clientPrivate, serverPublic, freeUDPPort(t), configTerminator)
+
+	waitForReady(t, stdout, client)
+
+	before := endpoint.BytesReceived()
+	go func() {
+		if conn, err := net.DialTimeout("tcp", "198.51.100.5:80", 5*time.Second); err == nil {
+			conn.Close()
+		}
+	}()
+	for deadline := time.Now().Add(20 * time.Second); endpoint.BytesReceived() <= before; {
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing Windows routed into the adapter came over the bridge (rx stuck at %d)", before)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
 // READY has to mean the peer answered, not merely that the adapter exists.
 //
 // Creating a WinTun adapter, addressing it and routing into it all succeed

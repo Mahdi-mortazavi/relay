@@ -4,50 +4,24 @@ import io.relay.app.net.wg.WgForwarder
 import io.relay.app.service.LocalLog
 
 /**
- * Manages the phone-side WireGuard-over-TCP + Pairing bridge exposed on
- * loopback for `adb forward` USB cable sessions when hotspot / USB tethering
- * or LAN/AP isolation blocks normal UDP/TCP reachability.
+ * The tunnel over TCP on loopback, for a PC on a USB cable: `adb forward` carries
+ * TCP only (/shared/pairing-beacon.md → "Over a USB cable").
  */
 object AdbBridge {
-    const val DEFAULT_PAIRING_PORT = 47655
-    const val DEFAULT_TCP_PORT = 51821
+    const val TUNNEL_PORT = 51821
 
-    data class Status(
-        val active: Boolean = false,
-        val tcpPort: Int = DEFAULT_TCP_PORT,
-        val pairingPort: Int = DEFAULT_PAIRING_PORT,
-        val adbCommand: String =
-            "adb forward tcp:$DEFAULT_PAIRING_PORT tcp:$DEFAULT_PAIRING_PORT && adb forward tcp:$DEFAULT_TCP_PORT tcp:$DEFAULT_TCP_PORT",
-    )
-
-    fun start(forwarder: WgForwarder, pairingPort: Int, wgUdpPort: Int): Status {
-        val boundTcp = runCatching {
-            forwarder.startWgTcpBridge(DEFAULT_TCP_PORT, wgUdpPort)
-        }.getOrDefault(-1)
-
-        if (boundTcp <= 0) {
+    /** False when something else on the phone holds the port. */
+    fun start(forwarder: WgForwarder, wgUdpPort: Int): Boolean {
+        val open = runCatching { forwarder.startWgTcpBridge(TUNNEL_PORT, wgUdpPort) }.getOrDefault(-1) > 0
+        if (open) {
+            LocalLog.info(LocalLog.Area.LINK, "Ready for a PC on the USB cable", "tcp_port" to TUNNEL_PORT.toString())
+        } else {
             LocalLog.warn(
-                LocalLog.Area.LINK,
-                "Could not start ADB WireGuard-over-TCP loopback bridge",
-                "tcp_port" to DEFAULT_TCP_PORT.toString(),
-                "wg_udp_port" to wgUdpPort.toString(),
+                LocalLog.Area.LINK, "Could not open the USB cable's port; a PC on the cable cannot connect",
+                "tcp_port" to TUNNEL_PORT.toString(),
             )
-            return Status(active = false, tcpPort = DEFAULT_TCP_PORT, pairingPort = pairingPort)
         }
-
-        val cmd = "adb forward tcp:$pairingPort tcp:$pairingPort && adb forward tcp:$boundTcp tcp:$boundTcp"
-        LocalLog.info(
-            LocalLog.Area.LINK,
-            "ADB loopback bridge listening",
-            "pairing_tcp" to pairingPort.toString(),
-            "wg_tcp" to boundTcp.toString(),
-        )
-        return Status(
-            active = true,
-            tcpPort = boundTcp,
-            pairingPort = pairingPort,
-            adbCommand = cmd,
-        )
+        return open
     }
 
     fun stop(forwarder: WgForwarder?) {

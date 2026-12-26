@@ -87,10 +87,12 @@ import io.relay.app.core.ErrorCode
 import io.relay.app.core.QrPayload
 import io.relay.app.core.QrPayloadCodec
 import io.relay.app.core.TypedCode
+import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
 import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.core.RouteChoice
+import io.relay.app.net.ClientGate
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnPreFlight
 import io.relay.app.net.WifiDirectLink
@@ -213,12 +215,8 @@ fun HomeScreen(
             // the warning of the same name would only say it twice.
             WarningBanners(warnings - WarningCode.BATTERY_UNRESTRICTED_DENIED, onDismissWarning, onOpenVpnSettings)
 
-            if (preFlight != null && ((preFlight.finding == VpnPreFlight.Finding.LOCKDOWN_BLOCKING_LAN && !telemetry.lanHelper) || preFlight.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN)) {
-                PreFlightBanner(
-                    report = preFlight,
-                    onOpenVpnSettings = onOpenVpnSettings,
-                    onStartAdbBridge = onStartAdbBridge,
-                )
+            if (telemetry.path == PcPath.NONE || preFlight?.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN) {
+                PreFlightBanner(isLockdown = telemetry.path == PcPath.NONE, onOpenVpnSettings = onOpenVpnSettings)
             }
 
             updateTransition(targetState = state, label = "state").Crossfade(
@@ -244,7 +242,7 @@ fun HomeScreen(
                     is ConnectionState.Connected -> Column {
                         ConnectedPanel(
                             state = current,
-                            overUsb = cable == UsbLink.Cable.Carrying,
+                            overUsb = cable == UsbLink.Cable.Carrying || telemetry.pcOnCable,
                             telemetry = telemetry,
                             showCode = showCode,
                             onToggleCode = { showCode = !showCode },
@@ -547,14 +545,20 @@ private fun QuietAction(text: String, onClick: () -> Unit) {
 private fun rememberQrText(payload: QrPayload): String =
     remember(payload) { QrPayloadCodec.encodeForQr(payload) }
 
+/** The line under the code, or null when there is nothing to add. [PcPath.NONE] has the banner. */
+private fun pathText(path: PcPath): Int? = when (path) {
+    PcPath.NETWORK, PcPath.NONE -> null
+    PcPath.HELPER -> R.string.path_helper
+    PcPath.NETWORK_OR_CABLE -> R.string.path_network_or_cable
+    PcPath.VPN_MAY_BLOCK -> R.string.path_vpn_may_block
+    PcPath.CABLE -> R.string.path_cable
+    PcPath.CABLE_ONLY -> R.string.path_cable_only
+    PcPath.CABLE_MISSING -> R.string.path_cable_missing
+}
+
 @Composable
-private fun PreFlightBanner(
-    report: VpnPreFlight.Report,
-    onOpenVpnSettings: () -> Unit,
-    onStartAdbBridge: () -> Unit,
-) {
+private fun PreFlightBanner(isLockdown: Boolean, onOpenVpnSettings: () -> Unit) {
     val glass = LocalGlass.current
-    val isLockdown = report.finding == VpnPreFlight.Finding.LOCKDOWN_BLOCKING_LAN
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -584,13 +588,7 @@ private fun PreFlightBanner(
             color = glass.textSecondary,
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SubtleButton(text = stringResource(R.string.warning_lockdown_action), onClick = onOpenVpnSettings)
-            // The cable gets past the lockdown. It does not put the PC behind the VPN.
-            if (isLockdown) {
-                SubtleButton(text = stringResource(R.string.transport_adb_button), onClick = onStartAdbBridge)
-            }
-        }
+        SubtleButton(text = stringResource(R.string.warning_lockdown_action), onClick = onOpenVpnSettings)
     }
 }
 
@@ -686,10 +684,11 @@ private fun ApprovalDialog(
     // The name the PC gave, beside the address it came from. A name alone is
     // whatever the sender typed; an address alone is something nobody can
     // check. Isolated so neither can reorder the sentence (docs/ux-audit.md P-04).
+    val from = if (ClientGate.isLoopback(address)) stringResource(R.string.approve_from_cable) else address
     val body = if (name != null) {
-        stringResource(R.string.approve_body_named, isolate(name), isolate(address))
+        stringResource(R.string.approve_body_named, isolate(name), isolate(from))
     } else {
-        stringResource(R.string.approve_body, isolate(address))
+        stringResource(R.string.approve_body, isolate(from))
     }
     AlertDialog(
         onDismissRequest = { },
@@ -890,14 +889,14 @@ private fun PairingPanel(
                 textAlign = TextAlign.Center,
             )
         }
-        if (telemetry.adbStatus.active) {
+        pathText(telemetry.path)?.let { line ->
             Spacer(Modifier.height(10.dp))
             Text(
-                text = telemetry.adbStatus.adbCommand,
+                text = stringResource(line),
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
                 color = glass.textSecondary,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
 
@@ -1858,15 +1857,11 @@ private fun PowerUserControls(
         ToggleOptionChip(stringResource(R.string.power_tether_ttl), tetherTtl65, onSetTetherTtl65)
         ToggleOptionChip(stringResource(R.string.power_icmp_relay), icmpRelay, onSetIcmpRelay)
         ToggleOptionChip(stringResource(R.string.adb_bridge_toggle), adbBridgeEnabled, onSetAdbBridgeEnabled)
-
-        if (telemetry.adbStatus.active) {
-            Text(
-                "${stringResource(R.string.adb_bridge_title)}: ${telemetry.adbStatus.adbCommand}",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = glass.textTertiary,
-            )
-        }
+        Text(
+            stringResource(R.string.adb_bridge_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = glass.textTertiary,
+        )
 
         ToggleOptionChip(stringResource(R.string.lan_helper_toggle), lanHelper, onSetLanHelper)
         Text(

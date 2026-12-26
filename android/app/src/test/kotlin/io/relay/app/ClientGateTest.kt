@@ -92,6 +92,58 @@ class ClientGateTest {
     }
 
     @Test
+    fun `loopback stops reaching the person after three prompts nobody allowed`() = runTest {
+        val gate = ClientGate()
+        // All at once, as an app would: the ones already in the queue count too.
+        val asks = List(5) { async { gate.authorize("127.0.0.1") } }
+        repeat(ClientGate.MAX_LOOPBACK_PROMPTS) {
+            waitForPrompt(gate, "127.0.0.1")
+            gate.resolve("127.0.0.1", allowed = false)
+        }
+        withTimeout(1_000) { asks.forEach { assertFalse(it.await()) } }
+        assertEquals("no fourth prompt", null, gate.pending.value)
+
+        // A computer on the network is still asked about, and a new session starts over.
+        val lan = async { gate.authorize("192.168.1.9") }
+        waitForPrompt(gate, "192.168.1.9")
+        gate.resolve("192.168.1.9", allowed = true)
+        assertTrue(lan.await())
+        gate.reset()
+        val again = async { gate.authorize("127.0.0.1") }
+        waitForPrompt(gate, "127.0.0.1")
+        gate.resolve("127.0.0.1", allowed = true)
+        assertTrue(again.await())
+    }
+
+    @Test
+    fun `allowing the cable starts its count again`() = runTest {
+        val gate = ClientGate()
+        for (allowed in listOf(false, false, true, false, false, true)) {
+            val ask = async { gate.authorize("127.0.0.1") }
+            waitForPrompt(gate, "127.0.0.1")
+            gate.resolve("127.0.0.1", allowed)
+            assertEquals(allowed, ask.await())
+        }
+    }
+
+    @Test
+    fun `an answer does not reach an asker that took the first one's place`() = runTest {
+        val gate = ClientGate()
+        val pc = async { gate.authorize("127.0.0.1", "LAPTOP") }
+        waitForPrompt(gate, "127.0.0.1")
+        val shown = gate.pending.value!!.id
+        gate.resolve("127.0.0.1", allowed = false, id = shown)
+        assertFalse(pc.await())
+
+        val app = async { gate.authorize("127.0.0.1", "LAPTOP") }
+        waitForPrompt(gate, "127.0.0.1")
+        gate.resolve("127.0.0.1", allowed = true, id = shown) // the late tap
+        assertEquals("still being asked", "LAPTOP", gate.pending.value?.name)
+        gate.resolve("127.0.0.1", allowed = false, id = gate.pending.value!!.id)
+        assertFalse(app.await())
+    }
+
+    @Test
     fun `a denied address is refused without asking again`() = runTest {
         val gate = ClientGate()
         val first = async { gate.authorize("10.0.0.9") }
@@ -196,7 +248,7 @@ class ClientGateTest {
         val gate = ClientGate()
         val request = async { gate.authorize("192.168.1.30", "MAHDI-LAPTOP") }
         waitForPrompt(gate, "192.168.1.30")
-        assertEquals(ClientGate.Pending("192.168.1.30", "MAHDI-LAPTOP"), gate.pending.value)
+        assertEquals(ClientGate.Pending("192.168.1.30", "MAHDI-LAPTOP"), gate.pending.value?.copy(id = 0))
         gate.resolve("192.168.1.30", allowed = true)
         assertTrue(request.await())
     }

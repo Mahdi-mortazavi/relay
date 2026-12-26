@@ -50,6 +50,7 @@ class PairingServerTest {
     private fun serving(
         allow: Boolean,
         idleTimeoutMs: Int = 10_000,
+        cable: Boolean = true,
         body: (port: Int, gate: ClientGate) -> Unit,
     ) {
         val gate = ClientGate(timeoutMs = 2_000)
@@ -58,6 +59,7 @@ class PairingServerTest {
             gate = gate,
             configuration = { client -> configured += client; config },
             idleTimeoutMs = idleTimeoutMs,
+            cable = { cable },
         )
         server.start()
         try {
@@ -199,6 +201,17 @@ class PairingServerTest {
                     socket.getInputStream().bufferedReader().readLine(),
                 )
             }
+        }
+    }
+
+    @Test
+    fun `with no cable in, an app on this phone gets nothing and nobody is asked`() {
+        serving(allow = true, cable = false) { port, gate ->
+            // Closed before it is read, so the write or the read may be what fails.
+            val answer = runCatching { exchange(port, """{"v":1,"pair":1,"addr":1}""") }.getOrNull()
+            assertNull(answer)
+            assertNull(gate.pending.value)
+            assertTrue("no configuration was made for it", configured.isEmpty())
         }
     }
 

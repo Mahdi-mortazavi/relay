@@ -10,12 +10,15 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/tcpbridge"
 )
 
 // Relay's fixed ports (shared/pairing-beacon.md), and the UDP port the test VPN
@@ -43,7 +46,30 @@ func pc(host string) {
 		return
 	}
 	fmt.Println("paired, the tunnel is at port", port)
+	throughTheTunnel(wg, net.JoinHostPort(host, strconv.Itoa(port)))
+}
 
+// cable is pc over a USB cable: the two addresses are this machine's ends of
+// `adb forward`, and the tunnel runs over the client's own TCP bridge.
+func cable(pairing, tunnel string) {
+	wg, _, err := pair(pairing)
+	if err != nil {
+		fmt.Println("NOT PAIRED:", err)
+		return
+	}
+	bridge, err := tcpbridge.Dial(tunnel)
+	if err != nil {
+		fmt.Println("NO BRIDGE:", err)
+		return
+	}
+	defer bridge.Close()
+	fmt.Println("paired, the tunnel goes over the cable")
+	throughTheTunnel(wg, bridge.LocalEndpoint())
+}
+
+// throughTheTunnel handshakes with the phone at endpoint and asks the address
+// behind the VPN for an answer.
+func throughTheTunnel(wg *wireguard, endpoint string) {
 	address, _, _ := strings.Cut(wg.ClientAddress, "/")
 	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(address)}, nil, 1420)
 	if err != nil {
@@ -52,8 +78,8 @@ func pc(host string) {
 	}
 	dev := device.NewDevice(tun, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "pc: "))
 	defer dev.Close()
-	err = dev.IpcSet(fmt.Sprintf("private_key=%s\npublic_key=%s\nendpoint=%s:%d\nallowed_ip=0.0.0.0/0\npersistent_keepalive_interval=1\n",
-		hexKey(wg.ClientPrivateKey), hexKey(wg.ServerPublicKey), host, port))
+	err = dev.IpcSet(fmt.Sprintf("private_key=%s\npublic_key=%s\nendpoint=%s\nallowed_ip=0.0.0.0/0\npersistent_keepalive_interval=1\n",
+		hexKey(wg.ClientPrivateKey), hexKey(wg.ServerPublicKey), endpoint))
 	if err == nil {
 		err = dev.Up()
 	}

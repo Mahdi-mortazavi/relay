@@ -46,6 +46,8 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/tcpbridge"
 )
 
 const (
@@ -168,7 +170,7 @@ func main() {
 	}
 	var validatedBridge string
 	if strings.TrimSpace(*wgTcpBridge) != "" {
-		validatedBridge, err = validateWgTcpBridgeAddr(*wgTcpBridge)
+		validatedBridge, err = tcpbridge.ValidateAddr(*wgTcpBridge)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
 			os.Exit(1)
@@ -282,9 +284,9 @@ func run(cfg runConfig) error {
 
 	tunnelRoutes, routes6 = withResolverRoutes(tunnelRoutes, routes6, resolvers)
 
-	var bridge *udpToTcpBridge
+	var bridge *tcpbridge.Client
 	if strings.TrimSpace(cfg.wgTcpBridge) != "" {
-		b, err := startUdpToTcpBridge(strings.TrimSpace(cfg.wgTcpBridge))
+		b, err := tcpbridge.Dial(strings.TrimSpace(cfg.wgTcpBridge))
 		if err != nil {
 			return err
 		}
@@ -821,4 +823,30 @@ func waitForShutdown(
 			return false
 		}
 	}
+}
+
+func replaceIpcEndpoint(ipcConfig, newEndpoint string) string {
+	var out strings.Builder
+	replaced := false
+	for _, line := range strings.Split(ipcConfig, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "endpoint=") {
+			out.WriteString("endpoint=")
+			out.WriteString(newEndpoint)
+			out.WriteByte('\n')
+			replaced = true
+		} else {
+			out.WriteString(trimmed)
+			out.WriteByte('\n')
+		}
+	}
+	if !replaced {
+		out.WriteString("endpoint=")
+		out.WriteString(newEndpoint)
+		out.WriteByte('\n')
+	}
+	return out.String()
 }

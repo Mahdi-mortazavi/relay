@@ -171,7 +171,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val pendingClient by ConnectionRepository.clientGate.pending.collectAsState()
+                    val pendingNow by ConnectionRepository.clientGate.pending.collectAsState()
+                    // A copy, so a tap answers the prompt that was drawn.
+                    val pendingClient = pendingNow
                     val trustedDevices by viewModel.trustedDevices.collectAsState()
                     val updateAvailable by viewModel.updateAvailable.collectAsState()
                     val cable by viewModel.cable.collectAsState()
@@ -252,7 +254,7 @@ class MainActivity : ComponentActivity() {
                         pendingClientCanTrust = pendingClient?.provenKey != null,
                         onApproveClientAlways = {
                             pendingClient?.let {
-                                ConnectionRepository.clientGate.resolve(it.address, allowed = true, remember = true)
+                                ConnectionRepository.clientGate.resolve(it.address, allowed = true, remember = true, id = it.id)
                             }
                         },
                         trustedDevices = trustedDevices,
@@ -261,7 +263,7 @@ class MainActivity : ComponentActivity() {
                         onOpenNetworkSettings = ::openNetworkSettings,
                         onApproveClient = { allowed ->
                             pendingClient?.let {
-                                ConnectionRepository.clientGate.resolve(it.address, allowed)
+                                ConnectionRepository.clientGate.resolve(it.address, allowed, id = it.id)
                             }
                         },
                         cable = cable,

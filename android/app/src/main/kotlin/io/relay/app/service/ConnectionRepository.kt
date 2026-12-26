@@ -61,7 +61,10 @@ object ConnectionRepository {
         val quotaUsedBytes: Long = 0L,
         val quotaLimitBytes: Long = 0L,
         val quotaExceeded: Boolean = false,
-        val adbStatus: io.relay.app.net.AdbBridge.Status = io.relay.app.net.AdbBridge.Status(),
+        /** How a PC can get in right now (ADR-0014). */
+        val path: io.relay.app.core.PcPath = io.relay.app.core.PcPath.NETWORK,
+        /** Whether a connected PC is on the USB cable. */
+        val pcOnCable: Boolean = false,
         /** Whether the Shizuku helper stands on the LAN for this phone (ADR-0013). */
         val lanHelper: Boolean = false,
         val wifiDirect: io.relay.app.net.WifiDirectLink.State = io.relay.app.net.WifiDirectLink.State.Inactive,

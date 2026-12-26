@@ -56,6 +56,8 @@ class ClientGate(
          * here, so a key cannot be enrolled by someone who does not own it.
          */
         val provenKey: String? = null,
+        /** Which prompt this is: two askers can share an address, as everything on loopback does. */
+        val id: Long = 0,
     )
 
     private val decisions = ConcurrentHashMap<String, Decision>()
@@ -74,6 +76,11 @@ class ClientGate(
      */
     private val waiters = ConcurrentHashMap<String, CompletableDeferred<Decision>>()
     private val queue = Mutex()
+
+    /** Loopback prompts since a person last allowed one. See [MAX_LOOPBACK_PROMPTS]. */
+    @Volatile
+    private var loopbackPrompts = 0
+    private var lastId = 0L
 
     private val _pending = MutableStateFlow<Pending?>(null)
 
@@ -95,9 +102,10 @@ class ClientGate(
         // person was never shown.
         return queue.withLock {
             decisions[address]?.let { return@withLock it == Decision.ALLOWED }
+            if (isLoopback(address) && loopbackPrompts++ >= MAX_LOOPBACK_PROMPTS) return@withLock false
             val answer = CompletableDeferred<Decision>()
             waiters[address] = answer
-            _pending.value = Pending(address, name, provenKey?.let(TrustProof::encode))
+            _pending.value = Pending(address, name, provenKey?.let(TrustProof::encode), ++lastId)
             var answered = true
             val decision = try {
                 withTimeout(timeoutMs) { answer.await() }
@@ -123,6 +131,7 @@ class ClientGate(
             // way out was restarting sharing, which is what toggling a VPN
             // happens to do -- which is why this was reported as a VPN bug.
             if (answered) keep(address, decision)
+            if (isLoopback(address) && decision == Decision.ALLOWED) loopbackPrompts = 0
             decision == Decision.ALLOWED
         }
     }
@@ -131,8 +140,12 @@ class ClientGate(
      * Called by the UI when the person answers. Returns immediately: completing
      * the promise hands the waiting coroutine back to its own dispatcher rather
      * than running it here.
+     *
+     * [id] is the prompt that was on screen. An answer that lands after another
+     * asker took its place is dropped, not given to that one.
      */
-    fun resolve(address: String, allowed: Boolean, remember: Boolean = false) {
+    fun resolve(address: String, allowed: Boolean, remember: Boolean = false, id: Long? = null) {
+        if (id != null && _pending.value?.id != id) return
         val decision = if (allowed) Decision.ALLOWED else Decision.DENIED
         // Read before the prompt is cleared below. Remembering needs a key that
         // was proven for *this* prompt: nothing else can make a computer trusted.
@@ -161,7 +174,7 @@ class ClientGate(
      * answer about one must not hand a key to the other.
      */
     private fun keep(address: String, decision: Decision) {
-        if (!address.startsWith("127.") && address != "::1") decisions[address] = decision
+        if (!isLoopback(address)) decisions[address] = decision
     }
 
     /** True when [address] has already been decided, either way. */
@@ -170,11 +183,22 @@ class ClientGate(
     /** Forgets every decision. Called when sharing stops. */
     fun reset() {
         decisions.clear()
+        loopbackPrompts = 0
         waiters.keys.toList().forEach { waiters.remove(it)?.complete(Decision.DENIED) }
         _pending.value = null
     }
 
     companion object {
         const val TIMEOUT_MS = 60_000L
+
+        /**
+         * How many loopback requests in a row may go unallowed before they stop
+         * reaching the person. Their answers are not remembered, so without a limit
+         * any app on the phone could keep a prompt on screen.
+         */
+        const val MAX_LOOPBACK_PROMPTS = 3
+
+        /** The PC on a USB cable, or any app on this phone: they cannot be told apart. */
+        fun isLoopback(address: String): Boolean = address.startsWith("127.") || address == "::1"
     }
 }

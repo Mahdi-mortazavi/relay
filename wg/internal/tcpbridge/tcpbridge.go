@@ -1,4 +1,6 @@
-package main
+// Package tcpbridge is the PC's half of WireGuard over TCP; TcpBridge in package
+// relaywg is the phone's. Its own package so the lab PC (cmd/vpnlab) runs what ships.
+package tcpbridge
 
 import (
 	"encoding/binary"
@@ -13,10 +15,10 @@ import (
 	"time"
 )
 
-// validateWgTcpBridgeAddr ensures -wg-tcp-bridge targets a loopback host
+// ValidateAddr ensures -wg-tcp-bridge targets a loopback host
 // (127.0.0.1, ::1, or localhost) because outbound WFP permits only loopback
 // for TCP here.
-func validateWgTcpBridgeAddr(remoteTcpAddr string) (string, error) {
+func ValidateAddr(remoteTcpAddr string) (string, error) {
 	trimmed := strings.TrimSpace(remoteTcpAddr)
 	if trimmed == "" {
 		return "", fmt.Errorf("-wg-tcp-bridge address cannot be empty")
@@ -38,10 +40,10 @@ func validateWgTcpBridgeAddr(remoteTcpAddr string) (string, error) {
 	return trimmed, nil
 }
 
-// udpToTcpBridge listens on 127.0.0.1:0 UDP so WireGuard can talk to it as a
+// Client listens on 127.0.0.1:0 UDP so WireGuard can talk to it as a
 // normal endpoint while carrying every WireGuard datagram over a length-framed
 // TCP stream (e.g. adb forward tcp:51821 tcp:51821).
-type udpToTcpBridge struct {
+type Client struct {
 	udpConn    *net.UDPConn
 	localAddr  string
 	remoteAddr string
@@ -52,8 +54,9 @@ type udpToTcpBridge struct {
 	peerAddr *net.UDPAddr
 }
 
-func startUdpToTcpBridge(remoteTcpAddr string) (*udpToTcpBridge, error) {
-	validatedAddr, err := validateWgTcpBridgeAddr(remoteTcpAddr)
+// Dial connects to the phone's bridge at remoteTcpAddr.
+func Dial(remoteTcpAddr string) (*Client, error) {
+	validatedAddr, err := ValidateAddr(remoteTcpAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +64,7 @@ func startUdpToTcpBridge(remoteTcpAddr string) (*udpToTcpBridge, error) {
 	if err != nil {
 		return nil, fmt.Errorf("local bridge udp listen: %w", err)
 	}
-	b := &udpToTcpBridge{
+	b := &Client{
 		udpConn:    udpConn,
 		localAddr:  udpConn.LocalAddr().String(),
 		remoteAddr: validatedAddr,
@@ -83,14 +86,14 @@ func startUdpToTcpBridge(remoteTcpAddr string) (*udpToTcpBridge, error) {
 	return b, nil
 }
 
-func (b *udpToTcpBridge) LocalEndpoint() string {
+func (b *Client) LocalEndpoint() string {
 	if b == nil {
 		return ""
 	}
 	return b.localAddr
 }
 
-func (b *udpToTcpBridge) Close() {
+func (b *Client) Close() {
 	if b == nil || b.closed.Swap(true) {
 		return
 	}
@@ -103,7 +106,7 @@ func (b *udpToTcpBridge) Close() {
 	b.mu.Unlock()
 }
 
-func (b *udpToTcpBridge) ensureTcp() (net.Conn, error) {
+func (b *Client) ensureTcp() (net.Conn, error) {
 	b.mu.Lock()
 	c := b.tcpConn
 	b.mu.Unlock()
@@ -133,7 +136,7 @@ func (b *udpToTcpBridge) ensureTcp() (net.Conn, error) {
 	return conn, nil
 }
 
-func (b *udpToTcpBridge) dropTcp(bad net.Conn) {
+func (b *Client) dropTcp(bad net.Conn) {
 	b.mu.Lock()
 	if b.tcpConn == bad {
 		b.tcpConn = nil
@@ -144,7 +147,7 @@ func (b *udpToTcpBridge) dropTcp(bad net.Conn) {
 	}
 }
 
-func (b *udpToTcpBridge) pumpUdpToTcp() {
+func (b *Client) pumpUdpToTcp() {
 	buf := make([]byte, 65536)
 	frame := make([]byte, 2+65536)
 	for !b.closed.Load() {
@@ -171,7 +174,7 @@ func (b *udpToTcpBridge) pumpUdpToTcp() {
 	}
 }
 
-func (b *udpToTcpBridge) pumpTcpToUdp() {
+func (b *Client) pumpTcpToUdp() {
 	var hdr [2]byte
 	buf := make([]byte, 65536)
 	for !b.closed.Load() {
@@ -200,30 +203,4 @@ func (b *udpToTcpBridge) pumpTcpToUdp() {
 			_, _ = b.udpConn.WriteToUDP(buf[:n], peer)
 		}
 	}
-}
-
-func replaceIpcEndpoint(ipcConfig, newEndpoint string) string {
-	var out strings.Builder
-	replaced := false
-	for _, line := range strings.Split(ipcConfig, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "endpoint=") {
-			out.WriteString("endpoint=")
-			out.WriteString(newEndpoint)
-			out.WriteByte('\n')
-			replaced = true
-		} else {
-			out.WriteString(trimmed)
-			out.WriteByte('\n')
-		}
-	}
-	if !replaced {
-		out.WriteString("endpoint=")
-		out.WriteString(newEndpoint)
-		out.WriteByte('\n')
-	}
-	return out.String()
 }

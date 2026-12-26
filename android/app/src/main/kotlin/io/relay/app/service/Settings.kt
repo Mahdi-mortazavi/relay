@@ -79,7 +79,7 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_INBOUND_FORWARDS, "")?.trim() ?: ""
         set(value) = prefs.edit().putString(KEY_INBOUND_FORWARDS, value.trim()).apply()
 
-    /** Expose loopback WireGuard-over-TCP bridge on 127.0.0.1:51821 for ADB forwarding. */
+    /** Let a PC in over a USB cable with debugging on. Loopback only, and only while a cable is in. */
     var adbBridgeEnabled: Boolean
         get() = prefs.getBoolean(KEY_ADB_BRIDGE, true)
         set(value) = prefs.edit().putBoolean(KEY_ADB_BRIDGE, value).apply()

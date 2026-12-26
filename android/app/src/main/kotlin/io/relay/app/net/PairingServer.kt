@@ -64,6 +64,11 @@ class PairingServer(
     private val newChallenge: () -> ByteArray = { TrustProof.newChallenge() },
     /** Where to listen, or null for every address. Loopback while [openDoor]'s caller has the LAN. */
     private val bindTo: InetAddress? = null,
+    /**
+     * Whether a PC may be on a USB cable right now. While it says no, a loopback
+     * connection can only be an app on this phone, and is closed unanswered.
+     */
+    private val cable: () -> Boolean = { true },
 ) {
     /** Everything a client needs, matching the `wg` block in qr-payload.schema.json. */
     data class Configuration(val host: String, val port: Int, val wg: WgParams)
@@ -110,7 +115,8 @@ class PairingServer(
                 // One connection per coroutine: approval blocks for up to a
                 // minute, and a second laptop has to be able to queue behind it
                 // rather than find a port that never answers.
-                launch { serve(client, client.inetAddress?.hostAddress) }
+                val from = client.inetAddress?.takeIf { !it.isLoopbackAddress || cable() }
+                launch { serve(client, from?.hostAddress) }
             }
         }
     }

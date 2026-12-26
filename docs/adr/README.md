@@ -17,3 +17,4 @@ Short, immutable records of significant decisions. New decision → new numbered
 | [0011](0011-automatic-route.md) | Choose the PC's route automatically, and keep choosing | Accepted |
 | [0012](0012-trusted-computers.md) | Trusted computers — remember a PC by a key it holds, not a name it types | Accepted |
 | [0013](0013-shizuku-lan-helper.md) | A helper under the shell's UID stands on the LAN when a VPN will not let Relay | Accepted |
+| [0014](0014-usb-cable-and-choosing-a-path.md) | A USB cable gets past a VPN, and Relay chooses the path by itself | Accepted |

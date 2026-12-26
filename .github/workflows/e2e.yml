@@ -183,6 +183,7 @@ jobs:
 
           $required = @(
             'TestTheAdapterComesUpAndCarriesRoutedTraffic',       # the adapter comes up and carries routed traffic
+            'TestTheTunnelRunsOverTheCableBridge',                # the USB cable's TCP bridge carries the tunnel
             'TestReadyIsWithheldWhenThePeerNeverAnswers',         # READY means a handshake, not merely an adapter
             'TestPeerPublicKeyIsThePeersNotTheDevices',           # an endpoint update names the peer, not the device
             'TestRoamRejectsWhatIsNotAnAddressAndPort',           # a beacon is untrusted input

@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.text.BidiFormatter
 import io.relay.app.R
+import io.relay.app.net.ClientGate
 
 /**
  * Asks the person to allow a computer, when they are not looking at the app.
@@ -36,7 +37,7 @@ object ApprovalNotice {
     private const val NOTIFICATION_ID = 3
 
     /** Shows the request, or does nothing if notifications are not granted. */
-    fun show(context: Context, address: String, name: String? = null) {
+    fun show(context: Context, address: String, name: String? = null, id: Long) {
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
@@ -50,6 +51,7 @@ object ApprovalNotice {
                 )
             }
 
+            val from = if (ClientGate.isLoopback(address)) context.getString(R.string.approve_from_cable) else address
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_shortcut_start)
                 .setContentTitle(context.getString(R.string.approval_title))
@@ -60,10 +62,10 @@ object ApprovalNotice {
                         context.getString(
                             R.string.approve_body_named,
                             BidiFormatter.getInstance().unicodeWrap(name),
-                            BidiFormatter.getInstance().unicodeWrap(address),
+                            BidiFormatter.getInstance().unicodeWrap(from),
                         )
                     } else {
-                        context.getString(R.string.approval_body, address)
+                        context.getString(R.string.approval_body, from)
                     },
                 )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -75,12 +77,12 @@ object ApprovalNotice {
                 .addAction(
                     0,
                     context.getString(R.string.approval_deny),
-                    answer(context, SharingService.ACTION_DENY_CLIENT, address, 1),
+                    answer(context, SharingService.ACTION_DENY_CLIENT, address, id, 1),
                 )
                 .addAction(
                     0,
                     context.getString(R.string.approval_allow),
-                    answer(context, SharingService.ACTION_ALLOW_CLIENT, address, 2),
+                    answer(context, SharingService.ACTION_ALLOW_CLIENT, address, id, 2),
                 )
                 .build()
 
@@ -104,13 +106,14 @@ object ApprovalNotice {
      * Distinct request codes, or Android would hand the second action the first
      * one's intent and both buttons would mean the same thing.
      */
-    private fun answer(context: Context, action: String, address: String, code: Int) =
+    private fun answer(context: Context, action: String, address: String, id: Long, code: Int) =
         PendingIntent.getService(
             context,
             code,
             Intent(context, SharingService::class.java)
                 .setAction(action)
-                .putExtra(SharingService.EXTRA_CLIENT_ADDRESS, address),
+                .putExtra(SharingService.EXTRA_CLIENT_ADDRESS, address)
+                .putExtra(SharingService.EXTRA_PROMPT_ID, id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 }

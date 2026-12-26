@@ -147,7 +147,7 @@ never reaches the PC, while its *broadcast* beacon, being link-scoped, bypasses
 the tunnel and arrives normally. `send()` reports success either way, and
 nothing is logged: the datagram simply goes the wrong way.
 
-There is no general app-level escape. Three were tried:
+Nothing the app does with its own LAN sockets escapes it. Three things were tried:
 
 | Attempt | Result |
 |---|---|
@@ -159,8 +159,11 @@ Under a VPN that takes the default route, Android 11 and 14 drop the *probe*
 before the app sees it, so no way of sending the answer helps. Measured in the
 device lab; `docs/vpn-compat.md` → "What Android does with a PC's packet".
 
-Escaping requires `CONNECTIVITY_USE_RESTRICTED_NETWORKS`, which is
-signature-level and not available to a normal app.
+Escaping on the LAN requires `CONNECTIVITY_USE_RESTRICTED_NETWORKS`, which is
+signature-level and not available to a normal app. The shell has it, and that is
+how two other ways in work without touching the VPN: a helper under the shell's
+UID ([ADR-0013](../docs/adr/0013-shizuku-lan-helper.md)), and a
+[USB cable](#over-a-usb-cable), which does not use the LAN at all.
 
 ### `blocked`: the one thing the phone can still say
 
@@ -222,7 +225,8 @@ Consequences a listener has to be built around:
   every fresh install — will **not** find a phone whose VPN captures it, however
   long it waits.
 - The QR and the eight-character code carry the address and need no discovery,
-  so they remain the paths that always work.
+  so they work where only discovery fails. Under a VPN that drops the PC's packets
+  they do not help either; the helper and the cable do.
 
 A responder that knows it is in this state SHOULD say so rather than present two
 digits that cannot be resolved; how the apps should surface it is not yet
@@ -523,6 +527,32 @@ between a stranger and your connection is the person holding the phone —
 unchanged from the design this replaces, and the reason the prompt shows the
 address and the code that was used.
 
+## Over a USB cable
+
+`adb forward` gives a PC a port of its own that ends at a loopback port on the
+phone. Nothing crosses the LAN, so a VPN or lockdown on the phone does not stop it
+([ADR-0014](../docs/adr/0014-usb-cable-and-choosing-a-path.md)).
+
+| On the phone, `127.0.0.1` only | |
+|---|---|
+| TCP `47655` | the pairing exchange, unchanged |
+| TCP `51821` | the tunnel: each WireGuard datagram as a 2-byte big-endian length and then its bytes, both ways |
+
+- The phone serves loopback only while sharing is on, a cable is plugged in, USB
+  debugging is on, and the person has not turned the cable off in Advanced. At any
+  other time it closes a loopback connection without a word.
+- The PC picks its own local ports and removes them when it is done.
+- The PC ignores `host`, `port` and `endpointPort` in the answer. They describe the
+  LAN; the tunnel goes to the PC's end of the `51821` forward.
+- The PC MUST NOT follow beacons to a new address while it is on the cable. They are
+  the same session on a path it left on purpose.
+- Two phones can be involved, one on the network and one on the cable. The PC tries
+  the cable by itself only if both give the same model name.
+
+The PC tries the network first. It turns to the cable by itself when the beacon says
+`blocked`, when the phone announces itself but the pairing port does not answer, or
+when the tunnel gets no handshake.
+
 ## Approval
 
 A pairing request is held, and the phone asks the person: *"Allow this computer
@@ -541,8 +571,11 @@ remembered decision on a network you have since left is a decision made on the
 wrong network, and an address is something anyone can hold for a moment.
 
 A **loopback** address (`127.0.0.0/8`, `::1`) is not remembered at all, not even
-for the session. A PC on an `adb forward` cable arrives from it, and so does
-every app on the phone, so each request from there asks again.
+for the session. A PC on a [USB cable](#over-a-usb-cable) arrives from it, and so
+does every app on the phone, so each request from there asks again. So that an app
+cannot keep a person tapping, after **3** loopback prompts in a row that nobody
+allowed, the phone refuses further ones without asking until sharing restarts. An
+Allow starts the count again, and a trusted computer is never counted.
 
 The one thing that *is* persisted is a [trusted computer](#trusted-computers)'s
 key, which a person put there on purpose and which, unlike an address or a name,
