@@ -1,0 +1,39 @@
+package io.relay.app.service
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/** Reads what the endpoint says about its peers and flows. Anything unreadable is an empty list. */
+object EndpointStats {
+
+    fun peers(raw: String): List<ConnectionRepository.PeerSummary> = runCatching {
+        Json.parseToJsonElement(raw).jsonArray.map { el ->
+            val obj = el.jsonObject
+            ConnectionRepository.PeerSummary(
+                publicKey = obj["publicKey"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                endpoint = obj["endpoint"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                lastHandshake = obj["lastHandshake"]?.jsonPrimitive?.longOrNull ?: 0L,
+                rxBytes = obj["rxBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
+                txBytes = obj["txBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun flows(raw: String): List<ConnectionRepository.FlowSummary> = runCatching {
+        Json.parseToJsonElement(raw).jsonArray.map { el ->
+            val obj = el.jsonObject
+            ConnectionRepository.FlowSummary(
+                id = obj["id"]?.jsonPrimitive?.longOrNull ?: 0L,
+                proto = obj["proto"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                client = obj["client"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                target = (obj["destination"] ?: obj["target"])?.jsonPrimitive?.contentOrNull.orEmpty(),
+                txBytes = (obj["bytesUp"] ?: obj["txBytes"])?.jsonPrimitive?.longOrNull ?: 0L,
+                rxBytes = (obj["bytesDown"] ?: obj["rxBytes"])?.jsonPrimitive?.longOrNull ?: 0L,
+            )
+        }
+    }.getOrDefault(emptyList())
+}

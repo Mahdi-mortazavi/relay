@@ -1,9 +1,5 @@
 package io.relay.app.service
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -12,10 +8,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import io.relay.app.MainActivity
-import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.ShouldRetarget
 import io.relay.app.core.UpdateCheck
@@ -77,6 +71,7 @@ import java.security.SecureRandom
 class SharingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val notification = SharingNotification(this)
     private val pairing = DirectPairingStrategy()
     private val settings by lazy { Settings(this) }
     private var beacon: Beacon? = null
@@ -172,7 +167,7 @@ class SharingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
+        notification.createChannel()
         // The list of computers the person said "Always allow" to. The pairing
         // server consults it, so it must be loaded before the first request
         // whichever of the activity and this service starts first.
@@ -193,12 +188,12 @@ class SharingService : Service() {
             // transferring data; the widget push is what 2.2 added.
             var shown: String? = null
             ConnectionRepository.state.collectLatest { state ->
-                val signature = visibleSignature(state)
+                val signature = notification.visibleSignature(state)
                 if (signature == shown) return@collectLatest
                 shown = signature
 
                 if (state !is ConnectionState.Idle) {
-                    notificationManager.notify(NOTIFICATION_ID, buildNotification(state))
+                    notification.post(state)
                 }
                 // The widget lives in the launcher's process and cannot watch a
                 // flow, so it has to be pushed. Idle is included deliberately:
@@ -306,7 +301,7 @@ class SharingService : Service() {
             0
         }
         ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, buildNotification(ConnectionRepository.state.value), type,
+            this, SharingNotification.ID, notification.build(ConnectionRepository.state.value), type,
         )
     }
 
@@ -900,7 +895,7 @@ class SharingService : Service() {
                 delay(PEER_POLL_MS)
                 tendCable(forwarder)
                 val nowSec = System.currentTimeMillis() / 1000
-                val peers = parsePeerSummaries(forwarder.peersStatsJson()).map { peer ->
+                val peers = EndpointStats.peers(forwarder.peersStatsJson()).map { peer ->
                     // The helper's PCs all reach the endpoint from loopback.
                     val port = peer.endpoint.removePrefix("127.0.0.1:").toIntOrNull()
                     val pc = port?.let { lan?.pcBehind(it) }
@@ -971,7 +966,7 @@ class SharingService : Service() {
                     )
                 }
 
-                val flows = parseFlowSummaries(forwarder.activeFlowsJson())
+                val flows = EndpointStats.flows(forwarder.activeFlowsJson())
                 ConnectionRepository.setTelemetry(
                     ConnectionRepository.LiveTelemetry(
                         peers = peers,
@@ -995,33 +990,6 @@ class SharingService : Service() {
             }
         }
     }
-
-    private fun parsePeerSummaries(raw: String): List<ConnectionRepository.PeerSummary> = runCatching {
-        Json.parseToJsonElement(raw).jsonArray.map { el ->
-            val obj = el.jsonObject
-            ConnectionRepository.PeerSummary(
-                publicKey = obj["publicKey"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                endpoint = obj["endpoint"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                lastHandshake = obj["lastHandshake"]?.jsonPrimitive?.longOrNull ?: 0L,
-                rxBytes = obj["rxBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
-                txBytes = obj["txBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
-            )
-        }
-    }.getOrDefault(emptyList())
-
-    private fun parseFlowSummaries(raw: String): List<ConnectionRepository.FlowSummary> = runCatching {
-        Json.parseToJsonElement(raw).jsonArray.map { el ->
-            val obj = el.jsonObject
-            ConnectionRepository.FlowSummary(
-                id = obj["id"]?.jsonPrimitive?.longOrNull ?: 0L,
-                proto = obj["proto"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                client = obj["client"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                target = (obj["destination"] ?: obj["target"])?.jsonPrimitive?.contentOrNull.orEmpty(),
-                txBytes = (obj["bytesUp"] ?: obj["txBytes"])?.jsonPrimitive?.longOrNull ?: 0L,
-                rxBytes = (obj["bytesDown"] ?: obj["rxBytes"])?.jsonPrimitive?.longOrNull ?: 0L,
-            )
-        }
-    }.getOrDefault(emptyList())
 
     /**
      * Watches for the hotspot interface disappearing while sharing and drives
@@ -1368,72 +1336,6 @@ class SharingService : Service() {
         wakeLock = null
     }
 
-    // --- notification ---------------------------------------------------------
-
-    private val notificationManager: NotificationManager
-        get() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-    private fun createChannel() {
-        notificationManager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notification_channel),
-                NotificationManager.IMPORTANCE_LOW,
-            )
-        )
-    }
-
-    /**
-     * Everything the notification and the widget can actually display, and
-     * nothing else. Two states with the same signature look identical on
-     * screen, so redrawing between them is work with no observer.
-     *
-     * Deliberately excludes bytesUp and bytesDown: they change every second and
-     * neither surface shows them.
-     */
-    private fun visibleSignature(state: ConnectionState): String = when (state) {
-        is ConnectionState.Idle -> "idle"
-        is ConnectionState.Preparing -> "preparing"
-        is ConnectionState.Advertising -> "advertising:${state.shortCode}:${state.reconnecting}"
-        is ConnectionState.Connected ->
-            "connected:${state.shortCode}:${state.clientCount}:${state.reconnecting}"
-        is ConnectionState.Error -> "error:${state.code}"
-    }
-
-    private fun buildNotification(state: ConnectionState): Notification {
-        val text = when (state) {
-            is ConnectionState.Idle, ConnectionState.Preparing -> getString(R.string.notification_starting)
-            is ConnectionState.Advertising ->
-                if (state.reconnecting) getString(R.string.notification_reconnecting)
-                else getString(R.string.notification_waiting)
-            is ConnectionState.Connected ->
-                if (state.reconnecting) getString(R.string.notification_reconnecting)
-                else resources.getQuantityString(
-                    R.plurals.notification_connected, state.clientCount, state.clientCount,
-                )
-            is ConnectionState.Error -> getString(R.string.notification_error)
-        }
-        val openApp = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val stop = PendingIntent.getService(
-            this, 1,
-            Intent(this, SharingService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(text)
-            .setContentIntent(openApp)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .addAction(0, getString(R.string.action_stop), stop)
-            .build()
-    }
-
     companion object {
         const val ACTION_START = "io.relay.app.action.START"
         const val ACTION_START_WIFI_DIRECT = "io.relay.app.action.START_WIFI_DIRECT"
@@ -1445,8 +1347,6 @@ class SharingService : Service() {
         const val ACTION_DENY_CLIENT = "io.relay.app.action.DENY_CLIENT"
         const val EXTRA_CLIENT_ADDRESS = "io.relay.app.extra.CLIENT_ADDRESS"
         const val EXTRA_PROMPT_ID = "io.relay.app.extra.PROMPT_ID"
-        const val CHANNEL_ID = "sharing"
-        const val NOTIFICATION_ID = 1
         const val HOTSPOT_POLL_MS = 2000L
         const val PEER_POLL_MS = 1000L
 
