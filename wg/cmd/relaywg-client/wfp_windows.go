@@ -490,7 +490,7 @@ func enableLeakProtection(opts leakOptions) (func(), error) {
 func clearPersistentKillSwitch() error {
 	engine, err := openWfpEngine("Relay", "Relay clear persistent kill-switch", 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errNoFilterEngine, err)
 	}
 	defer procFwpmEngineClose0.Call(engine)
 

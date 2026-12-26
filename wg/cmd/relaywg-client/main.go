@@ -318,8 +318,11 @@ func run(cfg runConfig) error {
 	if !cfg.blockLeaks {
 		// A lockdown an earlier crash left behind only permits an adapter that is
 		// gone. Unless it is cleared this tunnel handshakes and carries nothing.
-		if err := clearPersistentKillSwitch(); err != nil {
-			fmt.Fprintf(os.Stderr, "could not clear an earlier kill switch: %v\n", err)
+		if err := clearPersistentKillSwitch(); errors.Is(err, errNoFilterEngine) {
+			// Then no filter is in force either.
+			fmt.Fprintf(os.Stderr, "could not look for an earlier kill switch: %v\n", err)
+		} else if err != nil {
+			return fmt.Errorf("clearing an earlier kill switch: %w", err)
 		}
 	}
 
@@ -686,6 +689,9 @@ func emitTunnelStats(dev *device.Device, channel io.Writer, done <-chan struct{}
 		}
 	}
 }
+
+// errNoFilterEngine is Windows' filtering service not answering at all.
+var errNoFilterEngine = errors.New("the Windows filter engine is not available")
 
 // withResolverRoutes adds a host route for each resolver. Without it an excluded
 // prefix that contains the resolver sends its queries to the physical adapter,
