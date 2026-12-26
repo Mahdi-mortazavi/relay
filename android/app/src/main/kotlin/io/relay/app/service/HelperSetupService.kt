@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -21,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import androidx.core.app.ServiceCompat
+import io.relay.app.MainActivity
 import io.relay.app.R
 import io.relay.app.net.lan.HelperSetup
 import io.relay.app.net.lan.HelperSetup.Step
@@ -256,7 +258,7 @@ class HelperSetupService : Service() {
         if (step != Step.CODE && step != Step.WRONG_CODE) {
             // Not on those two: leaving Android's screen closes it, and the code with it.
             builder.setContentIntent(
-                PendingIntent.getActivity(this, 0, settingsFor(step), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
+                PendingIntent.getActivity(this, 0, screenFor(step), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
             )
         }
         if (step == Step.READY) return builder.setAutoCancel(true).build()
@@ -273,6 +275,19 @@ class HelperSetupService : Service() {
         }
         val stop = PendingIntent.getService(this, 2, intent(this, ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return builder.setOngoing(true).addAction(0, getString(R.string.phone_start_cancel), stop).build()
+    }
+
+    /**
+     * [settingsFor], naming the one screen that opens. A notification hands its intent to
+     * the system to send later, and one without a name could be answered by any app that
+     * claims the action. Relay itself where the phone has no such screen.
+     */
+    private fun screenFor(step: Step): Intent {
+        val settings = settingsFor(step)
+        val screen = packageManager.resolveActivity(settings, PackageManager.MATCH_SYSTEM_ONLY)?.activityInfo
+            ?: return Intent(this, MainActivity::class.java)
+        settings.setClassName(screen.packageName, screen.name)
+        return settings
     }
 
     companion object {
