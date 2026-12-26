@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Relay under a VPN that captures it, with and without the LAN helper (ADR-0013).
+# Relay under a VPN that captures it: alone, with the LAN helper (ADR-0013), and
+# over a USB cable (ADR-0014).
 #
 # Everything is the real thing: Shizuku's own server, started by adb as the
 # shell's UID the way a person starts it; a VpnService that takes every route;
@@ -37,7 +38,10 @@ fetch https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13
   "${WORK}/shizuku.apk" 6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f &
 fetch https://github.com/HmnDev-Tech/shevery/releases/download/15.0.r1190/shevery-v15.0.r1190-release.apk \
   "${WORK}/shevery.apk" 41bd41104bf8abc7eb7231ae1aa7eabceaf8b639a4eb1282dba526dd553f0060 &
+dotnet build windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release -v q > "${OUT}/cable-build.log" 2>&1 &
+CABLE_BUILD=$!
 ( cd wg && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "${WORK}/vpnlab" ./cmd/vpnlab ) || exit 1
+wait "$CABLE_BUILD" || { cat "${OUT}/cable-build.log"; fail "the PC's half of the cable would not build"; }
 wait
 adb push "${WORK}/vpnlab" "$LAB" >/dev/null
 adb shell chmod 755 "$LAB"
@@ -76,7 +80,7 @@ session() {
   # Its process dying mid-session, as when Shizuku is stopped. Relay looks every
   # two seconds, and the PC has to find its own ports back.
   if [ -n "${KILL_HELPER:-}" ]; then adb shell pkill -f "${PKG}:lan"; sleep 7; fi
-  timeout 70 "$@" > "$said" 2>&1
+  timeout "${LIMIT:-70}" "$@" > "$said" 2>&1
   tr -d '\r' < "$said" | sed 's/^/the PC: /'
   adb shell ps -A -o USER,PID,NAME | grep "${PKG}:lan" | sed 's/^/helper process: /'
   adb shell run-as "$PKG" touch "${EVIDENCE}/host-done"
@@ -85,7 +89,7 @@ session() {
   grep -q "$want" "$said" || fail "$label: the PC should have ended in '$want'"
   if [ "$want" = "ANSWERED THROUGH THE VPN" ]; then
     vpn SEEN | grep -q '>203\.0\.113\.7:7007 ' || fail "$label: what the PC sent did not enter the VPN"
-    grep -q '^beacon: .*"port":51822' "$said" || fail "$label: the helper did not answer the PC's probe"
+    [ "$helper" = false ] || grep -q '^beacon: .*"port":51822' "$said" || fail "$label: the helper did not answer the PC's probe"
   fi
   # daemon(false): it must not outlive the session it served.
   sleep 1
@@ -93,6 +97,27 @@ session() {
 }
 
 OK="ANSWERED THROUGH THE VPN"
+
+# The PC in one session with the phone: turned away on the network, then in over
+# the cable, with the Windows app's own code on the real adb server.
+from_cable() {
+  "${WORK}/vpnlab" pc 127.0.0.1 | sed 's/^/network: /'
+  RELAY_CABLE_PC="${WORK}/vpnlab" RELAY_CABLE_LOG="${WORK}/cable" \
+    dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release --no-build \
+    --filter Category=Cable --logger "console;verbosity=normal"
+  sed 's/^/cable: /' "${WORK}/cable"
+}
+cable() {
+  local label="$1, USB cable" case
+  rm -f "${WORK}/cable"
+  export -f from_cable; export WORK
+  LIMIT=120 session "$label" false "$OK" bash -c from_cable
+  grep -q '^network: NOT PAIRED' "${WORK}/pc" || fail "$label: the network should not have let the PC in"
+  # By name: a filter that matches nothing is also a pass.
+  for case in ThePcGetsInOverTheCableAndLeavesNoForwardBehind WithTheCableOutThePhoneServesNobodyOnLoopback; do
+    grep -q "Passed Relay.E2E.Tests.CableTests.${case}" "${WORK}/pc" || fail "$label: ${case} did not pass"
+  done
+}
 
 # The link the host can reach, as in vpn-reply-path.sh.
 adb shell svc wifi disable
@@ -132,11 +157,13 @@ grep -q 'at port 51820' "${WORK}/pc" || fail "Relay did not take its ports back 
 must up UP --es shape full; sleep 2
 session "full tunnel" false "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
 session "full tunnel" true "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+cable "full tunnel"
 must down DOWN
 adb shell dpm set-device-owner "${VPN}/io.relay.app.testvpn.TestVpnAdmin"
 must lockdown LOCKDOWN; sleep 3
 session "lockdown" false "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
 session "lockdown" true "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+cable "lockdown"
 echo "::endgroup::"
 
 echo "::group::A tethered link, under the same lockdown"

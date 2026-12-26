@@ -251,6 +251,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # The host half of the USB cable tests is the Windows app's own code.
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
       # The host half of the VPN tests is a small Go program (wg/cmd/vpnlab).
       - name: Set up Go
         uses: actions/setup-go@v7

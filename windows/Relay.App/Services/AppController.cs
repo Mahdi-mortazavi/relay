@@ -36,6 +36,10 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     private readonly PersistentLockdown _lockdown = new(
         PersistentKillSwitchMarkerPath,
         () => ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath));
+    private readonly AdbCable _cable = new();
+
+    /// <summary>The open cable, from pairing until the session ends. Swapped atomically, so it is closed once.</summary>
+    private AdbCable.Link? _cableLink;
     private readonly object _gate = new();
     private readonly object _sessionLock = new(); // serializes all _session IO
     private CancellationTokenSource? _supervisor;
@@ -67,6 +71,32 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// offering the feature, because it is acted on.
     /// </summary>
     public bool LeakProtectionUnavailable => _tunnel.LeakProtectionUnavailable;
+
+    /// <summary>True while a tunnel the phone never answered is being tried again over the USB cable.</summary>
+    public bool TryingCable { get; private set; }
+
+    /// <summary>
+    /// Opens the USB cable (ADR-0014). With <paramref name="model"/>, only to a
+    /// phone of that name. The cable is closed when the session ends; a caller that
+    /// starts no session closes it.
+    /// </summary>
+    public async Task<AdbCable.Result> OpenCableAsync(string? model = null)
+    {
+        await CloseCableAsync();
+        var result = await Task.Run(() => _cable.Open(model));
+        LocalLog.Add(result.Link is { } link
+            ? $"USB cable ready to {link.Model ?? "a phone"}"
+            : $"USB cable not usable: {result.ErrorCode}");
+        Volatile.Write(ref _cableLink, result.Link);
+        return result;
+    }
+
+    /// <summary>Removes the forwards this app made, if any.</summary>
+    public Task CloseCableAsync()
+    {
+        var link = Interlocked.Exchange(ref _cableLink, null);
+        return link is null ? Task.CompletedTask : Task.Run(() => _cable.Close(link));
+    }
 
     private enum Probe { Ok, Refused, Unreachable }
 
@@ -187,6 +217,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     public async Task DisconnectAsync()
     {
         StopSupervisor();
+        await CloseCableAsync();
 
         // Full Mode first: if a tunnel is up, that is what "connected" meant,
         // and no proxy was ever applied to roll back.
@@ -274,12 +305,18 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (!Dispatch("start", payload)) return;
 
-        var useAdbBridge = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
+        var overCable = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
             || payload.Host == "127.0.0.1";
-        var tcpBridge = useAdbBridge ? ClientPreferences.DefaultAdbTcpEndpoint : null;
-        if (useAdbBridge)
+        if (overCable)
         {
-            LocalLog.Add($"Full Mode (ADB USB bridge): dialling {tcpBridge}");
+            // Already open when the code or the button led here; not when a QR did.
+            if (Volatile.Read(ref _cableLink) is null &&
+                (await OpenCableAsync()).ErrorCode is { } reason)
+            {
+                Fail(reason);
+                return;
+            }
+            LocalLog.Add("Full Mode: over the USB cable");
         }
         else if (string.Equals(payload.Transport, QrPayload.TransportWifiDirect, StringComparison.OrdinalIgnoreCase))
         {
@@ -293,13 +330,29 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         WgTunnelSession.Result started;
         try
         {
-            started = await TunnelConnectLocked(payload.Wg, payload.Host, tcpBridge);
+            started = await TunnelConnectLocked(payload.Wg, payload.Host, overCable ? Volatile.Read(ref _cableLink)?.TunnelEndpoint : null);
+
+            // The keys are good and the network is what failed, so the same keys go
+            // over the cable: the phone does not have to ask again.
+            if (started.ErrorCode == "ERR_WG_NO_HANDSHAKE" && !overCable && payload.Name is { } name &&
+                (await OpenCableAsync(name)).Link is { } link && StateName == "Preparing")
+            {
+                LocalLog.Add("No answer over the network; trying the USB cable");
+                payload = payload with { Host = "127.0.0.1", Transport = QrPayload.TransportAdb };
+                lock (_gate) { if (StateName == "Preparing") Payload = payload; }
+                SetTryingCable(true);
+                started = await TunnelConnectLocked(payload.Wg!, payload.Host, link.TunnelEndpoint);
+            }
         }
         catch (Exception ex)
         {
             LocalLog.Add($"Tunnel start threw: {ex.Message}");
             Fail("ERR_WG_START_FAILED");
             return;
+        }
+        finally
+        {
+            SetTryingCable(false);
         }
         if (!started.Ok)
         {
@@ -314,6 +367,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         if (!Dispatch("ready"))
         {
             try { await TunnelDisconnectLocked(); } catch { }
+            await CloseCableAsync();
             return;
         }
         // And then say so. The state machine's Connected is what the whole UI is
@@ -331,6 +385,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         if (!Dispatch("clientConnected"))
         {
             try { await TunnelDisconnectLocked(); } catch { }
+            await CloseCableAsync();
             return;
         }
         LocalLog.Add("Connected (Full Mode)");
@@ -391,7 +446,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                 while (!watch.IsCancellationRequested)
                 {
                     await Task.Delay(TunnelWatchInterval, watch.Token).ConfigureAwait(false);
-                    if (_tunnel.IsRunning) continue;
+                    if (_tunnel.IsRunning)
+                    {
+                        if (Volatile.Read(ref _cableLink) is { } link && _cable.Restore(link))
+                            LocalLog.Add("The USB cable is back; its port is open again");
+                        continue;
+                    }
                     LocalLog.Add("The tunnel stopped — the phone is no longer answering");
                     Fail("ERR_CONNECTION_LOST");
                     return;
@@ -427,6 +487,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     {
         if (StateName != "Connected" || Payload is null) return;
         if (Payload.Host == host && Payload.Port == port) return;
+        // On the cable on purpose: the phone's beacons describe the network it left.
+        if (Payload.Transport == QrPayload.TransportAdb) return;
 
         var from = $"{Payload.Host}:{Payload.Port}";
         bool moved;
@@ -635,6 +697,13 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
     }
 
+    private void SetTryingCable(bool trying)
+    {
+        if (TryingCable == trying) return;
+        TryingCable = trying;
+        StateChanged?.Invoke();
+    }
+
     private void SetReconnecting(bool active)
     {
         lock (_gate) Reconnecting = active;
@@ -643,6 +712,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
     private void Fail(string code)
     {
+        _ = CloseCableAsync();
         lock (_gate)
         {
             Reconnecting = false;

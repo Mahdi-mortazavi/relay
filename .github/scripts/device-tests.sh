@@ -69,9 +69,9 @@ echo "::group::What a VPN does to Relay's answers"
 .github/scripts/vpn-reply-path.sh "$OUT"
 echo "::endgroup::"
 
-# The same VPN, with Relay itself and a real Shizuku server. Also its own verdict:
+# The same VPN, with Relay itself, a real Shizuku server and the USB cable. Also its own verdict:
 # every session in it, including the ones that must fail, is named there.
-echo "Relay's LAN helper under a VPN"
+echo "Relay's LAN helper and USB cable under a VPN"
 .github/scripts/shizuku-e2e.sh "$OUT"
 
 echo "::group::Instrumented tests"

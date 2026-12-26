@@ -56,6 +56,9 @@ public sealed partial class MainWindow : Window
     private enum InputMode { None, Scanning, Code, Pairing }
     private InputMode _mode = InputMode.None;
     private string? _localError;
+
+    /// <summary>Why the USB cable could not stand in, said under an error about the network.</summary>
+    private string? _cableError;
     private long _shownAtTick;
     private FrameworkElement? _visiblePanel;
     private string? _errorAction;
@@ -1061,7 +1064,9 @@ public sealed partial class MainWindow : Window
                 QrPayload.TransportWifiDirect => "LinkWifiDirect",
                 _ => _discovery.LinkStringKeyFor(payload.Host),
             };
-            ConnectedDetailText.Text = link is null
+            ConnectedDetailText.Text = payload.Transport == QrPayload.TransportAdb
+                ? Strings.Get("LinkAdb") // its address is this PC's own
+                : link is null
                 ? $"{payload.Host}:{payload.Port}"
                 : $"{payload.Host}:{payload.Port} · {Strings.Get(link)}";
             var features = new List<string>();
@@ -1094,6 +1099,16 @@ public sealed partial class MainWindow : Window
             // to its first keyframe, which reads as a stutter every time an
             // unrelated state notification arrives.
             SetPulsing(!reconnecting);
+        }
+        if (_controller.TryingCable)
+        {
+            BusyText.Text = Strings.Get("BusyCable");
+            BusyDetailText.Text = Strings.Get("BusyCableAgain");
+        }
+        else if (state == "Preparing")
+        {
+            BusyText.Text = Strings.Get("BusyConnecting");
+            BusyDetailText.Text = Strings.Get("BusyDetail");
         }
         if (state == "Error") ApplyError(_controller.ErrorCode ?? string.Empty);
 
@@ -1152,7 +1167,19 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void ApplyError(string code)
     {
-        var (title, body, primary) = code switch
+        var (title, body, primary) = ErrorWords(code);
+        _errorAction = primary;
+        ErrorTitle.Text = Strings.Get(title);
+        ErrorText.Text = _localError is not null && _cableError is { } cable
+            ? $"{Strings.Get(body)}\n\n{Strings.Format("CableTriedToo", Strings.Get(ErrorWords(cable).Body))}"
+            : Strings.Get(body);
+        ErrorPrimaryButton.Content = primary is null ? string.Empty : Strings.Get(primary);
+        ErrorPrimaryButton.Visibility = Show(primary is not null);
+        ErrorDismissButton.Content = Strings.Get("Dismiss");
+        Announce(ErrorTitle);
+    }
+
+    private static (string Title, string Body, string? Primary) ErrorWords(string code) => code switch
         {
             "ERR_QR_NEWER_VERSION" => ("ErrTitleCode", "ErrQrNewer", (string?)null),
             "ERR_QR_INVALID" => ("ErrTitleCode", "ErrQrInvalid", "ScanQr"),
@@ -1182,6 +1209,19 @@ public sealed partial class MainWindow : Window
             // being fixed — so a retry that works is the confirmation.
             "ERR_PHONE_REPLIES_BLOCKED" =>
                 ("ErrTitlePhoneBlocked", "ErrPhoneRepliesBlocked", "TryAgain"),
+            // Seen on the network and not reached there: the usual VPN case, which
+            // "make sure you are on the same Wi-Fi" sent people the wrong way on.
+            "ERR_PHONE_SEEN_NOT_REACHED" =>
+                ("ErrTitlePhoneBlocked", "ErrPhoneSeenNotReached", "TryAgain"),
+            // The USB cable (ADR-0014).
+            "ERR_USB_NO_ADB" => ("ErrTitleUsb", "ErrUsbNoAdb", "TryAgain"),
+            "ERR_USB_NO_PHONE" => ("ErrTitleUsb", "ErrUsbNoPhone", "TryAgain"),
+            "ERR_USB_UNAUTHORIZED" => ("ErrTitleUsb", "ErrUsbUnauthorized", "TryAgain"),
+            "ERR_USB_MANY_PHONES" => ("ErrTitleUsb", "ErrUsbManyPhones", "TryAgain"),
+            "ERR_USB_OTHER_PHONE" => ("ErrTitleUsb", "ErrUsbOtherPhone", "TryAgain"),
+            "ERR_USB_FORWARD_FAILED" => ("ErrTitleUsb", "ErrUsbForwardFailed", "TryAgain"),
+            "ERR_USB_NOT_SHARING" => ("ErrTitleUsb", "ErrUsbNotSharing", "TryAgain"),
+            "ERR_USB_DENIED" => ("ErrTitlePairing", "ErrUsbDenied", "TryAgain"),
             "ERR_PAIRING_DENIED" => ("ErrTitlePairing", "ErrPairingDenied", "EnterCode"),
             "ERR_PAIRING_VERSION" => ("ErrTitlePairing", "ErrPairingVersion", "ScanQr"),
             "ERR_WG_ALREADY_RUNNING" => ("ErrTitleTunnel", "ErrWgAlreadyRunning", "Disconnect"),
@@ -1192,15 +1232,6 @@ public sealed partial class MainWindow : Window
             // Relay no longer touches (P-02).
             _ => ("ErrTitleGeneric", "ErrGeneric", "TryAgain"),
         };
-
-        _errorAction = primary;
-        ErrorTitle.Text = Strings.Get(title);
-        ErrorText.Text = Strings.Get(body);
-        ErrorPrimaryButton.Content = primary is null ? string.Empty : Strings.Get(primary);
-        ErrorPrimaryButton.Visibility = Show(primary is not null);
-        ErrorDismissButton.Content = Strings.Get("Dismiss");
-        Announce(ErrorTitle);
-    }
 
     /// <summary>
     /// Tells Narrator a live region changed. Nothing announced a state
@@ -1829,22 +1860,31 @@ public sealed partial class MainWindow : Window
         // the phone is showing now", which is *wrong here* and sends someone to
         // re-scan a code that was never the problem.
         //
+        // The cable does not use the network, so it is tried first.
+        //
         // Said, not enforced: the beacon refreshes once a second, so a person
         // who turns the setting off and clicks again gets straight through, and
         // that retry is its own confirmation that the fix worked.
-        if (device.RepliesBlocked)
-        {
-            ShowLocalError("ERR_PHONE_REPLIES_BLOCKED");
-            return;
-        }
-
         _connecting = true;
         _localError = null;
         _lastAttempt = () => RetryPhoneAsync(device);
         try
         {
+            if (device.RepliesBlocked)
+            {
+                await ConnectByCableAsync(device, "ERR_PHONE_REPLIES_BLOCKED");
+                return;
+            }
+
             var payload = await PairAsync(device.Host, device.PairingPort!.Value, device.Name);
-            if (payload is null) return; // PairAsync surfaced the reason
+            if (payload is null)
+            {
+                // PairAsync surfaced the reason. When it is silence from a phone that
+                // still announces itself, something on the phone eats what this PC sends.
+                if (_localError == "ERR_HOST_UNREACHABLE" && _discovery.Devices.Any(d => d.Code == device.Code))
+                    await ConnectByCableAsync(device, "ERR_PHONE_SEEN_NOT_REACHED");
+                return;
+            }
             await _controller.ConnectAsync(payload);
 
             // After, not before: connecting passes through states that are not
@@ -1916,11 +1956,10 @@ public sealed partial class MainWindow : Window
     {
         if (_connecting) return;
         _connecting = true;
-        _localError = null;
-        _lastAttempt = ConnectViaAdbAsync;
+        _lastAttempt = () => ConnectByCableAsync();
         try
         {
-            await ConnectViaAdbAsync();
+            await ConnectByCableAsync();
         }
         finally
         {
@@ -1928,10 +1967,38 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async Task ConnectViaAdbAsync()
+    /// <summary>
+    /// Pairs and connects over the USB cable (ADR-0014).
+    ///
+    /// With a <paramref name="wanted"/> phone this is the way round a network that
+    /// failed: only that phone will do, and if the cable is no help the error is
+    /// <paramref name="networkError"/>, with what the cable needs under it.
+    /// </summary>
+    private async Task ConnectByCableAsync(LanDiscovery.Device? wanted = null, string? networkError = null)
     {
-        var payload = await PairAsync("127.0.0.1", PairingDefaultPort, null, forceTransport: QrPayload.TransportAdb);
-        if (payload is not null) await _controller.ConnectAsync(payload);
+        _localError = null;
+        BusyText.Text = Strings.Get("BusyCable");
+        BusyDetailText.Text = Strings.Get("BusyCableDetail");
+        _mode = InputMode.Pairing;
+        Render();
+
+        // A phone that gave no name cannot be told from another one on the cable.
+        var opened = wanted is { Name: not { Length: > 0 } }
+            ? new AdbCable.Result(null, "ERR_USB_OTHER_PHONE")
+            : await _controller.OpenCableAsync(wanted?.Name);
+        if (opened.Link is not { } link)
+        {
+            ShowLocalError(networkError ?? opened.ErrorCode!, networkError is null ? null : opened.ErrorCode);
+            return;
+        }
+        var name = wanted?.Name ?? link.Model?.Replace('_', ' ');
+        var payload = await PairAsync("127.0.0.1", link.PairingPort, name, forceTransport: QrPayload.TransportAdb);
+        if (payload is null)
+        {
+            await _controller.CloseCableAsync();
+            return;
+        }
+        await _controller.ConnectAsync(payload);
     }
 
     /// <summary>Where a phone offers configurations (/shared/pairing-beacon.md).</summary>
@@ -1961,6 +2028,9 @@ public sealed partial class MainWindow : Window
             new PairingClient(identity: DeviceIdentity.ForThisPc)
                 .Fetch(host, pairingPort, Environment.MachineName));
 
+        // Cancelled while the phone was asking.
+        if (_mode != InputMode.Pairing) return null;
+
         // Both lines, not just the headline: leaving the pairing detail behind
         // put "Tap Allow on your phone" under "Setting up the connection", which
         // is an instruction for a prompt that has already been answered.
@@ -1970,7 +2040,15 @@ public sealed partial class MainWindow : Window
 
         if (!result.Ok)
         {
-            ShowLocalError(result.ErrorCode ?? "ERR_HOST_UNREACHABLE");
+            var code = result.ErrorCode ?? "ERR_HOST_UNREACHABLE";
+            ShowLocalError(forceTransport != QrPayload.TransportAdb ? code : code switch
+            {
+                // adb takes the connection itself, so a phone that does not serve the
+                // cable shows up as a line that closes, not as one that does not open.
+                "ERR_HOST_UNREACHABLE" => "ERR_USB_NOT_SHARING",
+                "ERR_PAIRING_DENIED" => "ERR_USB_DENIED",
+                _ => code,
+            });
             return null;
         }
 
@@ -2202,9 +2280,10 @@ public sealed partial class MainWindow : Window
         Render();
     }
 
-    private void ShowLocalError(string code)
+    private void ShowLocalError(string code, string? cableError = null)
     {
         _localError = code;
+        _cableError = cableError;
         _mode = InputMode.None;
         Render();
     }

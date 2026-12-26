@@ -8,8 +8,6 @@ namespace Relay.Core;
 /// </summary>
 public sealed record ClientPreferences
 {
-    public const string DefaultAdbTcpEndpoint = "127.0.0.1:51821";
-    public const int DefaultAdbPairingPort = 47655;
 
     [JsonPropertyName("enableIpv6Tunnel")]
     public bool EnableIpv6Tunnel { get; init; } = true;

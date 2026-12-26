@@ -450,7 +450,20 @@ func medianConnectTime(t *testing.T, address string) time.Duration {
 	return times[len(times)/2]
 }
 
+// The median of several, because one sample lasts about 10 ms: a single pause of
+// the runner took one from 892 to 283 MB/s in code that had not changed.
 func localThroughput(t *testing.T, address string) float64 {
+	t.Helper()
+
+	samples := make([]float64, 9)
+	for i := range samples {
+		samples[i] = throughputOnce(t, address)
+	}
+	sort.Float64s(samples)
+	return samples[len(samples)/2]
+}
+
+func throughputOnce(t *testing.T, address string) float64 {
 	t.Helper()
 
 	const size = 8 << 20
