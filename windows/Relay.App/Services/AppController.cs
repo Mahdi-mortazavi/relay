@@ -19,10 +19,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
     private readonly ProxySession _session = new(proxyStore, backupStore);
 
-    private static readonly string TunnelExecutablePath =
+    // Properties, not static fields: Instance above is built before any static field
+    // below it is set, so as fields both of these reached the session as null.
+    private static string TunnelExecutablePath =>
         Path.Combine(AppContext.BaseDirectory, "relaywg-client.exe");
 
-    private static readonly string PersistentKillSwitchMarkerPath = Path.Combine(
+    private static string PersistentKillSwitchMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Relay",
         "persistent-killswitch.armed");

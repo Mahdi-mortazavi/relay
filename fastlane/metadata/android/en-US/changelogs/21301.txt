@@ -1,0 +1,1 @@
+Fixed on Windows: 2.13.0 could not connect at all. Update the PC app. The phone app is unchanged.
