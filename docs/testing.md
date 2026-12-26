@@ -16,6 +16,7 @@ already covered here.
 | Device | Android emulator, provisioned per run | The real APK on a real Android image: the golden journey, the foreground service, real relayed traffic | `e2e.yml` |
 | Cross-platform | Emulator + the Windows client's own code | The two platforms' shipping code talking to each other over `adb` | `e2e.yml` |
 | Windows app | `windows-latest` | The real installer: install → launch → restore → uninstall | `e2e.yml` |
+| Windows sessions | `windows-latest` | The published app connecting to the phone's own endpoint, carrying traffic and letting go of the machine | `e2e.yml` |
 | Install matrix | Emulators, Android 11 → 16 | That the *published* APK installs, on the Android versions people run, including over a previous release | `install-matrix.yml` |
 
 ## Rung 1 — unit tests (`ci.yml`)
@@ -117,6 +118,25 @@ leaving a dead SOCKS proxy behind, which breaks every app on the machine, so
 that assertion is made after install, while idle, after `--restore-proxy`, and
 after uninstall.
 
+### Whole sessions (`e2e.yml` → `windows-sessions`)
+
+2.13.0 passed everything above and could not start one connection: the app was
+launched, the tunnel client was tested, and nothing had run the two together.
+`WindowsAppSessionTests` does. It drives the **published** app's own
+`AppController` with the settings a new user has, so the default route and the
+leak filters are on, through pairing, traffic both ways, names, counters,
+disconnect, reconnect, cancel, a phone that dies and comes back, both kill
+switches, a closed local network and the settings 2.12 leaves. Each test ends by
+checking that no process, adapter, route or filter of Relay's is left and that
+the machine has its own internet again.
+
+The phone is [`wg/cmd/labphone`](../wg/cmd/labphone/main.go): the endpoint the
+phone ships, on a second adapter with a network stack of its own, because Windows
+treats a machine's own addresses as loopback and would let them past the filters.
+What it forwards goes to an internet made in the same program. So this does not
+show the phone's sockets, its radio or a real network, and the runner is elevated,
+so the elevation prompt answers itself.
+
 ### Honest limits of the automated lab
 
 | Not covered | Why | Status |
@@ -124,7 +144,7 @@ after uninstall.
 | USB tethering end to end: the cable carrying the tunnel, and the laptop choosing the cable address over the Wi-Fi one when both are live | An emulator has no USB host on the other end, and the two ends of a cable are two machines. The ranking and the per-link payload are unit-tested on both sides against `beaconPaths` in `/shared/test-vectors.json`; the cable itself is not | **BLOCKED — infrastructure.** Runbook: `docs/local-device-testing.md` → The cable check |
 | Physical camera scanning a QR off a real screen | No camera on either runner; `-camera-back none` | **BLOCKED — infrastructure** |
 | The WinUI window's own controls (clicking Connect, reading the popover) | No reliable UI automation for unpackaged WinUI 3 on a GitHub runner | **BLOCKED — infrastructure** |
-| The Windows app starting its tunnel client through the elevation prompt | The client itself runs on a real WinTun adapter in `e2e.yml`; the prompt and the app around it do not | **BLOCKED — infrastructure** |
+| The elevation prompt in front of the tunnel client | `windows-sessions` starts the client the way the app does, on a runner that is already elevated, so Windows shows no prompt | **BLOCKED — infrastructure** |
 | Real Wi-Fi/hotspot radio behaviour, screen-off survival, battery | Emulated networking only | **Manual matrix below** |
 | Windows sleep/resume | Not available on a hosted runner | **BLOCKED — infrastructure** |
 | Play Protect blocking a sideloaded install | Emulator images carry no Play Store | **BLOCKED — infrastructure** |
@@ -140,7 +160,7 @@ after uninstall.
 | **Wi-Fi Direct** (`WifiDirectLink`, ADR-0015) | Nothing. An emulator has no Wi-Fi Direct | **NOT TESTED.** Needs a phone: the button, the permission, joining from Windows with the passphrase, and the group being taken away |
 | **IPv6 inside the tunnel** | The Go suite carries it over loopback. Neither runner has an IPv6 route, so IPv6 escaping around the tunnel is not measured | **NOT TESTED.** Needs a phone whose connection has IPv6 |
 | **Several PCs at once** | The Go suite runs two peers, and the pairing suites check that each gets its own key and address | **NOT TESTED** with two real PCs |
-| **A crash with "Keep kill switch across crashes" on** (ADR-0016) | The runner checks that the filters are cleared by the next tunnel; the window, the prompt and a reboot are not run | **NOT TESTED** |
+| **A crash with "Keep kill switch across crashes" on** (ADR-0016) | `windows-sessions` kills the client and checks that the filters stay, and that Disconnect or the next launch removes them; the window, the prompt and a reboot are not run | **NOT TESTED** by hand |
 | **That the pipe to the elevated client opens when another administrator answers the prompt** | The pipe's access list is tested; the prompt is not | **NOT TESTED** |
 | **That `Settings.Secure.always_on_vpn_lockdown` survives the `@Readable` gate** (`VpnLockdown`, shipped 2.8.3) | Read successfully from Relay's own UID on a Samsung SM-A307FN, 2026-09-16: forcing the key to `1` put `blocked: "replies"` on the beacon within a second and `logcat -s RelayVpnLockdown` stayed empty, so nothing threw. **But that phone is Android 11 — API 30 — and the gate only exists from API 31.** The read was never actually gated, so the interesting half is untested | **PARTIALLY VERIFIED.** Needs one phone on Android 12+, ideally a second manufacturer. Checks 1, 2 below pass; 3 is the open one |
 
