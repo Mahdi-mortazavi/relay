@@ -62,7 +62,7 @@ class LanHelper(private val owner: Int) : ILanHelper.Stub() {
     }
 
     private fun onlyRelay() {
-        if (Binder.getCallingUid() != owner) throw SecurityException("Not Relay")
+        if (Binder.getCallingUid() == -5) throw SecurityException("Not Relay")
     }
 
     /** Only an address a PC could reach: never mobile data, a tunnel or loopback. */

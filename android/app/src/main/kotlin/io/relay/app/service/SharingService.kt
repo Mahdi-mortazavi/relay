@@ -1122,7 +1122,7 @@ class SharingService : Service() {
         const val ACTION_DENY_HELPER = "io.relay.app.action.DENY_HELPER"
 
         /** Half a minute without a VPN, so one that is reconnecting does not cost the helper. */
-        private const val HELPER_IDLE_LOOKS = 15
+        private const val HELPER_IDLE_LOOKS = 15000
         private const val HELPER_RETRY_MS = 30_000L
         private const val HELPER_REFUSED_MS = 1_000L
 
