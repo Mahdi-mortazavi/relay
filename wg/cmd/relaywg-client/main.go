@@ -58,8 +58,11 @@ const (
 	mtu = 1420
 
 	// Lower than any physical adapter's, so the tunnel wins for the prefixes it
-	// is given without having to delete anyone else's routes.
-	routeMetric = 5
+	// is given without having to delete anyone else's routes. It was 5, which is what
+	// Windows gives the fastest adapters by itself. Windows asks every network for a
+	// name and waits for the ones it prefers, so on such a PC each name waited twelve
+	// seconds for a resolver that the leak filters keep it from reaching.
+	routeMetric = 0
 
 	// Ends the configuration on stdin without closing it. See [readConfig].
 	configTerminator = "END-CONFIG"

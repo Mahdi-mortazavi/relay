@@ -153,6 +153,32 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         }
     }
 
+    /// <summary>Windows prefers a fast adapter, or one somebody gave a low number, and waits for its resolver.</summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task NamesAreQuickWhateverTheOtherAdaptersMetricIs()
+    {
+        var way = Run("powershell", "-NoProfile -Command \"(Get-NetRoute 0.0.0.0/0 | Sort-Object { $_.RouteMetric + $_.InterfaceMetric })[0].ifIndex\"").Trim();
+        void Prefer(string metric)
+        {
+            foreach (var family in new[] { "ipv4", "ipv6" })
+                Assert.Contains("Ok.", Run("netsh", $"interface {family} set interface {way} metric={metric} store=active"));
+        }
+        Prefer("1");
+        try
+        {
+            await Connect();
+            for (var turn = 0; turn < 3; turn++) await ResolvesThroughThePhone();
+            await Carries("198.51.100.7", 80, 1 << 16); // and the default route is still the tunnel's
+            await Disconnect();
+        }
+        finally
+        {
+            Prefer("automatic");
+        }
+        await NothingIsLeft();
+    }
+
     [Fact]
     [Trait("Group", "sessions")]
     public async Task ReconnectingStraightAwayWorksEveryTime()

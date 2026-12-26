@@ -582,6 +582,7 @@ jobs:
           - group: sessions
             tests: >-
               ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing
+              NamesAreQuickWhateverTheOtherAdaptersMetricIs
               ReconnectingStraightAwayWorksEveryTime
               CancellingAConnectionThatIsNotAnsweredStopsItNow
               ACancelledAttemptLeavesTheNextOneAlone
