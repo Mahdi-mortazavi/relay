@@ -247,7 +247,7 @@
                            HorizontalAlignment="Center" />
                 <TextBlock x:Name="ConnectedFeaturesText" Style="{StaticResource CaptionText}"
                            Foreground="{StaticResource LabelTertiary}"
-                           HorizontalAlignment="Center"
+                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                            Visibility="Collapsed" />
 
                 <!-- What the tunnel is carrying, from the adapter's own

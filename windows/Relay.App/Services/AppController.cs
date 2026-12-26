@@ -108,6 +108,59 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         return result;
     }
 
+    /// <summary>One start at a time: a second would end the first one's.</summary>
+    private readonly SemaphoreSlim _helperTurn = new(1);
+
+    /// <summary>
+    /// Has the phone on the cable start Relay's own helper, when a VPN there keeps this
+    /// PC out of the network (ADR-0017). It may ask the person, for up to a minute.
+    /// Returns where the phone can now be reached on the network, or null.
+    /// </summary>
+    public async Task<(string Host, int Port)?> StartHelperAsync(string serial, string? host = null)
+    {
+        await _helperTurn.WaitAsync();
+        try
+        {
+            var said = await Task.Run(() => _cable.StartHelper(serial, Environment.MachineName, host));
+            LocalLog.Add(said.Host is null
+                ? $"The phone's helper was not started: {said.Answer}"
+                : $"The phone's helper stands at {said.Host}:{said.Port}");
+            if (said.Host is null) return null;
+            // It may stand on a network this PC is not on.
+            if (await Task.Run(() => Answers(said.Host, AdbCable.PhonePairingPort))) return (said.Host, said.Port);
+            LocalLog.Add("This PC cannot reach it on the network; staying on the cable");
+            return null;
+        }
+        finally
+        {
+            _helperTurn.Release();
+        }
+    }
+
+    /// <summary>
+    /// The same for a phone that says it is blocked, if it happens to be on the cable.
+    /// Starts no adb server. False when the phone is not there, so it was not asked.
+    /// </summary>
+    public async Task<bool> HelpBlockedPhoneAsync(string model, string host)
+    {
+        if (await Task.Run(() => _cable.FindReady(model)) is not { } phone) return false;
+        await StartHelperAsync(phone.Serial, host);
+        return true;
+    }
+
+    private static bool Answers(string host, int port)
+    {
+        try
+        {
+            using var client = new System.Net.Sockets.TcpClient(System.Net.Sockets.AddressFamily.InterNetwork);
+            return client.ConnectAsync(host, port).Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (AggregateException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Removes the forwards this app made, if any. With <paramref name="only"/>, just
     /// that link's, so an attempt that was given up cannot close its successor's.

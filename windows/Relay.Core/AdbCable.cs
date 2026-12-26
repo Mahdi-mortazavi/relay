@@ -19,7 +19,9 @@ namespace Relay.Core;
 /// <param name="serverPort">Where the adb server listens.</param>
 /// <param name="startServer">Starts one: false when it would not start, null when there is no adb.</param>
 /// <param name="look">How long to wait between looks for a phone that is still appearing.</param>
-public sealed class AdbCable(int serverPort = 5037, Func<bool?>? startServer = null, TimeSpan? look = null)
+/// <param name="certificate">SHA-256 of the certificate the phone's Relay must be signed with; the release's.</param>
+public sealed partial class AdbCable(
+    int serverPort = 5037, Func<bool?>? startServer = null, TimeSpan? look = null, string certificate = ApkCertificate.Relay)
 {
     /// <summary>The phone's loopback ports.</summary>
     public const int PhonePairingPort = 47655;
@@ -188,9 +190,14 @@ public sealed class AdbCable(int serverPort = 5037, Func<bool?>? startServer = n
         using var client = Dial(start);
         var stream = client.GetStream();
         stream.ReadTimeout = stream.WriteTimeout = (int)Patience.TotalMilliseconds;
+        Send(stream, request);
+        return read(stream);
+    }
+
+    private static void Send(Stream stream, string request)
+    {
         stream.Write(Encoding.UTF8.GetBytes($"{Encoding.UTF8.GetByteCount(request):x4}{request}"));
         ReadStatus(stream);
-        return read(stream);
     }
 
     private TcpClient Dial(bool start)

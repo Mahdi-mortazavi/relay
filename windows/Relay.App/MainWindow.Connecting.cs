@@ -265,6 +265,29 @@ public sealed partial class MainWindow
             return;
         }
         var name = wanted?.Name ?? link.Model?.Replace('_', ' ');
+
+        // The better use of a cable: once is enough, and then it can come out (ADR-0017).
+        BusyText.Text = Strings.Get("BusyHelper");
+        BusyDetailText.Text = Strings.Get("BusyHelperDetail");
+        var helped = await _controller.StartHelperAsync(link.Serial, wanted?.Host ?? typedCode?.Host);
+        if (attempt != _attempt)
+        {
+            await _controller.CloseCableAsync(link);
+            return;
+        }
+        if (helped is { } place)
+        {
+            var overNetwork = await PairAsync(place.Host, PairingDefaultPort, name);
+            if (overNetwork is not null || attempt != _attempt || _localError == "ERR_PAIRING_DENIED")
+            {
+                await _controller.CloseCableAsync(link);
+                if (overNetwork is not null && attempt == _attempt) await _controller.ConnectAsync(overNetwork);
+                return;
+            }
+            _localError = null;
+            // The phone's tunnel has moved to the helper's port since the code was read.
+            if (typedCode is not null) typedCode = place;
+        }
         var payload = await PairAsync("127.0.0.1", link.PairingPort, name, forceTransport: QrPayload.TransportAdb, networkError, typedCode);
         if (payload is null)
         {

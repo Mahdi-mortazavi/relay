@@ -37,6 +37,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Why the USB cable could not stand in, said under an error about the network.</summary>
     private string? _cableError;
 
+    /// <summary>Where a helper on the phone takes the tunnel (ADR-0013, "Ports").</summary>
+    private const int HelperTunnelPort = 51822;
+
     private FrameworkElement? _visiblePanel;
     private string? _errorAction;
     private bool _pulsing;
@@ -283,6 +286,11 @@ public sealed partial class MainWindow : Window
                 ? $"{payload.Host}:{payload.Port}"
                 : $"{payload.Host}:{payload.Port} · {Strings.Get(link)}";
             var features = new List<string>();
+            // The phone's own ports are others, so this one says who carries the tunnel.
+            if (payload.Transport != QrPayload.TransportAdb && payload.Port == HelperTunnelPort)
+            {
+                features.Add(Strings.Get("FeatureHelper"));
+            }
             if (!string.IsNullOrWhiteSpace(payload.Wg?.ClientIpv6) &&
                 ClientPreferences.LoadOrDefault().EnableIpv6Tunnel)
             {
