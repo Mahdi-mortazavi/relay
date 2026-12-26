@@ -32,6 +32,18 @@ public sealed class PersistentLockdownTests : IDisposable
         return Lockdown();
     }
 
+    /// <summary>
+    /// 2.13.0 handed both of these null from a static field that was not set yet, and
+    /// no connection could start. Refusing it makes the app fail at launch, which the
+    /// installer job in E2E sees.
+    /// </summary>
+    [Fact]
+    public void AMissingPathIsRefusedAtOnceAndNotAtTheFirstConnection()
+    {
+        Assert.Throws<ArgumentException>(() => new PersistentLockdown(null!, () => true));
+        Assert.Throws<ArgumentException>(() => new ElevatedTunnelHost(null!));
+    }
+
     [Fact]
     public void ADeclinedReconnectKeepsTheMarkerOfAnEarlierCrash()
     {
