@@ -22,6 +22,20 @@ class EndpointStatsTest {
     }
 
     @Test
+    fun `after the phone moves a PC is there once it is heard again`() {
+        val pc = PeerSummary("k", "192.168.1.5:4000", lastHandshake = 1000, rxBytes = 500, txBytes = 0)
+        assertEquals(listOf(pc), EndpointStats.alive(listOf(pc), nowSec = 1100))
+        assertEquals(emptyList<PeerSummary>(), EndpointStats.alive(listOf(pc), nowSec = 1181))
+
+        val before = mapOf("k" to 500L)
+        assertEquals(emptyList<PeerSummary>(), EndpointStats.alive(listOf(pc), 1100, before))
+        val followed = pc.copy(rxBytes = 532) // One keepalive, on the handshake it already had.
+        assertEquals(listOf(followed), EndpointStats.alive(listOf(followed), 1100, before))
+        val fresh = pc.copy(publicKey = "other")
+        assertEquals(listOf(fresh), EndpointStats.alive(listOf(fresh), 1100, before))
+    }
+
+    @Test
     fun `what cannot be read is no peers and no flows`() {
         for (raw in listOf("", "null", "{}", "[1]")) {
             assertEquals(raw, emptyList<PeerSummary>(), EndpointStats.peers(raw))

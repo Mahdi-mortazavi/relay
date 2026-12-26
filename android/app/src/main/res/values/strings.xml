@@ -246,9 +246,9 @@
     <string name="power_down_limit">Download cap KB/s (0 = off)</string>
     <string name="power_quota_mb">Session quota MB (0 = off)</string>
     <string name="power_forwards_label">Inbound LAN-to-PC port forwards</string>
-    <string name="power_forwards_hint">Format: tcp:8080-&gt;10.13.37.2:8080. The first PC is 10.13.37.2, the next 10.13.37.3. The port opens only on the address Relay is sharing on.</string>
+    <string name="power_forwards_hint">Format: tcp:8080-&gt;10.13.37.3:8080. The first PC paired by code is 10.13.37.3, the next 10.13.37.4. A PC that scanned the QR, or runs Relay 2.12 or older, is 10.13.37.2. The port opens only on the address Relay is sharing on.</string>
     <string name="power_forwards_add">Add forward</string>
-    <string name="power_forwards_invalid">Use proto:port-&gt;10.13.37.x:port with a phone port of 1024 or higher (e.g. tcp:8080-&gt;10.13.37.2:8080)</string>
+    <string name="power_forwards_invalid">Use proto:port-&gt;10.13.37.x:port with a phone port of 1024 or higher (e.g. tcp:8080-&gt;10.13.37.3:8080)</string>
     <string name="preflight_outside_vpn_title">Your PC won\'t get the VPN</string>
     <string name="monitor_peer_pending">not connected yet</string>
     <string name="wifi_direct_denied">Wi-Fi Direct needs that permission. You can allow it in Android\'s settings for Relay.</string>

@@ -10,6 +10,21 @@ import kotlinx.serialization.json.longOrNull
 /** Reads what the endpoint says about its peers and flows. Anything unreadable is an empty list. */
 object EndpointStats {
 
+    const val PEER_ALIVE_SECONDS = 180L
+
+    /**
+     * The PCs that are there. [heardBeforeMove] is what each had sent when this
+     * phone last changed address: one that has sent nothing since was left behind.
+     */
+    fun alive(
+        peers: List<ConnectionRepository.PeerSummary>,
+        nowSec: Long,
+        heardBeforeMove: Map<String, Long> = emptyMap(),
+    ): List<ConnectionRepository.PeerSummary> = peers.filter {
+        it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS &&
+            it.rxBytes > (heardBeforeMove[it.publicKey] ?: -1)
+    }
+
     fun peers(raw: String): List<ConnectionRepository.PeerSummary> = runCatching {
         Json.parseToJsonElement(raw).jsonArray.map { el ->
             val obj = el.jsonObject

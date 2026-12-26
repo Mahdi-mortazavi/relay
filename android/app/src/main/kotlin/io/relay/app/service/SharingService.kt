@@ -99,6 +99,7 @@ class SharingService : Service() {
             lan = { lan },
             path = ::pcPath,
             wifiDirect = { wifiDirectLink },
+            cable = { cableOpen },
         )
     }
 
@@ -233,11 +234,13 @@ class SharingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            // Null intent = START_STICKY restart after a system kill: resume sharing.
-            ACTION_START, ACTION_START_WIFI_DIRECT, ACTION_START_ADB, null -> {
-                val preferWifiDirect = intent?.action == ACTION_START_WIFI_DIRECT
-                val preferAdb = intent?.action == ACTION_START_ADB
+        // Null intent = START_STICKY restart after a system kill: resume sharing, the
+        // same way. Someone who chose the cable did not ask to be on the network.
+        when (val action = intent?.action ?: settings.lastStart ?: ACTION_START) {
+            ACTION_START, ACTION_START_WIFI_DIRECT, ACTION_START_ADB -> {
+                settings.lastStart = action
+                val preferWifiDirect = action == ACTION_START_WIFI_DIRECT
+                val preferAdb = action == ACTION_START_ADB
                 // Must be synchronous: startForegroundService() gives us a few
                 // seconds to post the notification or the process is killed.
                 startInForeground()
@@ -255,12 +258,12 @@ class SharingService : Service() {
             }
             ACTION_STOP -> stopSharing()
             ACTION_ALLOW_CLIENT, ACTION_DENY_CLIENT -> {
-                val address = intent.getStringExtra(EXTRA_CLIENT_ADDRESS)
+                val address = intent?.getStringExtra(EXTRA_CLIENT_ADDRESS)
                 if (address != null) {
                     ConnectionRepository.clientGate.resolve(
                         address,
-                        allowed = intent.action == ACTION_ALLOW_CLIENT,
-                        id = intent.getLongExtra(EXTRA_PROMPT_ID, -1),
+                        allowed = action == ACTION_ALLOW_CLIENT,
+                        id = intent?.getLongExtra(EXTRA_PROMPT_ID, -1) ?: -1,
                     )
                 }
                 ApprovalNotice.clear(this)
@@ -922,7 +925,8 @@ class SharingService : Service() {
         }
 
         // Present the fresh payload in place; the client count (if any) is stale
-        // after a rebind, so drop back to Advertising until a client reconnects.
+        // after a rebind, so drop back to Advertising until a client is heard again.
+        peers.moved()
         ConnectionRepository.reissue(payload, pairing.issueTypedCode(payload), shortCode)
     }
 

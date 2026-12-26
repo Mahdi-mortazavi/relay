@@ -243,9 +243,9 @@
     <string name="power_down_limit">محدودیت دریافت کیلوبایت/ثانیه (۰ = نامحدود)</string>
     <string name="power_quota_mb">سهمیه جلسه مگابایت (۰ = نامحدود)</string>
     <string name="power_forwards_label">انتقال پورت ورودی از LAN به رایانه</string>
-    <string name="power_forwards_hint">قالب: tcp:8080-&gt;10.13.37.2:8080. رایانهٔ اول 10.13.37.2 است و بعدی 10.13.37.3. پورت فقط روی همان نشانی‌ای باز می‌شود که رله روی آن به اشتراک گذاشته است.</string>
+    <string name="power_forwards_hint">قالب: tcp:8080-&gt;10.13.37.3:8080. اولین رایانه‌ای که با کد وصل شود 10.13.37.3 است و بعدی 10.13.37.4. رایانه‌ای که QR را اسکن کرده یا رلهٔ 2.12 یا قدیمی‌تر دارد 10.13.37.2 است. پورت فقط روی همان نشانی‌ای باز می‌شود که رله روی آن به اشتراک گذاشته است.</string>
     <string name="power_forwards_add">افزودن</string>
-    <string name="power_forwards_invalid">قالب درست: proto:port-&gt;10.13.37.x:port با پورت گوشی ۱۰۲۴ یا بالاتر (مثل tcp:8080-&gt;10.13.37.2:8080)</string>
+    <string name="power_forwards_invalid">قالب درست: proto:port-&gt;10.13.37.x:port با پورت گوشی ۱۰۲۴ یا بالاتر (مثل tcp:8080-&gt;10.13.37.3:8080)</string>
     <string name="preflight_outside_vpn_title">رایانه از VPN رد نمی‌شود</string>
     <string name="monitor_peer_pending">هنوز وصل نشده</string>
     <string name="wifi_direct_denied">Wi-Fi Direct به این مجوز نیاز دارد. می‌توانید آن را در تنظیمات اندروید برای رله بدهید.</string>

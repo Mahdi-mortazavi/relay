@@ -34,6 +34,7 @@ class PeerWatch(
     private val lan: () -> ShizukuLink.Session?,
     private val path: () -> PcPath,
     private val wifiDirect: () -> WifiDirectLink?,
+    private val cable: () -> Boolean,
 ) {
 
     private var watcher: Job? = null
@@ -62,6 +63,18 @@ class PeerWatch(
     var pcOnCable = false
         private set
 
+    @Volatile
+    private var moved = false
+
+    /**
+     * This phone is at another address now, so who is there is an open question
+     * again. A PC that follows with the same keys may not handshake for two
+     * minutes; what answers is that it is heard from.
+     */
+    fun moved() {
+        moved = true
+    }
+
     /** A PC took a configuration. It may do so before [start], which therefore clears nothing. */
     fun configured() {
         configuredAtMs = System.currentTimeMillis()
@@ -84,9 +97,12 @@ class PeerWatch(
             var saidNoReply = false
             var sayFailedAt = FAILED_DIALS_WORTH_SAYING
             var raised: WarningCode? = null
+            var heardBeforeMove = emptyMap<String, Long>()
             while (isActive) {
                 delay(PEER_POLL_MS)
                 onTick(forwarder)
+                // It can have waited for a teardown, which cleared what follows.
+                if (!isActive) return@launch
                 val nowSec = System.currentTimeMillis() / 1000
                 val peers = EndpointStats.peers(forwarder.peersStatsJson()).map { peer ->
                     // The helper's PCs all reach the endpoint from loopback.
@@ -125,9 +141,13 @@ class PeerWatch(
                     }
                 }
 
-                val alive = peers.filter { it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS }
+                if (moved) {
+                    moved = false
+                    heardBeforeMove = peers.associate { it.publicKey to it.rxBytes }
+                }
+                val alive = EndpointStats.alive(peers, nowSec, heardBeforeMove)
                 // The helper's PCs were given their own address above.
-                pcOnCable = alive.any { it.endpoint.startsWith("127.") }
+                pcOnCable = cable() && alive.any { it.endpoint.startsWith("127.") }
                 val activePeers = if (peers.isNotEmpty()) {
                     alive.size
                 } else {
@@ -196,6 +216,7 @@ class PeerWatch(
      */
     fun reset() {
         pcOnCable = false
+        moved = false
         configuredAtMs = null
         pcWentUnanswered = false
         releaseWakeLock()
@@ -267,6 +288,6 @@ class PeerWatch(
         /** A few failures are ordinary: hosts that are not there. */
         const val FAILED_DIALS_WORTH_SAYING = 20L
 
-        const val PEER_ALIVE_SECONDS = 180L
+        const val PEER_ALIVE_SECONDS = EndpointStats.PEER_ALIVE_SECONDS
     }
 }

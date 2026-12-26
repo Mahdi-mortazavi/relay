@@ -79,6 +79,11 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_INBOUND_FORWARDS, "")?.trim() ?: ""
         set(value) = prefs.edit().putString(KEY_INBOUND_FORWARDS, value.trim()).apply()
 
+    /** How sharing was last started, for the restart after the system killed it. */
+    var lastStart: String?
+        get() = prefs.getString(KEY_LAST_START, null)
+        set(value) = prefs.edit().putString(KEY_LAST_START, value).apply()
+
     /** Let a PC in over a USB cable with debugging on. Loopback only, and only while a cable is in. */
     var adbBridgeEnabled: Boolean
         get() = prefs.getBoolean(KEY_ADB_BRIDGE, true)
@@ -91,6 +96,7 @@ class Settings(context: Context) {
 
     companion object {
         private const val KEY_LAN_HELPER = "lan_helper"
+        private const val KEY_LAST_START = "last_start"
         private const val KEY_TRUSTED = "trusted_devices"
         private const val KEY_AUTOMATIC_ROUTE = "automatic_route"
         private const val KEY_THEME = "theme_mode"

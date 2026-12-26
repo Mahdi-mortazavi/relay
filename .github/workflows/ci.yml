@@ -172,7 +172,12 @@ jobs:
             BeaconProbeTest \
             QrPayloadCodecTest \
             ConnectionRulesTest \
-            ReconnectPolicyTest
+            ReconnectPolicyTest \
+            PeerPoolTest \
+            PcPathTest \
+            LanCarrierTest \
+            VpnPreFlightTest \
+            EndpointStatsTest
           do
             if [ ! -f "$reports/TEST-io.relay.app.$class.xml" ]; then
               echo "::error::$class did not run — this job proves nothing without it"
