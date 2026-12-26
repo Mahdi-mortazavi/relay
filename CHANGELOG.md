@@ -9,7 +9,7 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
-## [2.13.0] — not released yet
+## [2.13.0] — 2026-12-26
 
 A PC can now get in when the phone's VPN blocks it. The ways past a VPN and the Windows
 filters were tested automatically: on Android emulators with a test VPN, and on a
