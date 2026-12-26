@@ -154,11 +154,11 @@ func checkAndroidKey(t *testing.T, encoded string, key *rsa.PrivateKey) {
 
 func TestAWrongCodeIsToldApartFromEverythingElse(t *testing.T) {
 	var info []byte
-	port, _ := listen(t, pairingPhone(t, "111111", &info))
+	port, done := listen(t, pairingPhone(t, "111111", &info))
 	if err := Pair(port, "222222", stored(t)); !errors.Is(err, ErrWrongCode) {
 		t.Errorf("a wrong code gave %v", err)
 	}
-	if info != nil {
+	if err := <-done; err == nil || info != nil {
 		t.Error("the phone read this key without the code")
 	}
 	port, _ = listen(t, func(net.Conn) error { return nil })
