@@ -212,11 +212,21 @@ echo "::endgroup::"
 echo "::group::After a real restart of the phone"
 adb logcat -d > "${OUT}/before-restart-logcat.txt" 2>/dev/null
 keys_were_checked "before the restart"
-adb reboot
-sleep 5
-timeout 240 adb wait-for-device || { fail "the emulator did not come back"; finish; }
-for _ in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
-sleep 10
+# Android 11's log sometimes ends a second into the boot, and then nothing can show that adbd
+# checked the key. So a line has to come back from it before the rest counts on it.
+for n in 1 2 3; do
+  adb reboot
+  sleep 5
+  timeout 240 adb wait-for-device || { fail "the emulator did not come back"; finish; }
+  for _ in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+  sleep 10
+  adb logcat -d > "${OUT}/boot-${n}-logcat.txt" 2>/dev/null
+  echo "boot ${n}: $(wc -c < "${OUT}/boot-${n}-logcat.txt") bytes of log"
+  adb logcat -c
+  adb shell log -t RelayE2E still-recording; sleep 1
+  adb logcat -d -s RelayE2E | grep -q still-recording && break
+  echo "Android's log does not record after restart ${n}"; adb logcat -g
+done
 adb shell input keyevent 82
 wifi_on
 [ -z "$(starter)" ] || fail "a starter outlived a restart, which cannot be"
