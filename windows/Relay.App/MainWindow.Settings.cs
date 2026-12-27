@@ -152,6 +152,8 @@ public sealed partial class MainWindow
         choice.SelectedIndex = Array.IndexOf(languages, LanguageChoice.Get());
         var option = AddOption("LanguageTitle", null, "LanguageHint", choice, beside: false);
         option.Default(() => Strings.Get("LanguageSystem"));
+        option.OnReset = () => choice.SelectedIndex = 0;
+        _pageRows.Add(() => option.ShowReset(LanguageChoice.Get() is not null));
         choice.SelectionChanged += (_, _) =>
         {
             var wanted = languages[choice.SelectedIndex];
@@ -229,7 +231,7 @@ public sealed partial class MainWindow
             ActOnError("TryAgain");
         });
         again.Margin = new Thickness(0, 16, 0, 0);
-        _pageRows.Add(() => again.Visibility = Show(_lastAttempt is not null && ReferenceEquals(_visiblePanel, ErrorPanel)));
+        _pageRows.Add(() => again.Visibility = Show(_lastAttempt is not null && !MustUndoFirst && ReferenceEquals(_visiblePanel, ErrorPanel)));
         PageHost.Children.Add(again);
     }
 
@@ -262,6 +264,7 @@ public sealed partial class MainWindow
             () => string.Join('\n', LeakExclusions.LoadOrDefault().ExcludeCidrs),
             typed =>
             {
+                if (!CanRead(LeakExclusions.DefaultFilePath)) return (false, null);
                 var (ok, _, warnings) = LeakExclusions.Save(
                     LeakExclusions.LoadOrDefault() with { ExcludeCidrs = LeakExclusions.SplitEntries(typed) }, log: LocalLog.Add);
                 return (ok, !ok || warnings.Count == 0 ? null
@@ -270,13 +273,12 @@ public sealed partial class MainWindow
         AddRule();
         AddSwitch("AdvancedIpv6", null, "AdvancedIpv6Hint",
             () => ClientPreferences.LoadOrDefault().EnableIpv6Tunnel,
-            on => ClientPreferences.Save(ClientPreferences.LoadOrDefault() with { EnableIpv6Tunnel = on }, log: LocalLog.Add).Ok,
+            on => SavePreferences(now => now with { EnableIpv6Tunnel = on }),
             standard: true);
         AddRule();
         AddField("AdvancedCustomDns", "AdvancedCustomDnsTerm", "AdvancedCustomDnsHint", "AdvancedCustomDnsDefault", lines: false,
             () => ClientPreferences.LoadOrDefault().CustomDnsOverride ?? string.Empty,
-            typed => (ClientPreferences.Save(ClientPreferences.LoadOrDefault() with
-                { CustomDnsOverride = typed.Length == 0 ? null : typed }, log: LocalLog.Add).Ok, null),
+            typed => (SavePreferences(now => now with { CustomDnsOverride = typed.Length == 0 ? null : typed }), null),
             wrong: typed => typed.Length == 0 || StrictIp.IsV4(typed) ? null : "AdvancedPrefsDnsInvalid");
         AddResetPage(() =>
             SaveExclusions(now => now with { ExcludeCidrs = [] }) &
@@ -290,7 +292,7 @@ public sealed partial class MainWindow
         AddRule();
 
         var clear = Quiet(Strings.Get("AdvancedLogsClear"), LocalLog.Clear);
-        PageHost.Children.Add(Below(Sides(Text("NameText", Strings.Get("AdvancedLogs")), clear), 8, 0));
+        PageHost.Children.Add(Below(Sides(Text("NameText", Strings.Get("AdvancedLogs")), clear), 16, 4));
         PageHost.Children.Add(Text("HintText", Strings.Get("AdvancedLogsHint")));
         _logText = Text("CaptionText");
         _logText.FontFamily = (FontFamily)Application.Current.Resources["FontMono"];
@@ -389,13 +391,14 @@ public sealed partial class MainWindow
         option.Children.Add(Silent(Text("SmallText", Strings.Get(hint))));
         if (!beside) option.Children.Add(Below(control, 4, 4));
 
-        var needs = Silent(Text("SmallText"));
+        var needs = Text("SmallText");
         needs.Foreground = ThemeBrush("InkBrush");
         needs.Visibility = Visibility.Collapsed;
         var standard = Text("CaptionText");
         standard.Visibility = Visibility.Collapsed;
         standard.VerticalAlignment = VerticalAlignment.Center;
         var reset = Quiet(Strings.Get("SettingReset"), () => { });
+        reset.Visibility = Visibility.Collapsed;
         AutomationProperties.SetName(reset, Strings.Format("SettingResetNamed", title));
         var said = Text("SmallText");
         said.Visibility = Visibility.Collapsed;
@@ -429,7 +432,9 @@ public sealed partial class MainWindow
         var toggle = new ToggleSwitch
         {
             IsOn = read(), OnContent = string.Empty, OffContent = string.Empty,
-            MinWidth = 0, MinHeight = 44, Margin = new Thickness(0, 0, -8, 0),
+            MinWidth = 0, MinHeight = 44,
+            // Beside its name it is a target of 44 in a line of 24, and its track ends where the page does.
+            Margin = Crowded ? default : new Thickness(0, -10, -12, -10),
         };
         var option = AddOption(name, term, hint, toggle, beside: true);
         option.Default(() => Strings.Get(standard is null ? "AdvancedStartupDefault" : standard.Value ? "SettingOn" : "SettingOff"));
@@ -545,6 +550,8 @@ public sealed partial class MainWindow
             line.Visibility = Visibility.Visible;
             Announce(line);
             Scroller.UpdateLayout();
+            // The button that was pressed is another one now.
+            PageHost.Children.OfType<Button>().LastOrDefault()?.Focus(FocusState.Programmatic);
             Scroller.ChangeView(null, Scroller.ScrollableHeight, null);
         }));
         Typeset(question);
@@ -567,7 +574,10 @@ public sealed partial class MainWindow
     private bool MayBeInUse => _controller.StateName is "Connected" or "Preparing" or "Advertising";
 
     /// <summary>The cable starts a new connection, and there can be only one.</summary>
-    private bool CanConnect => !MayBeInUse && !_connecting;
+    private bool CanConnect => !MayBeInUse && !_connecting && !MustUndoFirst;
+
+    /// <summary>This PC's proxy still points at the phone. Another connection would leave it there for good.</summary>
+    private bool MustUndoFirst => _controller.ErrorCode == "ERR_ROLLBACK_INCOMPLETE";
 
     private void Saved(Option option, bool reconnect, string? more = null) =>
         option.Say(reconnect && MayBeInUse ? "SettingSavedReconnect" : "SettingSaved", more);
@@ -582,7 +592,27 @@ public sealed partial class MainWindow
 
     /// <summary>From what is stored, so that what no page shows (strictLeakBlock) is kept.</summary>
     private static bool SaveExclusions(Func<LeakExclusions, LeakExclusions> change) =>
+        CanRead(LeakExclusions.DefaultFilePath) &&
         LeakExclusions.Save(change(LeakExclusions.LoadOrDefault()), log: LocalLog.Add).Ok;
+
+    private static bool SavePreferences(Func<ClientPreferences, ClientPreferences> change) =>
+        CanRead(ClientPreferences.DefaultPath) &&
+        ClientPreferences.Save(change(ClientPreferences.LoadOrDefault()), log: LocalLog.Add).Ok;
+
+    /// <summary>A file held by another program loads as the defaults, and saving those would wipe the rest of it.</summary>
+    private static bool CanRead(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.ReadAllText(path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LocalLog.Add($"Not saved, because {Path.GetFileName(path)} cannot be read: {ex.Message}");
+            return false;
+        }
+    }
 
     private void ConnectByCableFromPage()
     {
@@ -615,8 +645,9 @@ public sealed partial class MainWindow
     {
         var button = Wide("QuietButton", text, click);
         button.HorizontalAlignment = HorizontalAlignment.Right;
-        // Its text ends where the page does.
-        button.Margin = new Thickness(0, 0, -16, 0);
+        // Its text ends where the page does, and a target of 44 does not push the lines apart.
+        button.Margin = new Thickness(0, -8, -16, -8);
+        button.VerticalAlignment = VerticalAlignment.Center;
         return button;
     }
 

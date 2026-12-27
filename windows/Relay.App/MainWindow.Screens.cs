@@ -78,7 +78,7 @@ public sealed partial class MainWindow
     };
 
     private static LanDiscovery.Device Phone(string name, string code, bool blocked = false, string link = "hotspot") =>
-        new(code, QrPayload.ModeWireguard, "192.168.43." + code, 51820, name, DateTimeOffset.MaxValue, 47655, link, blocked ? "vpn" : null);
+        new(code, QrPayload.ModeWireguard, "192.168.43." + code, 51820, name, DateTimeOffset.MaxValue, 47655, link, blocked ? LanDiscovery.BlockedReplies : null);
 
     private async Task Home()
     {
@@ -86,6 +86,7 @@ public sealed partial class MainWindow
         await Shot("found", phones: [Phone("Pixel 8", "42")]);
         await Shot("many", phones: [Phone("Pixel 8", "42"), Phone("Galaxy S24 Ultra of the living room", "17", blocked: true), Phone("Redmi Note 13", "58", link: "wifi")]);
         await Shot("blocked", phones: [Phone("Pixel 8", "42", blocked: true)]);
+        Expect(IdleHelpButton.Visibility == Visibility.Visible && IdleHeadline.Text == Strings.Get("IdleBlocked"), "a phone that cannot answer is shown as ready");
         await Shot("scan", () => _mode = InputMode.Scanning);
         await Shot("code", () => { OnEnterCodeClick(this, new RoutedEventArgs()); CodeBox.Text = "0"; });
         await Shot("code-list", () => OnEnterCodeClick(this, new RoutedEventArgs()), [Phone("Pixel 8", "42"), Phone("Redmi Note 13", "58")]);
@@ -119,6 +120,8 @@ public sealed partial class MainWindow
 
     private async Task Pages()
     {
+        Reset();
+        Render();
         OnSettingsClick(this, new RoutedEventArgs());
         await PageShot("settings");
         foreach (var page in Enum.GetValues<Page>().Where(p => p != Page.Groups))
@@ -135,6 +138,21 @@ public sealed partial class MainWindow
                     await PageShot($"settings-vpn-{i + 1}");
                     Expect(steps.Count(s => s.IsExpanded) == 1, "more than one step is open");
                 }
+                // From an error it can be tried again, unless this PC has something to undo first.
+                _lastAttempt = () => Task.CompletedTask;
+                Set("StateName", "Error");
+                foreach (var (code, may) in new[] { ("ERR_ROLLBACK_INCOMPLETE", false), ("ERR_CONNECTION_LOST", true) })
+                {
+                    Set("ErrorCode", code);
+                    Render();
+                    await Task.Delay(200);
+                    var offered = Within<Button>(PageHost).Any(b => Equals(b.Content, Strings.Get("TryAgain")) && Seen(b));
+                    Expect(offered == may && CanConnect == may, $"{code}: another try is {(offered ? "offered" : "not offered")}");
+                }
+                await PageShot("settings-vpn-again");
+                _lastAttempt = null;
+                Reset();
+                Render();
             }
             if (page == Page.Privacy)
             {
@@ -193,6 +211,7 @@ public sealed partial class MainWindow
         await Task.Delay(600);
         Expect(LanguageChoice.Get() == other && Strings.IsPersian == (other == "fa"), "the box does not change the language");
         Expect(_controller.StateName == "Connected" && ReferenceEquals(_controller.Payload, Pixel), "changing the language touched the connection");
+        Expect(Focused is ComboBox, "changing the language loses the focus");
         Expect(_page == Page.General && _pageTitle!.Text == Strings.Get("SettingsGeneral"), "the page is not in the new language");
         Expect(Root.FlowDirection == (other == "fa" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight), "the direction did not change");
         GoBack();
@@ -258,6 +277,51 @@ public sealed partial class MainWindow
         new ButtonAutomationPeer(Within<Button>(PageHost).Last(b => Equals(b.Content, Strings.Get("SettingSave")))).Invoke();
         await Task.Delay(300);
         Expect(ClientPreferences.LoadOrDefault().CustomDnsOverride == "8.8.8.8", "a server typed in Persian digits is not stored");
+
+        // Held by another program: nothing may be written over it.
+        using (File.Open(ClientPreferences.DefaultPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Expect(!SavePreferences(now => now with { EnableIpv6Tunnel = true }), "a file that cannot be read was saved over");
+        }
+        Expect(ClientPreferences.LoadOrDefault().CustomDnsOverride == "8.8.8.8", "a save that was refused changed the file");
+
+        Press(PageHost, "SettingReset");
+        await Task.Delay(300);
+        Expect(LeakExclusions.LoadOrDefault().ExcludeCidrs.Count == 0, "Reset of the addresses does not reset them");
+        await ResetPage();
+        Expect(ClientPreferences.LoadOrDefault() is { EnableIpv6Tunnel: true, CustomDnsOverride: null }, "Reset this page leaves Expert as it was");
+        OpenPage(Page.Privacy);
+        await Task.Delay(200);
+        await ResetPage();
+        kept = LeakExclusions.LoadOrDefault();
+        Expect(!kept.BlockLan && !KillSwitch.IsEnabled() && LeakProtection.IsEnabled(), "Reset this page leaves Privacy as it was");
+        Expect(!kept.StrictLeakBlock, "Reset this page changed what no page shows");
+
+        OpenPage(Page.General);
+        await Task.Delay(200);
+        Press(PageHost, "SettingReset");
+        await Task.Delay(500);
+        Expect(LanguageChoice.Get() is null, "Reset of the language does not reset it");
+        HideToTray();
+        ShowNearTray();
+        await Task.Delay(500);
+        Expect(_page is null, "opened again, the window is still on a page of Settings");
+    }
+
+    private async Task ResetPage()
+    {
+        Press(PageHost, "SettingResetPage");
+        await Task.Delay(500);
+        Press(VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).First().Child, "SettingReset");
+        await Task.Delay(500);
+        Expect(Focused is Button b && Equals(b.Content, Strings.Get("SettingResetPage")), "Reset this page loses the focus");
+    }
+
+    /// <summary>The first button that is seen with these words.</summary>
+    private static void Press(DependencyObject root, string key)
+    {
+        var button = Within<Button>(root).First(b => Equals(b.Content, Strings.Get(key)) && b.IsEnabled && Seen(b));
+        new ButtonAutomationPeer(button).Invoke();
     }
 
     // ===== The tools =====
@@ -301,7 +365,7 @@ public sealed partial class MainWindow
         await Task.Delay(750);
         if (_short)
         {
-            AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(380, 420));
+            PositionWindow(420);
             await Task.Delay(300);
         }
         Photograph(name);
@@ -321,6 +385,17 @@ public sealed partial class MainWindow
         _report.Add($"{at}: {Root.ActualWidth:F0}x{Root.ActualHeight:F0}, scrolls {Scroller.ScrollableHeight:F0}");
         Expect(Math.Abs(Root.ActualWidth - PopupWidth) < 1, $"{at}: the window is {Root.ActualWidth} wide");
         Expect(_short || Scroller.ScrollableHeight < 1 || Root.ActualHeight >= MaxPopupHeight - 1, $"{at}: scrolls, and the window could be taller");
+        var wanted = Math.Clamp(Header.DesiredSize.Height + Screen.DesiredSize.Height + Footer.DesiredSize.Height, MinPopupHeight, MaxPopupHeight);
+        Expect(_short || Root.ActualHeight - wanted < 2, $"{at}: {Root.ActualHeight - wanted:F0} of the window is empty");
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
+        Expect(AppWindow.Position.Y >= area.Y && AppWindow.Position.Y + AppWindow.Size.Height <= area.Y + area.Height, $"{at}: the window lies over the taskbar");
+        if (ReferenceEquals(_visiblePanel, ConnectedPanel) && _page is null && Grid.GetRow(ConnectedText) == 0)
+        {
+            // The band is 23 wide at a height where the arc is a half circle of 122.
+            var words = ConnectedText.TransformToVisual(BigSpan).TransformBounds(new Windows.Foundation.Rect(0, 0, ConnectedText.ActualWidth, ConnectedText.ActualHeight));
+            _report.Add($"{at}: the words in the arc start at {words.Top:F0} and are {words.Width:F0} wide");
+            Expect(words.Top > 40, $"{at}: the words reach the arc");
+        }
         foreach (var text in Within<TextBlock>(Root).Where(Seen))
         {
             var box = text.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, text.ActualWidth, text.ActualHeight));

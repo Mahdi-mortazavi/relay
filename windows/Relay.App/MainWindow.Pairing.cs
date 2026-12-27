@@ -56,15 +56,17 @@ public sealed partial class MainWindow
         _localError = null;
         _mode = InputMode.Scanning;
         Render();
-        _scanner = new CameraQrScanner();
-        _scanner.PreviewFrame += OnPreviewFrame;
-        _scanner.Decoded += OnQrDecoded;
+        var scanner = _scanner = new CameraQrScanner();
+        scanner.PreviewFrame += OnPreviewFrame;
+        scanner.Decoded += OnQrDecoded;
         try
         {
-            await _scanner.StartAsync();
+            await scanner.StartAsync();
         }
         catch (Exception)
         {
+            // Stopped while it was starting, by Cancel or Settings: nobody denied anything.
+            if (!ReferenceEquals(_scanner, scanner)) return;
             StopScanning();
             ShowLocalError("ERR_CAMERA_DENIED");
         }
@@ -178,7 +180,7 @@ public sealed partial class MainWindow
     private void ApplyCodeMode()
     {
         CodeBox.MaxLength = _longCode ? TypedCode.ExtendedLength + 1 : LanDiscovery.CodeLength;
-        CodeBox.PlaceholderText = _longCode ? "XXXX-XXXX / XXXXX-XXXXX" : "00";
+        CodeBox.PlaceholderText = _longCode ? "XXXX-XXXX" : "00";
         CodeHintText.Text = Strings.Get(_longCode ? "CodeHintLong" : "CodeHint");
         CodeHintText.Foreground = ThemeBrush("Ink2Brush");
         CodeModeLink.Content = Strings.Get(_longCode ? "CodeUseShort" : "CodeUseLong");
@@ -451,6 +453,7 @@ public sealed partial class MainWindow
                 // with it reads as a caption rather than something to click.
                 Style = (Style)Application.Current.Resources[filled ? "FilledButton" : "OutlinedButton"],
             };
+            button.ContentTemplate = null; // the style's is for words alone
             // Narrator reads one sentence rather than a run of fragments.
             AutomationProperties.SetName(button, RowName(device));
             button.Click += OnFoundPhoneClick;

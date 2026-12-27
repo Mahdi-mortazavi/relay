@@ -71,10 +71,11 @@ public class StringsCoverageTests
             .ToHashSet();
     }
 
-    /// <summary>The sources of the app without the store itself, and of Core, which hands keys to it.</summary>
+    /// <summary>The sources of the app without the store itself, and of Core, which hands keys to it.
+    /// Not the picture harness: a string only it asks for is on no screen.</summary>
     private static string Sources(string project) => string.Join('\n',
         Directory.EnumerateFiles(Path.Combine(SharedContracts.RepoRoot, "windows", project), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.EndsWith("Strings.cs") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .Where(f => !f.EndsWith("Strings.cs") && !f.EndsWith("MainWindow.Screens.cs") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
             .Select(File.ReadAllText));
 
     private static Dictionary<string, string> Texts(string language)

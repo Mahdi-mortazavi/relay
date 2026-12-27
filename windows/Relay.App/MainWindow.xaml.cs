@@ -166,7 +166,14 @@ public sealed partial class MainWindow : Window
         }
         Render();
         if (_statsTimer is not null) ShowStats();
-        if (_page is { } page) RebuildPage(page);
+        if (_page is { } page)
+        {
+            RebuildPage(page);
+            // The box the language was chosen in is another one now, and the focus went with the old one.
+            PageHost.UpdateLayout();
+            PageHost.Children.OfType<StackPanel>().SelectMany(option => option.Children).OfType<ComboBox>()
+                .FirstOrDefault()?.Focus(FocusState.Programmatic);
+        }
     }
 
     /// <summary>
@@ -228,6 +235,7 @@ public sealed partial class MainWindow : Window
         var word = Strings.Get(
             error is not null ? "StatusError"
             : reconnecting ? "Reconnecting"
+            : _mode == InputMode.Pairing || _controller.TryingCable ? "StatusConnecting"
             : state switch
             {
                 "Connected" => "StatusConnected",
@@ -275,7 +283,7 @@ public sealed partial class MainWindow : Window
     {
         ConnectedText.Text = reconnecting
             ? Strings.Get("Reconnecting")
-            : string.Format(Strings.Get("ConnectedVia"), payload.Name ?? payload.Host);
+            : string.Format(Strings.Get("ConnectedVia"), OnOneLine(payload.Name ?? payload.Host));
 
         var features = new List<string>();
         // How, when the phone told us: a person who plugged a cable in should
@@ -303,6 +311,9 @@ public sealed partial class MainWindow : Window
         ConnectedFeaturesText.Visibility = Show(features.Count > 0);
     }
 
+    /// <summary>A short name such as "Pixel 8" goes to the next line whole.</summary>
+    private static string OnOneLine(string name) => name.Length <= 12 ? name.Replace(' ', '\u00A0') : name;
+
     /// <summary>
     /// Swaps the visible panel, at once: the Span above it draws the change, and nothing moves on
     /// opening a screen. No fade also means that no two screens can overlap (#188).
@@ -310,6 +321,8 @@ public sealed partial class MainWindow : Window
     private void ShowOnly(FrameworkElement panel)
     {
         if (ReferenceEquals(_visiblePanel, panel)) return;
+        // So that the same error, back after another try, is announced again.
+        if (ReferenceEquals(_visiblePanel, ErrorPanel)) ErrorTitle.Text = string.Empty;
         _visiblePanel = panel;
         foreach (var other in AllPanels) other.Visibility = Show(ReferenceEquals(other, panel));
         LayOut();

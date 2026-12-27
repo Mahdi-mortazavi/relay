@@ -415,7 +415,7 @@ public partial class App : Application
             // Staying, so this is not an exit after all — and an update that
             // lands later still needs to be able to close the app.
             Interlocked.Exchange(ref _exiting, 0);
-            _window?.DispatcherQueue.TryEnqueue(() => _window?.ShowNearTray());
+            _window?.DispatcherQueue.TryEnqueue(() => _window?.ShowHome());
             return;
         }
 

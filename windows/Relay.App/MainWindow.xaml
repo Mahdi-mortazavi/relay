@@ -19,7 +19,8 @@
         </Grid.RowDefinitions>
 
         <!-- ===== Header: where you are, the live state, and the window's own controls ===== -->
-        <Grid x:Name="Header" MinHeight="52" Padding="24,8,8,8" ColumnSpacing="8">
+        <Grid x:Name="Header" MinHeight="52" Padding="24,8,8,7" ColumnSpacing="8"
+              BorderThickness="0,0,0,1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -119,7 +120,7 @@
                                  InputScope="Number" FontSize="28" FontWeight="SemiBold"
                                  FontFamily="{StaticResource FontMono}" FlowDirection="LeftToRight"
                                  TextAlignment="Center" CharacterSpacing="120" MinHeight="60"
-                                 VerticalContentAlignment="Center"
+                                 Padding="10,10,10,10"
                                  TextChanged="OnCodeChanged" />
                         <!-- Says what is wrong with what was typed while it is typed. -->
                         <TextBlock x:Name="CodeHintText" Style="{StaticResource BodyText}"
@@ -197,7 +198,11 @@
                             </Grid>
                         </StackPanel>
                         <Border Style="{StaticResource Rule}" />
-                        <TextBlock x:Name="StatTotals" Style="{StaticResource BodyText}" Margin="0,12,0,0" />
+                        <!-- In a panel, and the panel comes and goes: shown by itself in Persian, the
+                             text was once drawn mirrored. -->
+                        <StackPanel x:Name="TotalsFact">
+                            <TextBlock x:Name="StatTotals" Style="{StaticResource BodyText}" Margin="0,12,0,0" />
+                        </StackPanel>
                         <TextBlock x:Name="ConnectedFeaturesText" Style="{StaticResource BodyText}" Margin="0,4,0,0" />
                     </StackPanel>
 

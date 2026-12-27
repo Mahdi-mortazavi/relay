@@ -20,19 +20,21 @@ public sealed partial class MainWindow
     private void LayOut()
     {
         var crowded = Crowded;
+        // Large words do not fit inside the arc long before the rest gets crowded.
+        var under = SystemPreferences.TextScale > 1.2;
 
         // The state word keeps its place in the header; the name and the small Span give way.
         TitleText.Visibility = Show(_page is null && !crowded);
         SmallSpan.Visibility = Show(!crowded);
 
-        BigSpan.Width = crowded ? 200 : ReferenceEquals(_visiblePanel, ConnectedPanel) ? 260 : 216;
+        BigSpan.Width = crowded ? 200 : ReferenceEquals(_visiblePanel, ConnectedPanel) && !under ? 260 : 216;
         ConnectedText.Visibility = Show(ReferenceEquals(_visiblePanel, ConnectedPanel));
-        Grid.SetRow(ConnectedText, crowded ? 1 : 0);
-        ConnectedText.Margin = crowded ? new Thickness(0, 12, 0, 0) : new Thickness(0, 0, 0, 32);
-        ConnectedText.MaxWidth = crowded ? double.PositiveInfinity : 168;
+        Grid.SetRow(ConnectedText, under ? 1 : 0);
+        ConnectedText.Margin = under ? new Thickness(0, 12, 0, 0) : new Thickness(0, 0, 0, 32);
+        ConnectedText.MaxWidth = under ? double.PositiveInfinity : 168;
         // Four lines of a very long name would reach the band.
-        ConnectedText.MaxLines = crowded ? 0 : 3;
-        ConnectedText.TextTrimming = crowded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        ConnectedText.MaxLines = under ? 0 : 3;
+        ConnectedText.TextTrimming = under ? TextTrimming.None : TextTrimming.CharacterEllipsis;
 
         Grid.SetRow(UpColumn, crowded ? 1 : 0);
         Grid.SetColumn(UpColumn, crowded ? 0 : 1);

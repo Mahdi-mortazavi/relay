@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         {
             StatDuration.Text = Strings.Number(TunnelStats.Duration(DateTimeOffset.UtcNow - started));
         }
-        StatTotals.Visibility = Show(_reading is not null);
+        TotalsFact.Visibility = Show(_reading is not null);
         if (_reading is { } r) StatTotals.Text = Strings.Format("StatTotals", FormatBytes(r.Received), FormatBytes(r.Sent));
     }
 

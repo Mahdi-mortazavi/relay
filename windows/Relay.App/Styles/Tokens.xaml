@@ -60,7 +60,7 @@
     <StaticResource x:Key="ToggleSwitchStrokeOff" ResourceKey="EdgeBrush" />
     <StaticResource x:Key="ToggleSwitchStrokeOffPointerOver" ResourceKey="Ink2Brush" />
     <StaticResource x:Key="ToggleSwitchStrokeOffPressed" ResourceKey="Ink2Brush" />
-    <StaticResource x:Key="ToggleSwitchStrokeOffDisabled" ResourceKey="TrackBrush" />
+    <StaticResource x:Key="ToggleSwitchStrokeOffDisabled" ResourceKey="EdgeBrush" />
     <StaticResource x:Key="ToggleSwitchKnobFillOff" ResourceKey="Ink2Brush" />
     <StaticResource x:Key="ToggleSwitchKnobFillOffPointerOver" ResourceKey="InkBrush" />
     <StaticResource x:Key="ToggleSwitchKnobFillOffPressed" ResourceKey="InkBrush" />
@@ -130,6 +130,14 @@
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <!-- For a label that is only words: a long one wraps, and its lines stay centred. -->
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
         <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource AccentBrush}" />
         <Setter Property="FocusVisualPrimaryThickness" Value="2" />
         <Setter Property="FocusVisualSecondaryThickness" Value="0" />
@@ -193,6 +201,7 @@
 
     <!-- A row of a list: as wide as the page, and its hover reaches past the text on both sides. -->
     <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="ContentTemplate" Value="{x:Null}" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="MinHeight" Value="48" />
         <Setter Property="Padding" Value="12,10" />
@@ -203,6 +212,7 @@
     <!-- Relay draws its own caption: the window has no system title bar. Small, because they are for
          a pointer only: Escape and Ctrl+comma do the same from the keyboard. -->
     <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="ContentTemplate" Value="{x:Null}" />
         <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="28" />
@@ -215,6 +225,8 @@
     <!-- ===== Text ===== -->
     <Style x:Key="TextBase" TargetType="TextBlock">
         <Setter Property="FontSize" Value="{StaticResource SizeBody}" />
+        <!-- Said, or a hint in a row would take the weight of the button around it. -->
+        <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
         <!-- By the layout and not by the first letter: "{0} is connected" with a Latin name would

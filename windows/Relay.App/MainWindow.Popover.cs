@@ -143,6 +143,7 @@ public sealed partial class MainWindow
             }
         };
 
+        Scroller.ViewChanged += (_, _) => Header.BorderBrush = Line(Scroller.VerticalOffset > 0);
         foreach (var part in new FrameworkElement[] { Header, HomeHost, PageHost, Footer })
         {
             part.SizeChanged += (_, _) => ResizeToContent();
@@ -169,6 +170,13 @@ public sealed partial class MainWindow
         // an unparented icon is degraded, an exception here is no icon at all.
         try { Root.Children.Add(trayIcon); }
         catch (Exception ex) { LocalLog.Add($"Tray hosting failed: {ex.Message}"); }
+    }
+
+    /// <summary>For an error that has to be seen: not behind a page of Settings.</summary>
+    public void ShowHome()
+    {
+        if (_page is not null) ShowPage(null, back: true);
+        ShowNearTray();
     }
 
     /// <summary>Positions the popover above the tray and brings it to the real foreground.</summary>
@@ -199,8 +207,11 @@ public sealed partial class MainWindow
     {
         var scale = GetDpiForWindow(Hwnd) / 96.0;
         if (scale <= 0) scale = 1.0;
-        var w = (int)(PopupWidth * scale);
-        var h = (int)(heightDip * scale);
+        // ResizeClient makes room for the title bar this window does not have.
+        var frame = new SizeInt32(
+            AppWindow.Size.Width - AppWindow.ClientSize.Width, AppWindow.Size.Height - AppWindow.ClientSize.Height);
+        var w = (int)Math.Ceiling(PopupWidth * scale) + frame.Width;
+        var h = (int)Math.Ceiling(heightDip * scale) + frame.Height;
         var margin = (int)(12 * scale);
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
@@ -216,8 +227,7 @@ public sealed partial class MainWindow
             ? area.X + margin
             : area.X + area.Width - w - margin;
 
-        AppWindow.ResizeClient(new SizeInt32(w, h));
-        AppWindow.Move(new PointInt32(x, area.Y + area.Height - h - margin));
+        AppWindow.MoveAndResize(new RectInt32(x, area.Y + area.Height - h - margin, w, h));
     }
 
     /// <summary>
@@ -241,6 +251,8 @@ public sealed partial class MainWindow
 
     private void HideToTray()
     {
+        // Opened again it shows the connection, or the error it was opened for.
+        if (_page is not null) ShowPage(null, back: true);
         // A request already on its way goes on; its screen has to be there on return.
         if (_mode != InputMode.Pairing) StopScanning();
         _shown = false;
@@ -378,6 +390,10 @@ public sealed partial class MainWindow
         try { target.Focus(FocusState.Programmatic); } catch { }
     }
 
+    /// <summary>The line at an edge of the page says that something is under that edge.</summary>
+    private Brush Line(bool seen) =>
+        seen ? ThemeBrush("RuleBrush") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
     /// <summary>
     /// Sizes the window to whatever is actually on screen. The scroller gives its content all the
     /// height it asks for, so what the content wants is right however tall the window is.
@@ -394,10 +410,7 @@ public sealed partial class MainWindow
                 _height = (int)Math.Ceiling(Math.Clamp(wanted, MinPopupHeight, MaxPopupHeight));
                 PositionWindow(_height);
                 Root.UpdateLayout();
-                // The line over Disconnect says that something is under it.
-                Footer.BorderBrush = Scroller.ScrollableHeight > 0
-                    ? ThemeBrush("RuleBrush")
-                    : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                Footer.BorderBrush = Line(Scroller.ScrollableHeight > 0);
             }
             catch
             {

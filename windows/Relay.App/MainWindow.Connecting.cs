@@ -20,6 +20,14 @@ public sealed partial class MainWindow
         _connecting = false;
     }
 
+    private void EndAttempt(int attempt)
+    {
+        if (attempt != _attempt) return;
+        _connecting = false;
+        // A page of Settings has buttons that waited for this.
+        RefreshPage();
+    }
+
     /// <summary>
     /// The last connection attempt, so "Try Again" can make it again.
     ///
@@ -134,7 +142,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            if (attempt == _attempt) _connecting = false;
+            EndAttempt(attempt);
         }
     }
 
@@ -193,7 +201,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            if (attempt == _attempt) _connecting = false;
+            EndAttempt(attempt);
         }
     }
 
@@ -226,7 +234,7 @@ public sealed partial class MainWindow
         }
         finally
         {
-            if (attempt == _attempt) _connecting = false;
+            EndAttempt(attempt);
         }
     }
 
