@@ -127,6 +127,11 @@ class LocalAdb(private val context: Context) {
     private fun keystore() = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
     companion object {
+        /** Whether the phone says that wireless debugging is on. False when it will not say. */
+        fun wirelessDebuggingOn(context: Context): Boolean = runCatching {
+            android.provider.Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) != 0
+        }.getOrDefault(false)
+
         /** Wireless debugging came with Android 11. */
         val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 

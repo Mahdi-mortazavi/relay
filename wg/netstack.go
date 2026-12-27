@@ -100,6 +100,9 @@ type netTun struct {
 	// an established TCP stream to another path is not something TCP allows.
 	out atomic.Pointer[upstreamRef]
 
+	// The sockets of open UDP flows, for networkChanged.
+	udpOut sync.Map
+
 	flows    *flowTracker
 	limiter  *trafficLimiter
 	dns      *tunnelDNS
@@ -148,6 +151,19 @@ func (d *netTun) setUpstream(out upstream) {
 	d.out.Store(&upstreamRef{out})
 	d.refreshICMP()
 	d.dns.reroute()
+}
+
+// networkChanged lets go of what still leaves by the network the phone was on. A UDP
+// socket keeps the address it was opened with, which a VPN that has come up since does
+// not carry, and a PC that goes on sending would hold such a flow open for good. Its next
+// datagram opens a new one. TCP is left alone: Android ends what cannot go on, and what
+// can is somebody's download.
+func (d *netTun) networkChanged() {
+	d.dns.reroute()
+	d.udpOut.Range(func(conn, _ any) bool {
+		_ = conn.(net.Conn).Close()
+		return true
+	})
 }
 
 // refreshICMP turns the ping relay on only when it is wanted and the route is
@@ -589,6 +605,8 @@ func (d *netTun) installForwarders() {
 			}
 			entry := d.flows.start("udp", client, destination)
 			defer d.flows.finish(entry)
+			d.udpOut.Store(outbound, struct{}{})
+			defer d.udpOut.Delete(outbound)
 			forwardTracked(inbound, outbound, udpIdleTimeout, d.ctx, d.flows, d.limiter, entry)
 		}()
 	})

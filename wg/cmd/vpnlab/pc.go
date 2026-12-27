@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -67,17 +68,68 @@ func cable(pairing, tunnel string) {
 	throughTheTunnel(wg, bridge.LocalEndpoint())
 }
 
+// follow is a PC that is connected when a VPN comes up: it pairs at host and
+// handshakes, runs command, and then does what the Windows app does, which is to move
+// its tunnel to wherever the beacon says the phone is now.
+func follow(host string, command []string) {
+	wg, port, err := pair(net.JoinHostPort(host, pairingPort))
+	if err != nil {
+		fmt.Println("NOT PAIRED:", err)
+		return
+	}
+	fmt.Println("paired, the tunnel is at port", port)
+	dev, stack := openTunnel(wg, net.JoinHostPort(host, strconv.Itoa(port)))
+	if dev == nil {
+		return
+	}
+	defer dev.Close()
+
+	said, err := exec.Command(command[0], command[1:]...).CombinedOutput()
+	fmt.Printf("while connected: %s (%v)\n", strings.TrimSpace(string(said)), err)
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		beacon := probe(host)
+		var at struct {
+			Port int `json:"port"`
+		}
+		if json.Unmarshal([]byte(beacon), &at) == nil && at.Port != 0 && at.Port != port {
+			port = at.Port
+			fmt.Println("beacon:", beacon)
+			err := dev.IpcSet(fmt.Sprintf("public_key=%s\nupdate_only=true\nendpoint=%s\n",
+				hexKey(wg.ServerPublicKey), net.JoinHostPort(host, strconv.Itoa(port))))
+			fmt.Println("the phone moved to port", port, "and the tunnel followed:", err == nil)
+		}
+		if answered(stack, 1) {
+			fmt.Println("ANSWERED THROUGH THE VPN")
+			return
+		}
+	}
+	fmt.Println("NOTHING CAME BACK THROUGH THE TUNNEL")
+}
+
 // throughTheTunnel handshakes with the phone at endpoint and asks the address
 // behind the VPN for an answer.
 func throughTheTunnel(wg *wireguard, endpoint string) {
+	dev, stack := openTunnel(wg, endpoint)
+	if dev == nil {
+		return
+	}
+	defer dev.Close()
+	if answered(stack, 5) {
+		fmt.Println("ANSWERED THROUGH THE VPN")
+		return
+	}
+	fmt.Println("NOTHING CAME BACK THROUGH THE TUNNEL")
+}
+
+// openTunnel returns once the phone has shaken hands, or nil after saying why not.
+func openTunnel(wg *wireguard, endpoint string) (*device.Device, *netstack.Net) {
 	address, _, _ := strings.Cut(wg.ClientAddress, "/")
 	tun, stack, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr(address)}, nil, 1420)
 	if err != nil {
 		fmt.Println("no local stack:", err)
-		return
+		return nil, nil
 	}
 	dev := device.NewDevice(tun, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "pc: "))
-	defer dev.Close()
 	err = dev.IpcSet(fmt.Sprintf("private_key=%s\npublic_key=%s\nendpoint=%s\nallowed_ip=0.0.0.0/0\npersistent_keepalive_interval=1\n",
 		hexKey(wg.ClientPrivateKey), hexKey(wg.ServerPublicKey), endpoint))
 	if err == nil {
@@ -85,7 +137,8 @@ func throughTheTunnel(wg *wireguard, endpoint string) {
 	}
 	if err != nil {
 		fmt.Println("the tunnel would not start:", err)
-		return
+		dev.Close()
+		return nil, nil
 	}
 	for deadline := time.Now().Add(12 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		status, _ := dev.IpcGet()
@@ -94,27 +147,31 @@ func throughTheTunnel(wg *wireguard, endpoint string) {
 		}
 		if time.Now().After(deadline) {
 			fmt.Println("NO HANDSHAKE")
-			return
+			dev.Close()
+			return nil, nil
 		}
 	}
 	fmt.Println("handshake done")
+	return dev, stack
+}
 
+// answered asks the address behind the VPN, and says whether it answered.
+func answered(stack *netstack.Net, tries int) bool {
 	out, err := stack.DialUDPAddrPort(netip.AddrPort{}, netip.MustParseAddrPort(behindTheVPN))
 	if err != nil {
 		fmt.Println("no socket in the tunnel:", err)
-		return
+		return false
 	}
 	defer out.Close()
 	buf := make([]byte, 64)
-	for try := 0; try < 5; try++ {
+	for try := 0; try < tries; try++ {
 		_, _ = out.Write([]byte("through the VPN"))
 		_ = out.SetReadDeadline(time.Now().Add(2 * time.Second))
 		if n, err := out.Read(buf); err == nil && string(buf[:n]) == "through the VPN" {
-			fmt.Println("ANSWERED THROUGH THE VPN")
-			return
+			return true
 		}
 	}
-	fmt.Println("NOTHING CAME BACK THROUGH THE TUNNEL")
+	return false
 }
 
 func probe(host string) string {

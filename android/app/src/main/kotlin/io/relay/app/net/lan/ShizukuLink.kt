@@ -57,6 +57,12 @@ object ShizukuLink {
         }
     }
 
+    /** Whether it could start the helper right now. */
+    fun ready(): Boolean {
+        refresh()
+        return state.value == State.READY
+    }
+
     /** Shows Shizuku's own question. The answer arrives in [state]. */
     fun requestPermission() {
         refresh()

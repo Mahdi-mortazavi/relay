@@ -2,6 +2,7 @@ package io.relay.app.service
 
 import android.content.Context
 import android.os.PowerManager
+import android.os.SystemClock
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.HandshakeWatch
 import io.relay.app.core.PcPath
@@ -63,6 +64,11 @@ class PeerWatch(
     var pcOnCable = false
         private set
 
+    /** How long a connected PC has not been heard from, or 0 when none is connected. */
+    @Volatile
+    var silentMs = 0L
+        private set
+
     @Volatile
     private var moved = false
 
@@ -98,6 +104,8 @@ class PeerWatch(
             var sayFailedAt = FAILED_DIALS_WORTH_SAYING
             var raised: WarningCode? = null
             var heardBeforeMove = emptyMap<String, Long>()
+            var heardBytes = 0L
+            var heardAt = SystemClock.elapsedRealtime()
             while (isActive) {
                 delay(PEER_POLL_MS)
                 onTick(forwarder)
@@ -148,6 +156,12 @@ class PeerWatch(
                 val alive = EndpointStats.alive(peers, nowSec, heardBeforeMove)
                 // The helper's PCs were given their own address above.
                 pcOnCable = cable() && alive.any { it.endpoint.startsWith("127.") }
+                val bytes = peers.sumOf { it.rxBytes }
+                if (bytes != heardBytes || alive.isEmpty()) {
+                    heardBytes = bytes
+                    heardAt = SystemClock.elapsedRealtime()
+                }
+                silentMs = SystemClock.elapsedRealtime() - heardAt
                 val activePeers = if (peers.isNotEmpty()) {
                     alive.size
                 } else {
@@ -217,6 +231,7 @@ class PeerWatch(
      */
     fun reset() {
         pcOnCable = false
+        silentMs = 0L
         moved = false
         configuredAtMs = null
         pcWentUnanswered = false

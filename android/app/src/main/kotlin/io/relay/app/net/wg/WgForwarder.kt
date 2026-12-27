@@ -13,6 +13,9 @@ interface WgForwarder {
 
     fun setUpstream(upstreamProxy: String): Boolean = false
 
+    /** This phone's own traffic takes another network now, such as a VPN that came up. */
+    fun networkChanged() = Unit
+
     fun lastHandshakeUnix(): Long
 
     fun bytesReceived(): Long

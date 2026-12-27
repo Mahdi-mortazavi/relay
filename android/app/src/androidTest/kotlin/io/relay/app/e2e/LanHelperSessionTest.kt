@@ -48,7 +48,8 @@ class LanHelperSessionTest {
     /** What the person has said about Relay's own before this session (ADR-0017). */
     private val said = when (helper) {
         // "own-absent": allowed as well, on a phone where nothing has started it.
-        "own-allowed", "own-absent" -> OwnHelper.Consent.ALLOWED
+        // "own-later": allowed, and the VPN comes up once the PC is connected.
+        "own-allowed", "own-absent", "own-later" -> OwnHelper.Consent.ALLOWED
         "own-denied" -> OwnHelper.Consent.DENIED
         else -> OwnHelper.Consent.UNASKED
     }

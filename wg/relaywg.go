@@ -179,6 +179,20 @@ func (e *Endpoint) SetUpstream(upstreamProxy string) error {
 	return nil
 }
 
+// NetworkChanged tells the endpoint that the phone's own traffic now takes another
+// network: a VPN came up or went, or Wi-Fi became mobile data. See netTun.networkChanged.
+func (e *Endpoint) NetworkChanged() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || e.tun == nil {
+		return
+	}
+	e.tun.networkChanged()
+}
+
 // Stop tears the endpoint down. Idempotent by design — see the type comment.
 func (e *Endpoint) Stop() {
 	if e == nil {

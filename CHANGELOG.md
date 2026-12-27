@@ -22,6 +22,10 @@ Artifacts for every version are on the
 - **Relay brings its own typeface for Persian**, Estedad (SIL Open Font License 1.1).
 - **Android: the setup checklist and the connection details** can be opened again from Settings.
 
+- **Android: the helper starts by itself.** Once this phone's wireless debugging has been paired
+  with Relay, starting to share under a VPN also starts the helper, as long as Wireless debugging
+  is on. The code is not asked for again.
+
 ### Changed
 
 - **A new look, on both apps.** The icon's arc stands on the main screen, between phone and PC, and
@@ -42,6 +46,9 @@ Artifacts for every version are on the
 
 ### Fixed
 
+- **Android: turning a VPN on while a PC was connected cut the PC off** until sharing was stopped
+  and started. The helper, or Shizuku, is now called in the middle of a session too, and the PC
+  follows. Connections of the PC that were open on the old network are opened again on the new one.
 - **Android: a PC that went quiet kept its last speed on the screen.** It now falls to zero.
 - **Android: a reached data limit said "online"** above the sentence that said the opposite.
 - **Windows: a setting that Windows refused to save said so only in the log.** It now says so under

@@ -226,7 +226,7 @@
     <string name="helper_ask_a_pc">a PC</string>
     <string name="helper_ask_body">Your VPN seems to keep %1$s out. If you allow it, the PC starts Relay’s helper on this phone over the cable. The helper only carries the PC’s connection. You can change your answer in Settings, VPN help.</string>
     <string name="own_helper_toggle">Let a PC start Relay’s helper</string>
-    <string name="own_helper_hint">The helper is a small part of Relay that runs beside the VPN and only carries your PC’s connection. If the PC drops when you unplug, set USB to “No data transfer” on the phone and plug in once more.</string>
+    <string name="own_helper_hint">The helper is a small part of Relay that runs beside the VPN and only carries your PC’s connection. If the PC drops when you unplug: plug in, set USB to “No data transfer”, and only then connect on the PC again. Changing the USB mode ends the helper.</string>
     <string name="own_helper_active">Your PC is connected through Relay’s helper.</string>
     <string name="phone_start_button">Start on this phone</string>
     <string name="phone_start_hint">Relay leads you through it. It needs a Wi‑Fi network while it starts; the cable does not. Each time the phone has been turned off and on, press this again and turn on Wireless debugging. Android usually does not ask for the code again.</string>

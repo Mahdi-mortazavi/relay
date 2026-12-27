@@ -1,6 +1,8 @@
 package io.relay.app.service
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.RouteChoice
 import io.relay.app.net.ProxyScan
@@ -79,12 +81,24 @@ class RouteKeeper(
     fun start(forwarder: WgForwarder) {
         watcher?.cancel()
         watcher = scope.launch {
+            var network = ownNetwork()
             while (isActive) {
                 delay(RouteChoice.POLL_MS)
                 val state = ConnectionRepository.state.value
                 if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
                 val before = switcher.current ?: continue
                 beforeLook(forwarder)
+                val now = ownNetwork()
+                if (now != null && now != network) {
+                    if (network != null) {
+                        LocalLog.info(
+                            LocalLog.Area.TUNNEL, "This phone's own network changed",
+                            "internet" to VpnStatus.describeInternet(context),
+                        )
+                        forwarder.networkChanged()
+                    }
+                    network = now
+                }
                 val next = lookForRoute()
                 if (next == null) {
                     // Same path; the reason may still have changed.
@@ -103,6 +117,10 @@ class RouteKeeper(
             }
         }
     }
+
+    /** The network a plain socket of Relay's takes: the VPN, when Relay is inside one. */
+    private fun ownNetwork(): Network? =
+        context.getSystemService(ConnectivityManager::class.java)?.activeNetwork
 
     fun stop() {
         watcher?.cancel()

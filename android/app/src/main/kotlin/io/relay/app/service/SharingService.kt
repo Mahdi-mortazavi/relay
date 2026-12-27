@@ -17,6 +17,7 @@ import io.relay.app.core.UpdateCheck
 import io.relay.app.core.DirectPairingStrategy
 import io.relay.app.core.ErrorCode
 import io.relay.app.core.HandshakeWatch
+import io.relay.app.core.HelperCall
 import io.relay.app.core.LinkWait
 import io.relay.app.core.PcPath
 import io.relay.app.core.PeerPool
@@ -40,6 +41,7 @@ import io.relay.app.net.WifiDirectLink
 import io.relay.app.net.lan.LanCarrier
 import io.relay.app.net.lan.ILanHelper
 import io.relay.app.net.lan.LanSession
+import io.relay.app.net.lan.LocalAdb
 import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarder
@@ -134,6 +136,10 @@ class SharingService : Service() {
 
     /** When a helper that came was no use, so it is not called at every look. */
     private var helperFailedAt = 0L
+
+    /** Whether this session has tried [startOwnHelperHere]. */
+    private var startedHere = false
+    private var refusedHereAt = 0L
 
     /** What a PC on the cable is told about this session (ADR-0017). */
     private val sharing = object : OwnHelper.Sharing {
@@ -553,6 +559,9 @@ class SharingService : Service() {
     private fun vpnCapturesRelay(): Boolean =
         VpnStatus.isRelayInsideVpn(this) || VpnLockdown.read(this) == VpnLockdown.State.ON
 
+    private fun vpnBlocksForCertain(): Boolean =
+        VpnLockdown.read(this) == VpnLockdown.State.ON || VpnStatus.isRelayIsolated(this)
+
     /** A helper is not bound by what the person refused Relay itself. */
     private fun mayUseTheNetwork(): Boolean = Build.VERSION.SDK_INT < 37 ||
         checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
@@ -594,7 +603,9 @@ class SharingService : Service() {
         var carrying = false
         try {
             carrying = session?.standsOn(host) == true &&
-                ConnectionRepository.state.value.let { it is ConnectionState.Preparing || it is ConnectionState.Advertising }
+                ConnectionRepository.state.value.let {
+                    it is ConnectionState.Preparing || it is ConnectionState.Advertising || it is ConnectionState.Connected
+                }
             // Assigned in here, so that a Stop in the meantime closes it below.
             if (carrying) lan = session
         } finally {
@@ -619,7 +630,8 @@ class SharingService : Service() {
      * Keeps Relay's own helper for exactly as long as it has something to do (ADR-0017):
      * calls it when a PC has started it, a VPN has come up or it died, and lets it go
      * when the VPN has gone or the person turned it off. Not under a connected PC, whose
-     * tunnel would have to move, except when it was turned off.
+     * tunnel would have to move, except when it was turned off, or when a VPN that came
+     * up since has cut that PC off ([HelperCall]).
      */
     private suspend fun tendOwnHelper(waiting: Boolean) {
         if (lan?.own == true) {
@@ -632,7 +644,8 @@ class SharingService : Service() {
         }
         helperIdleLooks = 0
         // Moving the pairing port would hang up on a PC the person is being asked about.
-        if (!waiting || lan != null || clientGate.pending.value != null) return
+        if (lan != null || clientGate.pending.value != null) return
+        if (!HelperCall.due(vpnCapturesRelay(), !waiting, peers.pcOnCable, vpnBlocksForCertain(), peers.silentMs)) return
         if (helperFailedAt != 0L && SystemClock.elapsedRealtime() - helperFailedAt < HELPER_RETRY_MS) return
         val host = currentHost ?: return
         val keys = wgKeys ?: return
@@ -642,7 +655,9 @@ class SharingService : Service() {
             // No starter is a refusal at once. A wait for nothing is something else on its port.
             val now = SystemClock.elapsedRealtime()
             if (now - calledAt > HELPER_REFUSED_MS) helperFailedAt = now
-            return
+            startOwnHelperHere()
+            // Shizuku's may have been started since, or be needed only now.
+            if (!settings.lanHelper || !ShizukuLink.ready()) return
         }
         val carried = standOnTheLan(host, keys.endpointPort, came)
         helperFailedAt = if (carried) 0L else SystemClock.elapsedRealtime()
@@ -651,6 +666,28 @@ class SharingService : Service() {
             if (!carried) startPairingServer()
             rebind(host)
         }
+    }
+
+    /**
+     * Starts Relay's helper through this phone's own wireless debugging, when the person has
+     * paired it before and it is on now (ADR-0018). Once a session: what does not work is
+     * theirs to see in Settings, not something to be told again and again.
+     */
+    private fun startOwnHelperHere() {
+        if (startedHere || settings.ownHelper != OwnHelper.Consent.ALLOWED || !mayUseTheNetwork()) return
+        if (!LocalAdb(this).paired() || !LocalAdb.wirelessDebuggingOn(this)) return
+        val now = SystemClock.elapsedRealtime()
+        if (refusedHereAt != 0L && now - refusedHereAt < HELPER_RETRY_MS) return
+        // Android refuses it while Relay is not on the screen. Tried again later.
+        runCatching { HelperSetupService.start(this) }
+            .onSuccess {
+                startedHere = true
+                LocalLog.info(LocalLog.Area.LINK, "Starting the helper through wireless debugging, as paired before")
+            }
+            .onFailure {
+                refusedHereAt = now
+                LocalLog.warn(LocalLog.Area.LINK, "The helper cannot be started from the background", "error" to it.toString())
+            }
     }
 
     /** The helper went away mid-session, or is let go: take its ports back and say where they are now. */
@@ -695,7 +732,7 @@ class SharingService : Service() {
         network = !adbTransportOnly,
         helper = lan != null,
         cable = cableOpen,
-        vpnBlocks = VpnLockdown.read(this) == VpnLockdown.State.ON || VpnStatus.isRelayIsolated(this),
+        vpnBlocks = vpnBlocksForCertain(),
         insideVpn = VpnStatus.isRelayInsideVpn(this),
     )
 
@@ -1101,6 +1138,8 @@ class SharingService : Service() {
         clientGate.reset()
         helperIdleLooks = 0
         helperFailedAt = 0L
+        startedHere = false
+        refusedHereAt = 0L
         // Full Mode: stop watching before stopping the endpoint, or the next
         // tick reads a torn-down session and pushes a state change after the
         // service has already said it is idle.

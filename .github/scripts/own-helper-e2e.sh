@@ -55,7 +55,8 @@ vpn_goes() {
   sleep 2
   "${WORK}/vpnlab" pc 127.0.0.1
 }
-export -f from_cable vpn_goes
+vpn_comes() { adb shell am broadcast -n "${VPN}/io.relay.app.testvpn.TestVpnControl" -a UP --es shape full | tail -1; }
+export -f from_cable vpn_goes vpn_comes
 
 open_the_link
 [ -z "$(starter)" ] || fail "a starter is there before anybody asked for one"
@@ -81,6 +82,8 @@ session "turned off by the person" own-denied "NOT PAIRED" "${WORK}/vpnlab" pc 1
 LIMIT=100 session "the VPN goes" own-allowed "NOTHING CAME BACK" bash -c vpn_goes
 grep -q '^the helper left' "${WORK}/pc" || fail "the helper stayed with no VPN around Relay"
 grep -q 'at port 51820' "${WORK}/pc" || fail "Relay did not take its ports back"
+LIMIT=110 session "the VPN comes under a connected PC" own-later "$OK" "${WORK}/vpnlab" follow 127.0.0.1 bash -c vpn_comes
+grep -q '^the phone moved to port 51822' "${WORK}/pc" || fail "the connected PC was not led to the helper"
 echo "::endgroup::"
 
 echo "::group::Lockdown"

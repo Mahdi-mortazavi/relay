@@ -81,6 +81,13 @@ func SetEndpointUpstream(upstreamProxy string) error {
 	return active.SetUpstream(upstreamProxy)
 }
 
+// EndpointNetworkChanged is Endpoint.NetworkChanged for the running endpoint, if any.
+func EndpointNetworkChanged() {
+	activeMu.Lock()
+	defer activeMu.Unlock()
+	active.NetworkChanged()
+}
+
 // StopEndpoint tears down whatever is running. Safe to call when nothing is:
 // teardown is called from paths that are already unwinding from a failure.
 func StopEndpoint() {

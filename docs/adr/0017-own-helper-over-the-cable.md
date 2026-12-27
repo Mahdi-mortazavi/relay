@@ -93,6 +93,8 @@ as before.
   debugging off does it. So may unplugging a phone whose USB mode is file transfer,
   because Android then changes the mode back. That comes from reading Android's code, and
   was not tried on a real phone. Advanced says to use "No data transfer" when it happens.
+  A tester's phone has since lost the connection on unplugging in most tries. Changing the
+  USB mode restarts adbd too, so the mode has to be set before the helper is started.
 - Only the phone's main user is served, and only Android 10 and later: before that the
   phone has no `nc`.
 - Whoever installs a build signed with another key, such as a debug build, does not get

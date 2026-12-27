@@ -143,6 +143,69 @@ func TestForwardsUdpOutOfTheTunnel(t *testing.T) {
 	t.Fatal("no UDP datagram made it back through the tunnel")
 }
 
+// A VPN that comes up while the PC is connected: a UDP flow that is in use must leave by
+// a new socket, or it stays on the network the phone was on for as long as it is used.
+func TestAUdpFlowIsOpenedAnewWhenTheNetworkChanges(t *testing.T) {
+	server, err := net.ListenPacket("udp", nonLoopbackAddress(t)+":0")
+	if err != nil {
+		t.Fatalf("udp server: %v", err)
+	}
+	defer server.Close()
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			_, from, err := server.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = server.WriteTo([]byte(from.String()), from)
+		}
+	}()
+
+	serverPrivate, serverPublic := keyPair(t)
+	clientPrivate, clientPublic := keyPair(t)
+	port := freeUDPPort(t)
+	endpoint, err := Start(fmt.Sprintf(
+		"private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\n",
+		serverPrivate, port, clientPublic))
+	if err != nil {
+		t.Fatalf("endpoint did not start: %v", err)
+	}
+	defer endpoint.Stop()
+	client, clientNet := wireguardClient(t, clientPrivate, serverPublic, port)
+	defer client.Close()
+
+	conn, err := clientNet.Dial("udp", server.LocalAddr().String())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.Close()
+	// The socket the phone used for this flow, as the server saw it.
+	seen := func(not string) string {
+		t.Helper()
+		buf := make([]byte, 64)
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); {
+			_, _ = conn.Write([]byte("who"))
+			_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+			if n, err := conn.Read(buf); err == nil && string(buf[:n]) != not {
+				return string(buf[:n])
+			}
+		}
+		t.Fatalf("no answer from a socket other than %q", not)
+		return ""
+	}
+	before := seen("")
+	if again := seen(""); again != before {
+		t.Fatalf("one flow left by two sockets: %s and %s", before, again)
+	}
+	endpoint.NetworkChanged()
+	seen(before)
+
+	endpoint.Stop()
+	endpoint.NetworkChanged() // The phone may change network at any moment.
+	(*Endpoint)(nil).NetworkChanged()
+}
+
 func udpEchoServer(t *testing.T) string {
 	t.Helper()
 	conn, err := net.ListenPacket("udp", nonLoopbackAddress(t)+":0")
