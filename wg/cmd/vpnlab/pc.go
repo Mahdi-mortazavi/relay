@@ -96,11 +96,25 @@ func follow(host string, command []string) {
 			fmt.Println("beacon:", beacon)
 			err := dev.IpcSet(fmt.Sprintf("public_key=%s\nupdate_only=true\nendpoint=%s\n",
 				hexKey(wg.ServerPublicKey), net.JoinHostPort(host, strconv.Itoa(port))))
+			// As relaywg-client's roam does.
+			var key device.NoisePublicKey
+			if key.FromHex(hexKey(wg.ServerPublicKey)) == nil {
+				if peer := dev.LookupPeer(key); peer != nil {
+					peer.SendKeepalive()
+				}
+			}
 			fmt.Println("the phone moved to port", port, "and the tunnel followed:", err == nil)
 		}
 		if answered(stack, 1) {
 			fmt.Println("ANSWERED THROUGH THE VPN")
 			return
+		}
+	}
+	// Which port it is at now, and what came and went.
+	status, _ := dev.IpcGet()
+	for _, line := range strings.Split(status, "\n") {
+		if strings.HasPrefix(line, "endpoint=") || strings.HasPrefix(line, "last_handshake_time_sec=") || strings.Contains(line, "x_bytes=") {
+			fmt.Println("the tunnel:", line)
 		}
 	}
 	fmt.Println("NOTHING CAME BACK THROUGH THE TUNNEL")

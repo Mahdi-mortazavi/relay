@@ -502,8 +502,19 @@ func roam(dev *device.Device, peerKey, endpoint string) error {
 	if _, err := netip.ParseAddrPort(endpoint); err != nil {
 		return fmt.Errorf("not an address and port: %w", err)
 	}
-	return dev.IpcSet(fmt.Sprintf(
-		"public_key=%s\nupdate_only=true\nendpoint=%s\n", peerKey, endpoint))
+	if err := dev.IpcSet(fmt.Sprintf(
+		"public_key=%s\nupdate_only=true\nendpoint=%s\n", peerKey, endpoint)); err != nil {
+		return err
+	}
+	// Say so at once. Whatever the phone still sends from its old address would lead
+	// this tunnel back there, and it goes on until it hears from the PC at the new one.
+	var key device.NoisePublicKey
+	if key.FromHex(peerKey) == nil {
+		if peer := dev.LookupPeer(key); peer != nil {
+			peer.SendKeepalive()
+		}
+	}
+	return nil
 }
 
 // peerPublicKey returns the peer's key from an IPC configuration.

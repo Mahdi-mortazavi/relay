@@ -225,9 +225,14 @@ class LanCarrier(
             }
         }
 
-        /** Only a handshake opens a flow, so noise on the port costs nothing. */
+        /**
+         * Only what looks like WireGuard opens a flow, so noise on the port costs nothing. A
+         * PC that was connected before this stood here goes on with data, not a handshake.
+         * Relay has to hear it here at once: until then it answers from its own port, and an
+         * answer from there leads the PC back to where nothing it sends arrives.
+         */
         private fun openFlow(pc: SocketAddress, packet: ByteArray, length: Int): DatagramSocket? {
-            if (!isHandshake(packet, length) || flows.size >= MAX_FLOWS) return null
+            if (!(isHandshake(packet, length) || isData(packet, length)) || flows.size >= MAX_FLOWS) return null
             val address = (pc as InetSocketAddress).address
             if (flows.keys.count { (it as InetSocketAddress).address == address } >= MAX_FLOWS_PER_PC) return null
             val flow = try {
@@ -342,6 +347,11 @@ class LanCarrier(
         /** WireGuard's handshake initiation: type 1, three zero bytes, 148 in all. */
         internal fun isHandshake(packet: ByteArray, length: Int): Boolean =
             length == 148 && packet[0].toInt() == 1 &&
+                packet[1].toInt() == 0 && packet[2].toInt() == 0 && packet[3].toInt() == 0
+
+        /** WireGuard's data message: a header of 16 bytes, padded contents, a tag of 16. */
+        internal fun isData(packet: ByteArray, length: Int): Boolean =
+            length >= 32 && length % 16 == 0 && packet[0].toInt() == 4 &&
                 packet[1].toInt() == 0 && packet[2].toInt() == 0 && packet[3].toInt() == 0
 
         /** A socket that closed or went quiet is how every one of these ends. */
