@@ -75,6 +75,8 @@ fi
 
 # What this emulator runs, and what must have run on it. The screens have one to themselves.
 if [ "${RELAY_SUITE:-}" = screens ]; then
+  # No "Pixel Launcher isn't responding" on top of the pictures. The test looks for one as well.
+  adb shell settings put global hide_error_dialogs 1
   ONLY=(-Pandroid.testInstrumentationRunnerArguments.class=io.relay.app.e2e.ScreensTest)
   REQUIRED="io.relay.app.e2e.ScreensTest"         # every screen, in both languages, themes and sizes
 else

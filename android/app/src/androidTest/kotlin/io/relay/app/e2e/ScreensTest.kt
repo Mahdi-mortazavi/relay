@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -412,7 +413,28 @@ class ScreensTest(private val look: Look) {
         // Compose is done before the phone has drawn it, and the picture is of what is drawn.
         runCatching { instrumentation.uiAutomation.waitForIdle(100, 3_000) }
         Thread.sleep(100)
+        uncover(name)
         DeviceEvidence.shot("$look-%02d-$name".format(Locale.ROOT, shots))
+    }
+
+    /**
+     * The emulator's launcher sometimes hangs, and Android says so on top of Relay: every check here
+     * passed, and a thousand pictures showed that message. It is closed, unless it is about Relay.
+     */
+    private fun uncover(name: String) {
+        repeat(10) {
+            val top = instrumentation.uiAutomation.rootInActiveWindow ?: return
+            if (top.packageName == context.packageName) return
+            val title = top.findAccessibilityNodeInfosByViewId("android:id/alertTitle").firstOrNull()?.text?.toString().orEmpty()
+            if (title.contains("Relay") || title.contains("رله")) {
+                problems += "$name: Android says \"$title\""
+                return
+            }
+            top.findAccessibilityNodeInfosByViewId("android:id/aerr_close").firstOrNull()
+                ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            Thread.sleep(500)
+        }
+        problems += "$name: ${instrumentation.uiAutomation.rootInActiveWindow?.packageName} is on top of Relay"
     }
 
     /** What scrolls: a question's own text, or else the tallest, because the activity log scrolls inside a page. */
