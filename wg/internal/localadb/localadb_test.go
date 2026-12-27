@@ -1,12 +1,14 @@
 package localadb
 
 import (
+	"crypto"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -211,7 +213,7 @@ func TestStartingRunsTheHelpersStarterAndNothingElse(t *testing.T) {
 	var command string
 	known := func(k *rsa.PublicKey) bool { return k.Equal(&key.PublicKey) }
 	port, done := listen(t, phone(t, known, &command, "a warning\nrelay:0\n"))
-	if err := StartHelper(port, der, apk); err != nil {
+	if err := StartHelper(port, der, apk, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
@@ -227,7 +229,7 @@ func TestAStarterThatDidNotStartIsNotReportedAsStarted(t *testing.T) {
 	var command string
 	for _, said := range []string{"relay:2\n", "", "not found\n", "relay:01\n"} {
 		port, _ := listen(t, phone(t, anyKey, &command, said))
-		if err := StartHelper(port, stored(t), apk); err == nil || errors.Is(err, ErrNotPaired) {
+		if err := StartHelper(port, stored(t), apk, false); err == nil || errors.Is(err, ErrNotPaired) {
 			t.Errorf("%q gave %v", said, err)
 		}
 	}
@@ -236,7 +238,7 @@ func TestAStarterThatDidNotStartIsNotReportedAsStarted(t *testing.T) {
 func TestAKeyThePhoneDoesNotKnowMeansPairAgain(t *testing.T) {
 	var command string
 	port, _ := listen(t, phone(t, func(*rsa.PublicKey) bool { return false }, &command, "relay:0\n"))
-	if err := StartHelper(port, stored(t), apk); !errors.Is(err, ErrNotPaired) {
+	if err := StartHelper(port, stored(t), apk, false); !errors.Is(err, ErrNotPaired) {
 		t.Errorf("got %v", err)
 	}
 	// Anything can hold the port. None of this is a reason to throw the pairing away.
@@ -253,7 +255,7 @@ func TestAKeyThePhoneDoesNotKnowMeansPairAgain(t *testing.T) {
 		},
 	} {
 		port, _ := listen(t, serve)
-		if err := StartHelper(port, stored(t), apk); err == nil || errors.Is(err, ErrNotPaired) {
+		if err := StartHelper(port, stored(t), apk, false); err == nil || errors.Is(err, ErrNotPaired) {
 			t.Errorf("%s gave %v", name, err)
 		}
 	}
@@ -262,8 +264,118 @@ func TestAKeyThePhoneDoesNotKnowMeansPairAgain(t *testing.T) {
 func TestAPathTheShellCouldReadAsMoreIsRefused(t *testing.T) {
 	for _, bad := range []string{"", "/data/app/x/base.apk; id", "/data/app/$(id)/base.apk", "data/base.apk", "/data/app/x/other.apk", "/data/a b/base.apk", "/data/app/x/base.apk\n"} {
 		// Port 1 refuses, so only the path can be what is complained of.
-		if err := StartHelper(1, stored(t), bad); !errors.Is(err, errPath) {
+		if err := StartHelper(1, stored(t), bad, false); !errors.Is(err, errPath) {
 			t.Errorf("%q gave %v", bad, err)
+		}
+	}
+}
+
+// oldPhone is adbd's half at a plain port, with adb's older challenge.
+func oldPhone(known *rsa.PublicKey, command *string, said string) func(net.Conn) error {
+	return func(c net.Conn) error {
+		if m, err := receive(c); err != nil || m.command != cmdCNXN {
+			return errors.Join(err, errors.New("no CNXN"))
+		}
+		token := []byte("twenty random bytes!")
+		if err := send(c, message{cmdAUTH, authToken, 0, token}); err != nil {
+			return err
+		}
+		m, err := receive(c)
+		if err != nil || m.command != cmdAUTH || m.arg0 != authSignature {
+			return errors.Join(err, errors.New("no signature"))
+		}
+		if rsa.VerifyPKCS1v15(known, crypto.SHA1, token, m.data) != nil {
+			_ = send(c, message{cmdAUTH, authToken, 0, token})
+			// Whatever comes now would be the key itself, and Android asks about one.
+			if m, err := receive(c); err == nil {
+				*command = fmt.Sprintf("offered %x", m.command)
+			}
+			return nil
+		}
+		if err := send(c, message{cmdCNXN, adbVersion, 4096, []byte("device::")}); err != nil {
+			return err
+		}
+		open, err := receive(c)
+		if err != nil || open.command != cmdOPEN {
+			return errors.Join(err, errors.New("no OPEN"))
+		}
+		*command = string(open.data)
+		send(c, message{cmdWRTE, 7, open.arg0, []byte(said)})
+		if _, err := receive(c); err != nil {
+			return err
+		}
+		return send(c, message{command: cmdCLSE, arg0: 7, arg1: open.arg0})
+	}
+}
+
+func TestAPlainPortIsEnteredByAdbsOlderChallenge(t *testing.T) {
+	der := stored(t)
+	key, _ := parseKey(der)
+	var command string
+	port, done := listen(t, oldPhone(&key.PublicKey, &command, "relay:0\n"))
+	if err := start(port, der, apk); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(command, "HelperMain start") {
+		t.Errorf("ran %q", command)
+	}
+}
+
+func TestAnUnknownKeyIsNotOfferedAtAPlainPort(t *testing.T) {
+	other, _ := parseKey(stored(t))
+	var command string
+	port, done := listen(t, oldPhone(&other.PublicKey, &command, ""))
+	if err := start(port, stored(t), apk); !errors.Is(err, ErrNotPaired) {
+		t.Errorf("got %v", err)
+	}
+	<-done
+	if command != "" {
+		t.Errorf("the phone was %s, and would have asked the person", command)
+	}
+}
+
+func TestAPhoneThatLetsAnyoneInIsNotUsed(t *testing.T) {
+	port, _ := listen(t, func(c net.Conn) error {
+		_, _ = receive(c)
+		return send(c, message{cmdCNXN, adbVersion, 4096, []byte("device::")})
+	})
+	if err := start(port, stored(t), apk); err == nil {
+		t.Error("a port that checks nothing was given a command")
+	}
+}
+
+func TestThePhoneIsToldOnceToKeepListening(t *testing.T) {
+	der := stored(t)
+	key, _ := parseKey(der)
+	for said, asks := range map[string]bool{"\n": true, "0\n": true, "5555\n": false} {
+		var commands [2]string
+		at := 0
+		l, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		served := make(chan struct{})
+		go func() {
+			defer close(served)
+			for ; at < 2; at++ {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				_ = oldPhone(&key.PublicKey, &commands[at], said)(c)
+				c.Close()
+			}
+		}()
+		if err := keepListening(l.Addr().(*net.TCPAddr).Port, der); err != nil {
+			t.Fatal(err)
+		}
+		l.Close()
+		<-served
+		if commands[0] != "shell:getprop service.adb.tcp.port\x00" || (commands[1] == "tcpip:5555\x00") != asks {
+			t.Errorf("after %q the phone was asked %q", said, commands)
 		}
 	}
 }

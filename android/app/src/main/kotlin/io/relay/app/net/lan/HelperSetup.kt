@@ -39,6 +39,9 @@ class HelperSetup(private val phone: Phone) {
         fun pair(port: Int, code: String): LocalAdb.Result
         fun start(port: Int): LocalAdb.Result
 
+        /** Starts it where an earlier start left a way open, which takes no Wi-Fi (ADR-0020). */
+        fun restart(): Boolean = false
+
         /** Whether the starter is really there, whatever the port it was started through said. */
         suspend fun starterAnswers(): Boolean
     }
@@ -68,10 +71,22 @@ class HelperSetup(private val phone: Phone) {
     }
 
     /** The person asked once more, at ports that have failed. */
-    fun again() = tried.clear()
+    fun again() {
+        tried.clear()
+        triedToRestart = false
+    }
+
+    @Volatile private var triedToRestart = false
 
     suspend fun look() {
         if (_step.value == Step.READY) return
+        if (!triedToRestart) {
+            triedToRestart = true
+            if (phone.paired() && phone.restart() && phone.starterAnswers()) {
+                _step.value = Step.READY
+                return
+            }
+        }
         val connect = connectPorts
         val pairing = pairingPorts - silent
         val code = typed

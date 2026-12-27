@@ -10,6 +10,7 @@ import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.LocalAdb
 import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarderProvider
@@ -25,6 +26,7 @@ import io.relay.app.service.UpdateFetcher
 import io.relay.app.service.UpdateNotice
 import io.relay.app.service.VpnWatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -172,7 +174,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (answer != OwnHelper.Consent.ALLOWED) {
             HelperSetupService.cancel(getApplication())
             OwnHelper.dismiss()
+            if (settings.keepHelper) closeDebugging()
         }
+    }
+
+    private val _keepHelper = MutableStateFlow(settings.keepHelper)
+    val keepHelper: StateFlow<Boolean> = _keepHelper.asStateFlow()
+
+    /** Turning it on takes effect when the helper is next started; turning it off closes the port (ADR-0020). */
+    fun setKeepHelper(enabled: Boolean) {
+        settings.keepHelper = enabled
+        _keepHelper.value = enabled
+        if (!enabled) closeDebugging()
+    }
+
+    /** Relay can no longer start its helper here, and leaves nothing open behind it. */
+    fun forgetPairing() {
+        HelperSetupService.cancel(getApplication())
+        val kept = settings.keepHelper
+        settings.keepHelper = false
+        _keepHelper.value = false
+        val adb = LocalAdb(getApplication())
+        // The key is what closes it, so it goes last.
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            if (kept) adb.stopKeeping()
+            adb.forget()
+        }
+    }
+
+    private fun closeDebugging() {
+        val adb = LocalAdb(getApplication())
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { adb.stopKeeping() }
     }
 
     /** Runs while the screen is in front of someone. */

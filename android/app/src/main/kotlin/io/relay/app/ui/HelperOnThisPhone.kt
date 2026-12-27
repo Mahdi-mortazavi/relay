@@ -6,6 +6,7 @@ import android.provider.Settings.EXTRA_APP_PACKAGE
 import android.provider.Settings.Global
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,18 +25,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.relay.app.R
 import io.relay.app.net.lan.HelperSetup.Step
-import io.relay.app.net.lan.LocalAdb
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.service.HelperSetupService
 import io.relay.app.ui.theme.LocalColors
 
 /** Starts Relay's own helper with no PC and no cable (ADR-0018), one step at a time. */
 @Composable
-internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
+internal fun HelperOnThisPhone(allowed: Boolean, paired: Boolean, onStart: () -> Unit) {
     val colors = LocalColors.current
     val context = LocalContext.current
     val said by HelperSetupService.step.collectAsState()
-    val adb = remember { LocalAdb(context) }
-    var paired by remember(said) { mutableStateOf(adb.paired()) }
     // Both change in Android's Settings, so they are read again on the way back from there.
     var mayNotify by remember { mutableStateOf(true) }
     var usbDebugging by remember { mutableStateOf(true) }
@@ -54,7 +53,7 @@ internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            stringResource(step?.let(HelperSetupService::textOf) ?: R.string.phone_start_hint),
+            stringResource(step?.let(HelperSetupService::textOf) ?: if (paired) R.string.phone_start_paired else R.string.phone_start_hint),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodyMedium,
             color = if (step == Step.FAILED) colors.bad else colors.ink2,
@@ -81,16 +80,51 @@ internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
         if (canStart) {
             PrimaryButton(stringResource(R.string.phone_start_button), onClick = onStart)
         }
-        if (paired) {
-            Text(
-                stringResource(R.string.phone_start_forget_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.ink2,
-            )
-            QuietAction(stringResource(R.string.phone_start_forget), Outdent) {
-                adb.forget()
-                paired = false
-            }
+    }
+}
+
+/** What there is to turn on and off once this phone is paired. */
+@Composable
+internal fun HelperOnThisPhoneOptions(model: MainViewModel, onStart: () -> Unit, onForget: () -> Unit) {
+    val consent by model.ownHelper.collectAsState()
+    val telemetry by model.telemetry.collectAsState()
+    val keep by model.keepHelper.collectAsState()
+    val on = consent == OwnHelper.Consent.ALLOWED
+    SwitchOption(
+        name = stringResource(R.string.phone_helper_toggle),
+        hint = stringResource(R.string.phone_helper_hint),
+        checked = on,
+        onChange = {
+            model.setOwnHelper(if (it) OwnHelper.Consent.ALLOWED else OwnHelper.Consent.DENIED)
+            if (it) onStart()
+        },
+        default = Default(stringResource(R.string.own_helper_default), consent != OwnHelper.Consent.UNASKED) {
+            model.setOwnHelper(OwnHelper.Consent.UNASKED)
+        },
+        status = if (on && telemetry.ownHelper) stringResource(R.string.phone_helper_running) else null,
+    )
+    if (on) {
+        SwitchOption(
+            name = stringResource(R.string.phone_keep_toggle),
+            hint = stringResource(R.string.phone_keep_hint),
+            checked = keep,
+            onChange = {
+                model.setKeepHelper(it)
+                // It is set up by starting the helper once.
+                if (it) onStart()
+            },
+            default = Default(stringResource(R.string.setting_off), keep) { model.setKeepHelper(false) },
+        )
+    }
+    Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+        Text(
+            stringResource(R.string.phone_start_forget_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = LocalColors.current.ink2,
+        )
+        SubtleButton(stringResource(R.string.phone_start_forget)) {
+            model.forgetPairing()
+            onForget()
         }
     }
 }

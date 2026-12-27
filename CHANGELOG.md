@@ -22,6 +22,11 @@ Artifacts for every version are on the
 - **Relay brings its own typeface for Persian**, Estedad (SIL Open Font License 1.1).
 - **Android: the setup checklist and the connection details** can be opened again from Settings.
 
+- **Android: Relay's helper has a switch of its own** once the phone is paired, so it can be
+  turned off without losing the pairing. The key can be removed with a button under it.
+- **Android: the helper can be kept until the phone restarts.** Off by default. It then comes back
+  by itself after a cable is pulled out or Wi-Fi goes, for which Android's debugging port stays
+  open. The option says what that means.
 - **Android: the helper starts by itself.** Once this phone's wireless debugging has been paired
   with Relay, starting to share under a VPN also starts the helper, as long as Wireless debugging
   is on. The code is not asked for again.

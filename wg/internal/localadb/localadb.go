@@ -1,16 +1,19 @@
 // Package localadb is an adb client for the phone it runs on, with two uses: pairing with
-// Android's wireless debugging, and starting Relay's own helper through it (ADR-0018).
-// It speaks to 127.0.0.1 only, and has no call that runs any other command.
+// Android's wireless debugging, and starting Relay's own helper through it (ADR-0018),
+// also after the network it began on has gone (ADR-0020). It speaks to 127.0.0.1 only,
+// and has no call that runs any other command.
 //
 // Written from AOSP's packages/modules/adb: pairing_connection, pairing_auth, protocol.txt.
 package localadb
 
 import (
+	"crypto"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -44,6 +47,10 @@ const (
 	pairPatience = 15 * time.Second
 	// Relay's own process starts twice on the way, on a phone that may be slow.
 	startPatience = 60 * time.Second
+	keptPatience  = 30 * time.Second
+
+	// KeptPort is where adb listens when it is told to with "adb tcpip", as by convention.
+	KeptPort = 5555
 )
 
 // --- the key ------------------------------------------------------------------------
@@ -242,6 +249,7 @@ func readPacket(r io.Reader, kind byte) ([]byte, error) {
 const (
 	cmdCNXN = 0x4e584e43
 	cmdSTLS = 0x534c5453
+	cmdAUTH = 0x48545541
 	cmdOPEN = 0x4e45504f
 	cmdOKAY = 0x59414b4f
 	cmdWRTE = 0x45545257
@@ -252,6 +260,9 @@ const (
 	maxData    = 4096
 	maxSaid    = 64 << 10
 	stream     = 1
+
+	authToken     = 1
+	authSignature = 2
 )
 
 type message struct {
@@ -291,45 +302,81 @@ func receive(r io.Reader) (message, error) {
 var apkPath = regexp.MustCompile(`\A/[A-Za-z0-9_~=/.+-]+/base\.apk\z`)
 
 // StartHelper starts Relay's own helper from its installed APK, as ADR-0017 has a PC do.
-func StartHelper(port int, der []byte, apk string) error {
+// With keep, the phone's debugging also stays reachable at [KeptPort] until it restarts,
+// so that StartKeptHelper can start it again without Wi-Fi (ADR-0020).
+func StartHelper(port int, der []byte, apk string, keep bool) error {
 	if !apkPath.MatchString(apk) {
 		return errPath
 	}
-	key, err := parseKey(der)
-	if err != nil {
+	if !keep {
+		return start(port, der, apk)
+	}
+	if err := keepListening(port, der); err != nil {
 		return err
 	}
-	c, err := dial(port, startPatience)
+	// The daemon restarts to do that. One that was listening there before may answer
+	// once more on its way out.
+	var err error
+	for until := time.Now().Add(keptPatience); time.Now().Before(until); {
+		time.Sleep(time.Second)
+		if err = start(KeptPort, der, apk); err == nil || errors.Is(err, ErrNotPaired) {
+			return err
+		}
+	}
+	return err
+}
+
+// StartKeptHelper starts it at [KeptPort], when an earlier StartHelper left that open.
+func StartKeptHelper(der []byte, apk string) error {
+	if !apkPath.MatchString(apk) {
+		return errPath
+	}
+	return start(KeptPort, der, apk)
+}
+
+// StopKeeping closes [KeptPort] again. The daemon restarts, which ends the helper too.
+func StopKeeping(der []byte) error {
+	return ask(KeptPort, der, "usb:")
+}
+
+func keepListening(port int, der []byte) error {
+	c, err := connect(port, der)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	if err := send(c, message{cmdCNXN, adbVersion, maxData, []byte("host::\x00")}); err != nil {
-		return err
-	}
-	if m, err := receive(c); err != nil {
-		return err
-	} else if m.command != cmdSTLS {
-		return errors.New("not a wireless debugging port")
-	}
-	if err := send(c, message{command: cmdSTLS, arg0: tlsVersion}); err != nil {
-		return err
-	}
-	s, err := secure(c, key)
+	said, err := shell(c, "getprop service.adb.tcp.port")
 	if err != nil {
 		return err
 	}
-	// In TLS 1.3 this side is done before the phone has looked at the key, so its
-	// refusal arrives here.
-	if m, err := receive(s); err != nil {
-		if refused := new(net.OpError); errors.As(err, &refused) && refused.Op == "remote error" {
-			return ErrNotPaired
-		}
-		return err
-	} else if m.command != cmdCNXN {
-		return errors.New("the phone did not connect")
+	if strings.TrimSpace(said) == fmt.Sprint(KeptPort) {
+		return nil
 	}
-	said, err := shell(s, "CLASSPATH="+apk+" app_process /system/bin io.relay.app.net.lan.HelperMain start; echo relay:$?")
+	return ask(port, der, fmt.Sprintf("tcpip:%d", KeptPort))
+}
+
+// ask has the daemon do one of the things it does by restarting itself, which can end
+// the connection before it has answered.
+func ask(port int, der []byte, service string) error {
+	c, err := connect(port, der)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	if err := send(c, message{cmdOPEN, stream, 0, []byte(service + "\x00")}); err != nil {
+		return err
+	}
+	_, _ = receive(c)
+	return nil
+}
+
+func start(port int, der []byte, apk string) error {
+	c, err := connect(port, der)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	said, err := shell(c, "CLASSPATH="+apk+" app_process /system/bin io.relay.app.net.lan.HelperMain start; echo relay:$?")
 	if err != nil {
 		return err
 	}
@@ -337,6 +384,77 @@ func StartHelper(port int, der []byte, apk string) error {
 		return fmt.Errorf("the starter did not start: %q", said)
 	}
 	return nil
+}
+
+// connect is let in with the key, over TLS where wireless debugging listens and by adb's
+// older challenge at a plain port. A key the phone does not know is never offered to it:
+// Android would ask the person about it.
+func connect(port int, der []byte) (net.Conn, error) {
+	key, err := parseKey(der)
+	if err != nil {
+		return nil, err
+	}
+	c, err := dial(port, startPatience)
+	if err != nil {
+		return nil, err
+	}
+	in, err := enter(c, key)
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	return in, nil
+}
+
+func enter(c net.Conn, key *rsa.PrivateKey) (net.Conn, error) {
+	if err := send(c, message{cmdCNXN, adbVersion, maxData, []byte("host::\x00")}); err != nil {
+		return nil, err
+	}
+	m, err := receive(c)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case m.command == cmdSTLS:
+		if err := send(c, message{command: cmdSTLS, arg0: tlsVersion}); err != nil {
+			return nil, err
+		}
+		s, err := secure(c, key)
+		if err != nil {
+			return nil, err
+		}
+		// In TLS 1.3 this side is done before the phone has looked at the key, so its
+		// refusal arrives here.
+		if m, err := receive(s); err != nil {
+			if refused := new(net.OpError); errors.As(err, &refused) && refused.Op == "remote error" {
+				return nil, ErrNotPaired
+			}
+			return nil, err
+		} else if m.command != cmdCNXN {
+			return nil, errors.New("the phone did not connect")
+		}
+		return s, nil
+	case m.command == cmdAUTH && m.arg0 == authToken && len(m.data) == sha1.Size:
+		// adb signs the token as if it were a SHA-1 digest.
+		signature, err := rsa.SignPKCS1v15(nil, key, crypto.SHA1, m.data)
+		if err != nil {
+			return nil, err
+		}
+		if err := send(c, message{cmdAUTH, authSignature, 0, signature}); err != nil {
+			return nil, err
+		}
+		m, err := receive(c)
+		switch {
+		case err != nil:
+			return nil, err
+		case m.command == cmdAUTH:
+			return nil, ErrNotPaired
+		case m.command != cmdCNXN:
+			return nil, errors.New("the phone did not connect")
+		}
+		return c, nil
+	}
+	return nil, errors.New("not a debugging port that checks a key")
 }
 
 func shell(c io.ReadWriter, command string) (string, error) {

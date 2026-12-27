@@ -146,9 +146,17 @@ internal fun VpnHelp(model: MainViewModel, state: ConnectionState, actions: Page
             CableStep(steps, number++, model, state)
             if (LocalAdb.supported && model.fullModeAvailable) {
                 Line()
-                steps.Step(number++, R.string.vpn_step_phone_title) {
+                val context = LocalContext.current
+                val setup by HelperSetupService.step.collectAsState()
+                // Changed by pairing, which is a step of the setup, and by the button that forgets it.
+                var paired by remember(setup) { mutableStateOf(LocalAdb(context).paired()) }
+                steps.Step(
+                    number++,
+                    R.string.vpn_step_phone_title,
+                    option = { if (paired) HelperOnThisPhoneOptions(model, actions.startHelperHere) { paired = false } },
+                ) {
                     val consent by model.ownHelper.collectAsState()
-                    HelperOnThisPhone(consent == OwnHelper.Consent.ALLOWED, actions.startHelperHere)
+                    HelperOnThisPhone(consent == OwnHelper.Consent.ALLOWED, paired, actions.startHelperHere)
                 }
             }
             Line()

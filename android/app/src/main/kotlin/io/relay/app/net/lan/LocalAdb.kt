@@ -46,12 +46,29 @@ class LocalAdb(private val context: Context) {
         }
     }
 
-    fun start(port: Int): Result {
+    /** With [keep], [restart] works from then on, until the phone restarts (ADR-0020). */
+    fun start(port: Int, keep: Boolean = false): Result {
         val key = key() ?: return Result.NOT_PAIRED
         return ask {
-            library.getMethod("startLocalHelper", Long::class.java, ByteArray::class.java, String::class.java)
+            val name = if (keep) "startLocalHelperKept" else "startLocalHelper"
+            library.getMethod(name, Long::class.java, ByteArray::class.java, String::class.java)
                 .invoke(null, port.toLong(), key, context.applicationInfo.sourceDir)
         }
+    }
+
+    /** Starts the helper again with neither Wi-Fi nor a cable. Fails at once when nothing was kept. */
+    fun restart(): Result {
+        val key = key() ?: return Result.NOT_PAIRED
+        return ask {
+            library.getMethod("restartLocalHelper", ByteArray::class.java, String::class.java)
+                .invoke(null, key, context.applicationInfo.sourceDir)
+        }
+    }
+
+    /** Closes what [start] left open, which also ends the helper. */
+    fun stopKeeping() {
+        val key = key() ?: return
+        ask { library.getMethod("closeLocalAdb", ByteArray::class.java).invoke(null, key) }
     }
 
     fun forget() {

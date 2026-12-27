@@ -152,7 +152,8 @@ class HelperSetupService : Service() {
         }
         override fun paired() = adb.paired()
         override fun pair(port: Int, code: String) = adb.pair(port, code)
-        override fun start(port: Int) = adb.start(port)
+        override fun start(port: Int) = adb.start(port, Settings(this@HelperSetupService).keepHelper)
+        override fun restart() = Settings(this@HelperSetupService).keepHelper && adb.restart() == LocalAdb.Result.DONE
         override suspend fun starterAnswers() = OwnHelper.starterAnswers()
     }
 

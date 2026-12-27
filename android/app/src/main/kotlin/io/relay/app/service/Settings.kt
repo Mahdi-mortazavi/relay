@@ -101,7 +101,13 @@ class Settings(context: Context) {
             ?: OwnHelper.Consent.UNASKED
         set(value) = prefs.edit().putString(KEY_OWN_HELPER, value.name).apply()
 
+    /** Opt-in: leave Android's debugging port open, so that Relay can start its helper again by itself (ADR-0020). */
+    var keepHelper: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_HELPER, false)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_HELPER, value).apply()
+
     companion object {
+        private const val KEY_KEEP_HELPER = "keep_helper"
         private const val KEY_LAN_HELPER = "lan_helper"
         private const val KEY_OWN_HELPER = "own_helper"
         private const val KEY_LAST_START = "last_start"

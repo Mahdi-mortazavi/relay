@@ -223,6 +223,33 @@ for _ in $(seq 1 30); do adb shell ps -A -o NAME | grep -q "${PKG}:helper" && br
 adb shell ps -A -o NAME | grep -q "${PKG}:helper" || fail "the helper that came by itself is not used"
 adb exec-out screencap -p > "${OUT}/started-by-itself.png"
 adb shell am force-stop "$PKG"
+echo "::endgroup::"
+
+echo "::group::Kept until the phone restarts"
+vpn_help
+need see '.*Or start Relay.s helper on this phone.*' 90 --scroll
+ui see 'Keep the helper until the phone restarts' 12 --scroll 2>/dev/null || need tap '.*Or start Relay.s helper on this phone.*' 60 --scroll
+adb exec-out screencap -p > "${OUT}/step-paired.png"
+need tap 'Keep the helper until the phone restarts' 60 --scroll
+# Android's daemon restarts for this, and this computer's own connection goes with it.
+sleep 8; timeout 60 adb wait-for-device
+for _ in $(seq 1 30); do [ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" = 5555 ] && break; sleep 1; done
+[ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" = 5555 ] || fail "the phone was not told to keep listening"
+starter_comes 60 "the helper did not come back after that"
+adb shell settings put global adb_wifi_enabled 0
+wifi_off
+# What a cable pulled out does to a phone: the daemon restarts, and all it started is gone.
+adb shell am force-stop "$PKG"
+adb tcpip 5555; sleep 5; timeout 60 adb wait-for-device
+[ -z "$(starter)" ] || fail "the daemon did not restart, so what follows proves nothing"
+session "lockdown, debugging restarted, no Wi-Fi" own-allowed "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+vpn_help
+ui see 'Keep the helper until the phone restarts' 12 --scroll 2>/dev/null || need tap '.*Or start Relay.s helper on this phone.*' 60 --scroll
+need tap 'Keep the helper until the phone restarts' 60 --scroll
+sleep 8; timeout 60 adb wait-for-device
+[ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" = 0 ] || fail "turning it off left the port open"
+[ -z "$(starter)" ] || fail "the starter stayed without it"
+adb shell am force-stop "$PKG"
 must down DOWN
 must unlocked UNLOCK
 echo "::endgroup::"

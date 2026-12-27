@@ -323,6 +323,19 @@ class ScreensTest(private val look: Look) {
         shoot("settings-vpn-connected", Page.VPN)
         waiting(LiveTelemetry(), report(vpnActive = true, inside = false, VpnPreFlight.Finding.RELAY_OUTSIDE_VPN))
         shoot("settings-vpn-outside", Page.VPN)
+        back()
+        // A paired phone is one that has the key. Nothing reads what is in it here.
+        val key = java.io.File(compose.activity.noBackupFilesDir, "local-adb.key").apply { writeText("a key") }
+        try {
+            compose.runOnUiThread { model.setOwnHelper(io.relay.app.net.lan.OwnHelper.Consent.ALLOWED) }
+            page(Page.VPN, "settings-vpn-paired")
+            waiting(LiveTelemetry(path = PcPath.NONE), vpn.copy(lockdown = VpnLockdown.State.ON))
+            press(R.string.vpn_step_phone_title)
+            shoot("settings-vpn-step-phone-paired", Page.VPN)
+        } finally {
+            key.delete()
+            compose.runOnUiThread { model.setOwnHelper(io.relay.app.net.lan.OwnHelper.Consent.UNASKED) }
+        }
         idle()
     }
 

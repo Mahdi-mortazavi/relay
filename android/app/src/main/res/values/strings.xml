@@ -230,6 +230,12 @@
     <string name="own_helper_active">Your PC is connected through Relay’s helper.</string>
     <string name="phone_start_button">Start on this phone</string>
     <string name="phone_start_hint">Relay leads you through it. It needs a Wi‑Fi network while it starts; the cable does not. Each time the phone has been turned off and on, press this again and turn on Wireless debugging. Android usually does not ask for the code again.</string>
+    <string name="phone_start_paired">This phone is paired, so no code is needed. After a restart of the phone, turn on Wireless debugging and press the button once.</string>
+    <string name="phone_helper_toggle">Use Relay’s helper</string>
+    <string name="phone_helper_hint">Relay starts its helper by itself when you share with a strict VPN on. Turn this off to use Shizuku or the cable, or none of them. The pairing is kept.</string>
+    <string name="phone_helper_running">The helper is running.</string>
+    <string name="phone_keep_toggle">Keep the helper until the phone restarts</string>
+    <string name="phone_keep_hint">Android ends the helper when a cable is pulled out or the USB mode changes. With this on, Relay starts it again by itself, without Wi‑Fi. For that, the phone’s debugging port (5555) stays open on its networks until it restarts. Only devices you have allowed get in. If Android asks about one you do not know, refuse.</string>
     <string name="phone_start_open_settings">Open Android settings</string>
     <string name="phone_start_forget">Forget the wireless debugging key</string>
     <string name="phone_start_notifications">Allow Relay’s notifications first. You type Android’s code in one.</string>

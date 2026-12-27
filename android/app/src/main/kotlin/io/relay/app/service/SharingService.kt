@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -673,9 +674,17 @@ class SharingService : Service() {
      * paired it before and it is on now (ADR-0018). Once a session: what does not work is
      * theirs to see in Settings, not something to be told again and again.
      */
-    private fun startOwnHelperHere() {
-        if (startedHere || settings.ownHelper != OwnHelper.Consent.ALLOWED || !mayUseTheNetwork()) return
-        if (!LocalAdb(this).paired() || !LocalAdb.wirelessDebuggingOn(this)) return
+    private suspend fun startOwnHelperHere() {
+        if (settings.ownHelper != OwnHelper.Consent.ALLOWED || !mayUseTheNetwork()) return
+        val adb = LocalAdb(this)
+        if (!adb.paired()) return
+        // It ends with Android's debugging, which a cable pulled out can restart (ADR-0020).
+        // Every time it is gone, for as long as the way back is open.
+        if (settings.keepHelper && withContext(Dispatchers.IO) { adb.restart() } == LocalAdb.Result.DONE) {
+            LocalLog.info(LocalLog.Area.LINK, "Relay's helper was gone; started it again")
+            return
+        }
+        if (startedHere || !LocalAdb.wirelessDebuggingOn(this)) return
         val now = SystemClock.elapsedRealtime()
         if (refusedHereAt != 0L && now - refusedHereAt < HELPER_RETRY_MS) return
         // Android refuses it while Relay is not on the screen. Tried again later.

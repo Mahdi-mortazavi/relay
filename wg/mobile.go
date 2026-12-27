@@ -311,5 +311,21 @@ func PairLocalAdb(port int, code string, key []byte) error {
 // StartLocalHelper starts Relay's helper from its installed APK. The error's text is
 // "not paired" when the phone does not know key.
 func StartLocalHelper(port int, key []byte, apk string) error {
-	return localadb.StartHelper(port, key, apk)
+	return localadb.StartHelper(port, key, apk, false)
+}
+
+// StartLocalHelperKept is StartLocalHelper, and leaves a way to start it again without
+// Wi-Fi until the phone restarts (ADR-0020).
+func StartLocalHelperKept(port int, key []byte, apk string) error {
+	return localadb.StartHelper(port, key, apk, true)
+}
+
+// RestartLocalHelper starts it that way.
+func RestartLocalHelper(key []byte, apk string) error {
+	return localadb.StartKeptHelper(key, apk)
+}
+
+// CloseLocalAdb closes what StartLocalHelperKept left open.
+func CloseLocalAdb(key []byte) error {
+	return localadb.StopKeeping(key)
 }

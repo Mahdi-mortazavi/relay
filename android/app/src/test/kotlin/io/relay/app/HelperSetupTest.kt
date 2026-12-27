@@ -24,6 +24,8 @@ class HelperSetupTest {
         var code = "314159"
         var starts = Result.DONE
         var answers = true
+        /** Whether an earlier start left a way open. */
+        var kept = false
         /** Ports that nothing answers at, and ports that say they do not know Relay. */
         var dead = setOf<Int>()
         var refusing = setOf<Int>()
@@ -42,6 +44,7 @@ class HelperSetupTest {
             done += "start $port"
             return if (port in dead) Result.FAILED else if (port in refusing) Result.NOT_PAIRED else starts
         }
+        override fun restart(): Boolean = kept.also { if (it) done += "restart" }
         override suspend fun starterAnswers() = answers
     }
 
@@ -221,6 +224,27 @@ class HelperSetupTest {
         phone.starts = Result.DONE
         setup.connectPorts = setOf(40009)
         assertEquals(Step.READY, look())
+    }
+
+    @Test
+    fun `where the way was left open it takes no Wi-Fi and no switch`() {
+        phone.key = true
+        phone.kept = true
+        phone.wifi = false
+        assertEquals(Step.READY, look())
+        assertEquals(listOf("restart"), phone.done)
+    }
+
+    @Test
+    fun `when that does not work it goes the ordinary way`() {
+        phone.key = true
+        phone.kept = true
+        phone.answers = false
+        assertEquals(Step.SWITCHES, look())
+        phone.answers = true
+        setup.connectPorts = setOf(40001)
+        assertEquals(Step.READY, look())
+        assertEquals("it is tried once", listOf("restart", "start 40001"), phone.done)
     }
 
     /** Any app can hold a port and say yes (ADR-0018). */
