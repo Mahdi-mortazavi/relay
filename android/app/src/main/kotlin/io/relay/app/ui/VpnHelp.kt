@@ -236,7 +236,7 @@ private fun Step(
     @StringRes title: Int,
     open: Boolean,
     /** An option row, which has its own margins. */
-    option: @Composable ColumnScope.() -> Unit = {},
+    option: @Composable () -> Unit = {},
     body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(open) { mutableStateOf(open) }

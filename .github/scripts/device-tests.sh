@@ -73,7 +73,21 @@ if [ "${RELAY_SUITE:-}" = phone-start ]; then
   exit
 fi
 
-# Its own verdicts and exit status, so it is not in the class list below: what
+# What this emulator runs, and what must have run on it. The screens have one to themselves.
+if [ "${RELAY_SUITE:-}" = screens ]; then
+  ONLY=(-Pandroid.testInstrumentationRunnerArguments.class=io.relay.app.e2e.ScreensTest)
+  REQUIRED="io.relay.app.e2e.ScreensTest"         # every screen, in both languages, themes and sizes
+else
+  ONLY=(-Pandroid.testInstrumentationRunnerArguments.notClass=io.relay.app.e2e.ScreensTest)
+  REQUIRED="
+    io.relay.app.e2e.GoldenJourneyTest      # the journey a person takes
+    io.relay.app.e2e.FullModeTest           # Full Mode really starting on a device
+    io.relay.app.e2e.LanguageTest           # a new language, and an older Relay's settings
+    io.relay.app.e2e.LocalAdbKeyTest        # the key to the phone's own adb, in the real Keystore
+    io.relay.app.e2e.PairingDiscoveryTest   # the PC being able to find the phone at all
+  "
+
+# Its own verdicts and exit status, so it is not in the class list above: what
 # it needs is two UIDs, a VPN app and a host that asks, not a test runner.
 echo "::group::What a VPN does to Relay's answers"
 .github/scripts/vpn-reply-path.sh "$OUT"
@@ -83,6 +97,7 @@ echo "::endgroup::"
 # every session in it, including the ones that must fail, is named there.
 echo "Relay's LAN helper and USB cable under a VPN"
 .github/scripts/shizuku-e2e.sh "$OUT"
+fi
 
 echo "::group::Instrumented tests"
 # The host-harness test needs the host side of the workflow driving it; it runs
@@ -92,7 +107,8 @@ echo "::group::Instrumented tests"
 # with "unknown package" and every evidence artifact came back empty.
 ( cd android && ./gradlew --no-daemon connectedDebugAndroidTest \
     -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
-    -Pandroid.testInstrumentationRunnerArguments.notAnnotation=io.relay.app.e2e.HostHarness )
+    -Pandroid.testInstrumentationRunnerArguments.notAnnotation=io.relay.app.e2e.HostHarness \
+    "${ONLY[@]}" )
 echo "::endgroup::"
 
 # A green Gradle run means "nothing failed", which is also what an empty run
@@ -100,15 +116,10 @@ echo "::endgroup::"
 # while the only tests that mattered had skipped themselves, so the classes
 # this job exists to run are named here and checked against the results.
 echo "::group::What actually ran"
-python3 - <<'PY'
-import glob, sys, xml.etree.ElementTree as ET
+REQUIRED="$REQUIRED" python3 - <<'PY'
+import glob, os, sys, xml.etree.ElementTree as ET
 
-required = {
-    "io.relay.app.e2e.GoldenJourneyTest",     # the journey a person takes
-    "io.relay.app.e2e.FullModeTest",          # Full Mode really starting on a device
-    "io.relay.app.e2e.LocalAdbKeyTest",       # the key to the phone's own adb, in the real Keystore
-    "io.relay.app.e2e.PairingDiscoveryTest",  # the PC being able to find the phone at all
-}
+required = {line.split("#")[0].strip() for line in os.environ["REQUIRED"].splitlines()} - {""}
 
 files = glob.glob("android/app/build/outputs/androidTest-results/**/*.xml", recursive=True)
 if not files:
@@ -131,6 +142,6 @@ problems = [f"::error::{case} did not pass." for case in bad]
 problems += [f"::error::{name} never ran on this device." for name in sorted(required - set(ran))]
 if problems:
     sys.exit("\n".join(problems))
-print(f"OK: {sum(ran.values())} instrumented tests ran, including Full Mode.")
+print(f"OK: {sum(ran.values())} instrumented tests ran, including {", ".join(sorted(required))}.")
 PY
 echo "::endgroup::"

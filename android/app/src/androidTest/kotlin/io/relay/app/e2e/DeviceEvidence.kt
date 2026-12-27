@@ -37,6 +37,13 @@ object DeviceEvidence {
         }
     }
 
+    /** One of hundreds, so smaller than [screenshot] and named by the caller. */
+    fun shot(name: String) {
+        File(directory, "$name.jpg").outputStream().use { out ->
+            Screenshot.capture().bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        }
+    }
+
     /**
      * The real pairing payload, for the cross-platform leg: the Windows-side
      * codec decodes exactly this string, so a drift between the two

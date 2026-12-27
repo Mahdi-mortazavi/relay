@@ -265,6 +265,13 @@ jobs:
           - api: 34
             target: google_apis_playstore
             suite: phone-start
+          # Pictures of every screen, and what a person would miss in them.
+          - api: 30
+            target: default
+            suite: screens
+          - api: 34
+            target: google_apis
+            suite: screens
     steps:
       - uses: actions/checkout@v7
 

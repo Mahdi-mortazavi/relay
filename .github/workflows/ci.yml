@@ -180,6 +180,7 @@ jobs:
             PcPathTest \
             LanCarrierTest \
             VpnPreFlightTest \
+            HomeCardTest \
             EndpointStatsTest
           do
             if [ ! -f "$reports/TEST-io.relay.app.$class.xml" ]; then
