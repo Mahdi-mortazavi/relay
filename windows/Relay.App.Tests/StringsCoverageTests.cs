@@ -166,7 +166,7 @@ public class StringsCoverageTests
     }
 
     /// <summary>
-    /// In a Persian sentence a Latin word in quotes, then another in brackets, changes places with it
+    /// In a Persian sentence a Latin word, in quotes or not, then another in brackets, changes places with it
     /// unless a mark for the direction (U+200F) stands between them. A phrase in brackets that may
     /// not break has a no-break space.
     /// </summary>
@@ -174,7 +174,7 @@ public class StringsCoverageTests
     public void Latin_words_keep_their_place_in_a_Persian_sentence()
     {
         var persian = Texts("Fa");
-        Assert.Empty(persian.Where(t => Regex.IsMatch(t.Value, "[A-Za-z]»،? ?[(«][A-Za-z]")).Select(t => t.Key));
+        Assert.Empty(persian.Where(t => Regex.IsMatch(t.Value, "[A-Za-z]»?،? ?[(«][A-Za-z]")).Select(t => t.Key));
         Assert.Empty(persian.Where(t => t.Value.Contains("(USB debugging)")).Select(t => t.Key));
         Assert.True(persian.Values.Count(t => t.Contains("(USB\u00A0debugging)")) >= 3);
     }
