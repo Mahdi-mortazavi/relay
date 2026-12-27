@@ -253,6 +253,8 @@ internal fun Connected(
         }
         previous = Triple(state.bytesUp, state.bytesDown, now)
         delay(QUIET_MS)
+        up = 0
+        down = 0
         previous = Triple(state.bytesUp, state.bytesDown, SystemClock.elapsedRealtime())
     }
 
