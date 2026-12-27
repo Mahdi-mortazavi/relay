@@ -348,9 +348,9 @@
     <string name="vpn_step_lockdown_on">“Block connections without VPN” is on. Open VPN settings, tap the gear beside your VPN’s name and turn it off.</string>
     <string name="vpn_step_cable_title">Or plug the phone into the PC once</string>
     <string name="vpn_step_cable_keep_title">Or connect the PC with a USB cable</string>
-    <string name="vpn_step_cable_body">Start sharing, plug the phone in, and choose “Connect by USB cable” on the PC. Relay starts its helper. If the PC is also on the phone’s hotspot or the same Wi‑Fi, you can then unplug. If not, leave the cable in. Do this again each time the phone has been turned off and on.</string>
+    <string name="vpn_step_cable_body">Start sharing and plug the phone in. Set USB to “No data transfer”: with “File transfer”, unplugging may end Relay’s helper. On the PC, choose “Connect by USB cable”. Unplug only if the PC is also on the phone’s hotspot or the same Wi‑Fi. Repeat after each phone restart.</string>
     <string name="vpn_step_cable_keep_body">Start sharing, plug the phone in, choose “Connect by USB cable” on the PC, and leave the cable in.</string>
-    <string name="vpn_step_cable_needs">First turn on USB debugging: in About phone, tap Build number seven times, then turn it on in Developer options. The PC also needs adb, a free tool from Google. Installing it needs internet once.</string>
+    <string name="vpn_step_cable_needs">First turn on USB debugging: in About phone, tap Build number seven times, then turn it on in Developer options. The PC needs adb, a free tool from Google; installing it takes internet once.</string>
     <string name="vpn_step_phone_title">Or start Relay’s helper on this phone, without a cable</string>
     <string name="vpn_step_shizuku_title">Or use Shizuku, if you already have it</string>
     <string name="own_helper_default">ask me the first time</string>
