@@ -382,6 +382,11 @@ the current font, and do not treat the `Vazirmatn` string in the token file as
 the target — that string is the stale incumbent declaration and should be
 replaced when Estedad lands.
 
+**The condition (2.14).** The font ships only together with its licence. `OFL.txt`
+travels unchanged beside the font file in both packages, and CI fails if one is there
+without the other. It is used for Persian text only, and the file is not renamed or
+subset. Details: [`docs/design/2.14.md`](docs/design/2.14.md).
+
 ### Hierarchy
 
 Shared scale (`shared/design-tokens.json`, implemented in Compose):
@@ -581,6 +586,30 @@ and rise in (`EnterPanel`) rather than swapping visibility between frames. The
 only persistent chrome is the header (title, status chip, caption buttons) and a
 collapsible Advanced section at the bottom.
 
+**From 2.14 there is one other place: Settings.** *(Designed, not built. Structure and
+wording: [`docs/design/2.14.md`](docs/design/2.14.md).)* A gear in the header opens it on
+both apps, and the Advanced section goes. It is a list of groups (General, Connection, VPN
+help, Privacy and protection, Limits, Expert, Help and report), and each opens one page.
+Android uses full-screen pages, Windows pages inside the same popover. The main
+screen keeps exactly one state panel and at most one card above it.
+
+### Option row (2.14)
+
+Four lines, always in this order: the plain name with its control at the far end; the
+technical name in caption size and the tertiary label; the explanation in body-small and
+the secondary label, never in a tooltip; the default, with *Reset* beside it only when the
+value differs. The control is the platform's own switch, chip group, combo box or field.
+A switch that is on uses the accent, and it is the one place where several accented
+things may share a screen: there the accent says "on", not "do this". Rows have no card
+of their own; spacing and a 1px separator part them, so glass is never nested.
+
+### Step (2.14)
+
+For a problem with more than one way out, such as a VPN in the way. A live line says how
+things stand now. Under it are numbered steps, easiest first: a title that says what
+to do, a short text, and one control that does it. Steps are alternatives, and their
+titles say "or". No step's button claims more than it does.
+
 ### Error surface
 
 A title that names the problem, a body that says what to do, and a primary
@@ -623,6 +652,8 @@ the tunnel.
 - **Do** keep every interactive target at 44px or larger, with 46px as the
   button height.
 - **Do** provide a solid fallback for any glass surface, darker than its scrim.
+- **Do** put the plain name first and the technical name second, in small type.
+- **Do** lead from a problem to a step with a button.
 - **Do** design RTL as a mirror, and pin flow direction on anything that is
   content rather than UI (camera frames).
 
@@ -639,6 +670,8 @@ the tunnel.
   purpose, because it floats over an arbitrary wallpaper.
 - **Don't** describe Estedad as the Persian face in use. It is the decided
   target; the system face is what renders today.
+- **Don't** put an explanation only in a tooltip.
+- **Don't** add an option without an explanation, a default and a way back to it.
 - **Don't** add a fourth button role, or give two roles the same visual weight.
 - **Don't** introduce any surface that implies an account, a paid tier, or an
   upgrade — commercialization is an open decision and the product is free and

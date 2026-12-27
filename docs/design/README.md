@@ -8,6 +8,8 @@ Reference material for Relay's visual language: translucent, depth-layered glass
   for its motion vocabulary.
 - **Windows redesign changelog:** [`windows-redesign.md`](windows-redesign.md) — what changed in the
   popover and why, with before → after reasoning, plus what is and is not verified.
+- **2.14, structure and wording:** [`2.14.md`](2.14.md) — one next step on the main screen, a
+  Settings place on both apps, and every string in English and Persian. Designed, not built yet.
 - **Mocks & screenshots:** added here from Phase 1 as the real UI lands.
 
 ## Principles
