@@ -11,6 +11,7 @@
 #   cross-platform  the Windows-side client against a live phone, over adb
 #   windows-app     the real installer: install, launch, restore, uninstall
 #   windows-sessions  the published app connecting, carrying traffic and letting go
+#   windows-screens  every screen of the Windows app, photographed and measured
 name: E2E
 
 on:
@@ -516,6 +517,46 @@ jobs:
           name: e2e-cross-platform
           path: e2e-out/**
           if-no-files-found: warn
+
+  # Its own build: the copy that photographs itself must never be the one that is tested
+  # as the product. Look at the pictures; a green job says only what report.txt measures.
+  windows-screens:
+    name: Windows app (every screen)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build the copy that photographs itself
+        shell: pwsh
+        run: |
+          $proj = "windows/Relay.App/Relay.App.csproj"
+          $props = "/p:Configuration=Release /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:SelfContained=true /p:WindowsAppSDKSelfContained=true"
+          msbuild $proj /restore /t:Build /v:minimal $props.Split(' ') /p:RelayScreens=true
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Photograph every screen
+        shell: powershell
+        run: |
+          $app = Get-ChildItem windows/Relay.App/bin -Recurse -Filter Relay.App.exe |
+            Where-Object FullName -like '*win-x64*' | Select-Object -First 1
+          .\.github\scripts\windows-screens.ps1 -App $app.FullName -OutDir "$env:GITHUB_WORKSPACE\screens"
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-screens
+          path: screens/**
+          if-no-files-found: error
 
   # The published app with the tunnel client beside it, built once for the jobs
   # below, and the phone that the session tests connect it to.

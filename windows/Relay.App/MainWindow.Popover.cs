@@ -1,9 +1,11 @@
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Relay.App.Services;
 using Windows.Graphics;
 
@@ -14,18 +16,10 @@ public sealed partial class MainWindow
 {
     private const int PopupWidth = 380;
 
-    // The window follows its content between these bounds instead of standing
-    // at a fixed height with a hole in the middle of it.
-    private const int MinPopupHeight = 340;
+    // The window is as tall as what it shows, between these. Past the upper one the page scrolls.
+    private const int MinPopupHeight = 240;
 
     private const int MaxPopupHeight = 640;
-
-    /// <summary>
-    /// The lane kept clear on the right for the outer scrollbar, which WinUI
-    /// draws over the content rather than beside it. Must match the
-    /// ScrollViewer's right padding in the XAML.
-    /// </summary>
-    private const int ScrollGutter = 12;
 
     private long _shownAtTick;
     private bool _shown;
@@ -67,37 +61,6 @@ public sealed partial class MainWindow
     /// instead of hiding to the tray. UI-thread only.
     /// </summary>
     public bool ExitRequested { get; set; }
-
-    /// <summary>
-    /// Picks the window's material from the system transparency setting. Acrylic
-    /// is the glass; with transparency effects off there is nothing behind the
-    /// scrim, and a 25%-alpha gradient over nothing is a window you can see the
-    /// desktop through — so the scrim is replaced by a solid surface rather than
-    /// left to sit on air.
-    ///
-    /// Reduced transparency is an accessibility setting, not a performance one:
-    /// honouring it is the difference between text over a controlled background
-    /// and text over whatever wallpaper happens to be there.
-    /// </summary>
-    private void ApplyMaterial()
-    {
-        if (SystemPreferences.TransparencyEnabled)
-        {
-            // Set in code so an unsupported backdrop degrades to the scrim
-            // instead of failing the XAML load.
-            try
-            {
-                SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
-                return;
-            }
-            catch
-            {
-                // No acrylic available: fall through to the solid surface, which
-                // is the same thing the user would have asked for anyway.
-            }
-        }
-        Root.Background = ThemeBrush("WindowSolidBrush");
-    }
 
     private void ConfigureAppWindow()
     {
@@ -171,6 +134,8 @@ public sealed partial class MainWindow
 
             if (e.WindowActivationState == WindowActivationState.Deactivated
                 && _mode == InputMode.None
+                // What is typed on a page of Settings would be lost.
+                && _page is null
                 && _controller.StateName == "Idle"
                 && Environment.TickCount64 - _shownAtTick > 400)
             {
@@ -178,9 +143,9 @@ public sealed partial class MainWindow
             }
         };
 
-        if (System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft)
+        foreach (var part in new FrameworkElement[] { Header, HomeHost, PageHost, Footer })
         {
-            Root.FlowDirection = FlowDirection.RightToLeft;
+            part.SizeChanged += (_, _) => ResizeToContent();
         }
     }
 
@@ -214,7 +179,7 @@ public sealed partial class MainWindow
         // app that broadcasts once a second all day would be a bad neighbour,
         // and discovery is worth nothing when the window is hidden.
         UpdateProbing();
-        PositionWindow(MinPopupHeight);
+        PositionWindow(_height);
         _shownAtTick = Environment.TickCount64;
         AppWindow.Show();
         ForceForeground(Hwnd);
@@ -222,6 +187,9 @@ public sealed partial class MainWindow
         ResizeToContent();
         FocusPrimary();
     }
+
+    /// <summary>How tall the window is, so that it opens again at that size and not at another first.</summary>
+    private int _height = MinPopupHeight;
 
     /// <summary>
     /// Puts the popover in the corner the notification area is actually in, at
@@ -242,14 +210,13 @@ public sealed partial class MainWindow
         // header simply became unreachable.
         h = Math.Min(h, Math.Max(area.Height - margin * 2, 200));
 
-        // A right-to-left Windows puts the notification area bottom-left. The
-        // content was already mirrored; the window itself was not, so it opened
-        // in the opposite corner from the icon that summoned it.
-        var x = Root.FlowDirection == FlowDirection.RightToLeft
+        // A right-to-left Windows puts the notification area bottom-left, so this
+        // follows Windows' own language and not the one chosen in Relay.
+        var x = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft
             ? area.X + margin
             : area.X + area.Width - w - margin;
 
-        AppWindow.Resize(new SizeInt32(w, h));
+        AppWindow.ResizeClient(new SizeInt32(w, h));
         AppWindow.Move(new PointInt32(x, area.Y + area.Height - h - margin));
     }
 
@@ -288,23 +255,23 @@ public sealed partial class MainWindow
     /// </summary>
     private void AttachPressFeedback()
     {
-        foreach (var button in new[]
+        Button? pressed = null;
+        Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            ScanButton, EnterCodeButton, ConnectAdbButton, ScanCancelButton, CodeConnectButton,
-            CodeCancelButton, BusyCancelButton, DisconnectButton,
-            ErrorPrimaryButton, ErrorDismissButton,
-        })
+            var at = e.OriginalSource as DependencyObject;
+            while (at is not null and not Button) at = VisualTreeHelper.GetParent(at);
+            pressed = at as Button;
+            if (pressed is not null) Motion.PressDown(pressed);
+        }), handledEventsToo: true);
+        // Released *and* lost: dragging off a control must not leave it stuck in the pressed state.
+        void Up(object sender, PointerRoutedEventArgs e)
         {
-            var target = button;
-            target.AddHandler(UIElement.PointerPressedEvent,
-                new PointerEventHandler((_, _) => Motion.PressDown(target)), handledEventsToo: true);
-            // Released *and* exited: dragging off a control must not leave it
-            // stuck in the pressed state.
-            target.AddHandler(UIElement.PointerReleasedEvent,
-                new PointerEventHandler((_, _) => Motion.PressUp(target)), handledEventsToo: true);
-            target.PointerExited += (_, _) => Motion.PressUp(target);
-            target.PointerCaptureLost += (_, _) => Motion.PressUp(target);
+            if (pressed is not null) Motion.PressUp(pressed);
+            pressed = null;
         }
+        Root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Up), handledEventsToo: true);
+        Root.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(Up), handledEventsToo: true);
+        Root.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(Up), handledEventsToo: true);
     }
 
     /// <summary>
@@ -323,7 +290,13 @@ public sealed partial class MainWindow
             switch (e.Key)
             {
                 case Windows.System.VirtualKey.Escape:
-                    if (_mode != InputMode.None || _localError is not null)
+                    // An open list of choices closes on Escape, and only that.
+                    if (e.Handled && FocusManager.GetFocusedElement(Root.XamlRoot) is ComboBox or ComboBoxItem) break;
+                    if (_page is not null)
+                    {
+                        GoBack();
+                    }
+                    else if (_mode != InputMode.None || _localError is not null)
                     {
                         OnCancelClick(this, new RoutedEventArgs());
                     }
@@ -334,7 +307,15 @@ public sealed partial class MainWindow
                     e.Handled = true;
                     break;
 
+                case (Windows.System.VirtualKey)188 // the comma
+                    when Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)
+                        .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down):
+                    if (_page is null) OnSettingsClick(this, new RoutedEventArgs());
+                    e.Handled = true;
+                    break;
+
                 case Windows.System.VirtualKey.Enter:
+                    if (_page is not null) break;
                     // A focused button, link, switch or expander answers Enter
                     // itself. This handler used to run anyway, so tabbing to
                     // Dismiss and pressing Enter ran the primary action, and
@@ -356,7 +337,10 @@ public sealed partial class MainWindow
                         OnCodeConnectClick(this, new RoutedEventArgs());
                         e.Handled = true;
                     }
-                    else if (IdlePanel.Visibility == Visibility.Visible)
+                    // Only where Scan is the filled button: with a phone in the list the next
+                    // step is the phone, and Enter must not open the camera instead.
+                    else if (IdlePanel.Visibility == Visibility.Visible &&
+                             ScanButton.Visibility == Visibility.Visible)
                     {
                         OnScanClick(this, new RoutedEventArgs());
                         e.Handled = true;
@@ -373,6 +357,11 @@ public sealed partial class MainWindow
     /// </summary>
     private void FocusPrimary()
     {
+        if (_page is not null)
+        {
+            _pageTitle?.Focus(FocusState.Programmatic);
+            return;
+        }
         var target = _visiblePanel switch
         {
             _ when ReferenceEquals(_visiblePanel, CodePanel) => (Control)CodeBox,
@@ -382,15 +371,16 @@ public sealed partial class MainWindow
                     ? ErrorPrimaryButton : ErrorDismissButton,
             _ when ReferenceEquals(_visiblePanel, ScanPanel) => ScanCancelButton,
             _ when ReferenceEquals(_visiblePanel, BusyPanel) => BusyCancelButton,
-            _ => ScanButton,
+            _ when ScanButton.Visibility == Visibility.Visible => ScanButton,
+            _ when IdleHelpButton.Visibility == Visibility.Visible => IdleHelpButton,
+            _ => IdleFoundList.Children.FirstOrDefault() as Control ?? ScanRow,
         };
         try { target.Focus(FocusState.Programmatic); } catch { }
     }
 
     /// <summary>
-    /// Sizes the window to whatever is actually on screen. The height used to be
-    /// fixed, which left the idle screen more than half empty and made every
-    /// state feel like it was floating in a container built for something else.
+    /// Sizes the window to whatever is actually on screen. The scroller gives its content all the
+    /// height it asks for, so what the content wants is right however tall the window is.
     /// </summary>
     private void ResizeToContent()
     {
@@ -399,18 +389,15 @@ public sealed partial class MainWindow
         {
             try
             {
-                // Measure the content, not the scroller wrapped around it. A
-                // ScrollViewer asked for its desired size reports what it has
-                // been given rather than what it holds, so measuring the outer
-                // element would size the window to whatever it already was and
-                // never grow to fit.
-                var padding = Root.Padding.Top + Root.Padding.Bottom;
-                Content.Measure(new Windows.Foundation.Size(
-                    PopupWidth - Root.Padding.Left - Root.Padding.Right - ScrollGutter,
-                    double.PositiveInfinity));
-                var desired = Math.Clamp(
-                    Content.DesiredSize.Height + padding, MinPopupHeight, MaxPopupHeight);
-                PositionWindow((int)Math.Ceiling(desired));
+                Root.UpdateLayout();
+                var wanted = Header.DesiredSize.Height + Screen.DesiredSize.Height + Footer.DesiredSize.Height;
+                _height = (int)Math.Ceiling(Math.Clamp(wanted, MinPopupHeight, MaxPopupHeight));
+                PositionWindow(_height);
+                Root.UpdateLayout();
+                // The line over Disconnect says that something is under it.
+                Footer.BorderBrush = Scroller.ScrollableHeight > 0
+                    ? ThemeBrush("RuleBrush")
+                    : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             }
             catch
             {

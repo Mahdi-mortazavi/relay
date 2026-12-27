@@ -153,7 +153,7 @@ public sealed partial class MainWindow
     {
         if (!_longCode)
         {
-            var digits = LanDiscovery.NormalizeCode(CodeBox.Text);
+            var digits = LanDiscovery.NormalizeCode(Digits.Latin(CodeBox.Text));
             if (digits is null)
             {
                 ShowLocalError("ERR_CODE_INVALID");
@@ -172,7 +172,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var decoded = TypedCode.Decode(TypedCode.Normalize(CodeBox.Text));
+        var decoded = TypedCode.Decode(TypedCode.Normalize(Digits.Latin(CodeBox.Text)));
         if (decoded is null)
         {
             ShowLocalError("ERR_CODE_INVALID");
@@ -247,8 +247,7 @@ public sealed partial class MainWindow
             return;
         }
         _localError = null;
-        BusyText.Text = Strings.Get("BusyCable");
-        BusyDetailText.Text = Strings.Get("BusyCableDetail");
+        _busy = ("BusyCable", "BusyCableDetail");
         _mode = InputMode.Pairing;
         Render();
 
@@ -267,8 +266,8 @@ public sealed partial class MainWindow
         var name = wanted?.Name ?? link.Model?.Replace('_', ' ');
 
         // The better use of a cable: once is enough, and then it can come out (ADR-0017).
-        BusyText.Text = Strings.Get("BusyHelper");
-        BusyDetailText.Text = Strings.Get("BusyHelperDetail");
+        _busy = ("BusyHelper", "BusyHelperDetail");
+        Render();
         var helped = await _controller.StartHelperAsync(link.Serial, wanted?.Host ?? typedCode?.Host);
         if (attempt != _attempt)
         {
@@ -316,10 +315,7 @@ public sealed partial class MainWindow
         string? networkError = null, (string Host, int Port)? typedCode = null)
     {
         var attempt = _attempt;
-        BusyText.Text = Strings.Get("BusyPairing");
-        // The name the phone is shown, so the two screens can be checked
-        // against each other (P-15). PairingClient sends this same name.
-        BusyDetailText.Text = Strings.Format("BusyPairingDetail", Environment.MachineName);
+        _busy = ("BusyPairing", "BusyPairingDetail");
         _mode = InputMode.Pairing;
         Render();
 
@@ -346,8 +342,7 @@ public sealed partial class MainWindow
         // put "Tap Allow on your phone" under "Setting up the connection", which
         // is an instruction for a prompt that has already been answered.
         _mode = InputMode.None;
-        BusyText.Text = Strings.Get("BusyConnecting");
-        BusyDetailText.Text = Strings.Get("BusyDetail");
+        _busy = ("BusyConnecting", "BusyDetail");
 
         if (!result.Ok)
         {

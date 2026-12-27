@@ -71,27 +71,111 @@ public class StringsCoverageTests
             .ToHashSet();
     }
 
+    /// <summary>The sources of the app without the store itself, and of Core, which hands keys to it.</summary>
+    private static string Sources(string project) => string.Join('\n',
+        Directory.EnumerateFiles(Path.Combine(SharedContracts.RepoRoot, "windows", project), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.EndsWith("Strings.cs") && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .Select(File.ReadAllText));
+
+    private static Dictionary<string, string> Texts(string language)
+    {
+        var start = StringsSource.IndexOf($"Dictionary<string, string> {language} = new()", StringComparison.Ordinal);
+        var end = StringsSource.IndexOf("\n    };", start, StringComparison.Ordinal);
+        return Regex.Matches(StringsSource[start..end], """\["(\w+)"\]\s*=\s*"((?:[^"\\]|\\.)*)",""")
+            .ToDictionary(m => m.Groups[1].Value, m => Regex.Unescape(m.Groups[2].Value));
+    }
+
     /// <summary>
     /// A PC that cannot get in is most often kept out by the phone's VPN, and "it failed"
-    /// told people nothing. Each of these names it, and each way past it.
+    /// told people nothing. Each of these names it and leads to VPN help, and VPN help names
+    /// each way past it.
     /// </summary>
     [Theory]
-    [InlineData("ErrPhoneRepliesBlocked")]
-    [InlineData("ErrPhoneSeenNotReached")]
-    [InlineData("ErrWgNoHandshake")]
-    [InlineData("ErrHostUnreachable")]
-    [InlineData("ErrCodeNotFound")]
-    public void A_phone_that_cannot_be_reached_has_its_VPN_named(string key)
+    [InlineData("ERR_PHONE_REPLIES_BLOCKED", "ErrPhoneRepliesBlocked", true)]
+    [InlineData("ERR_PHONE_SEEN_NOT_REACHED", "ErrPhoneSeenNotReached", true)]
+    [InlineData("ERR_WG_NO_HANDSHAKE", "ErrWgNoHandshake", false)]
+    [InlineData("ERR_HOST_UNREACHABLE", "ErrHostUnreachable", false)]
+    [InlineData("ERR_CODE_NOT_FOUND", "ErrCodeNotFound", false)]
+    public void A_phone_that_cannot_be_reached_has_its_VPN_named(string code, string key, bool first)
     {
-        var texts = Regex.Matches(StringsSource, $$"""\["{{key}}"\] = "((?:[^"\\]|\\.)*)";?""");
-        Assert.Equal(2, texts.Count);
-        foreach (Match text in texts)
-        {
-            foreach (var word in new[] { "VPN", "LAN access", "USB debugging", "Shizuku" })
-            {
-                Assert.Contains(word, text.Groups[1].Value);
-            }
-        }
+        Assert.Contains("VPN", Texts("En")[key]);
+        Assert.Contains("VPN", Texts("Fa")[key]);
+
+        var words = File.ReadAllText(Path.Combine(AppDir, "ErrorWords.cs"));
+        var second = words.IndexOf("string? Second(string code)", StringComparison.Ordinal);
+        Assert.True(second > 0, "ErrorWords has no Second any more: this test is reading the wrong shape.");
+        var (table, action) = first ? (words[..second], "ErrVpnHelpKnown") : (words[second..], "ErrVpnHelp");
+        Assert.Matches($"\"{code}\"[^;]*?=>[^;]*?\"{action}\"", table);
+        // The arm of this very code, not a later one.
+        var arm = table[table.IndexOf($"\"{code}\"", StringComparison.Ordinal)..];
+        Assert.Contains($"\"{action}\"", arm[..arm.IndexOf(",\n", StringComparison.Ordinal)]);
+    }
+
+    [Theory]
+    [InlineData("En")]
+    [InlineData("Fa")]
+    public void VPN_help_names_every_way_past_it(string language)
+    {
+        var help = string.Join('\n', Texts(language).Where(t => t.Key.StartsWith("Vpn")).Select(t => t.Value)).Replace('\u00A0', ' ');
+        Assert.All(new[] { "VPN", "LAN access", "USB debugging", "Shizuku" }, word => Assert.Contains(word, help));
+        // And the page shows each of them.
+        Assert.All(Texts(language).Keys.Where(k => k.StartsWith("Vpn")), key => Assert.Contains($"\"{key}\"", Sources("Relay.App")));
+    }
+
+    /// <summary>
+    /// Most keys of Settings reach Strings through a helper, where the scan for Strings.Get is blind.
+    /// Anything that is shaped like a key has to be one, and every key has to be asked for.
+    /// </summary>
+    [Fact]
+    public void Every_key_held_in_a_variable_exists_and_every_string_is_on_some_screen()
+    {
+        var english = DefinedIn("En");
+        var literals = Regex.Matches(Sources("Relay.App") + Sources("Relay.Core"), "\"([A-Z][A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
+        var prefixes = "Advanced|Settings?|Vpn|Err|Busy|Idle|Code|Status|Feature|Link|Notify|Unit|Stat|Language|Licences|Tray";
+        var shaped = literals.Where(l => Regex.IsMatch(l, $"^(?:{prefixes})[A-Z]\\w*$")).ToList();
+        Assert.True(shaped.Count > 100, $"found only {shaped.Count} keys: this test is reading the wrong shape");
+        Assert.Empty(shaped.Except(english));
+        Assert.Empty(english.Except(literals));
+    }
+
+    [Fact]
+    public void The_two_languages_take_the_same_values()
+    {
+        var persian = Texts("Fa");
+        static string Holes(string text) => string.Join(' ', Regex.Matches(text, @"\{\d\}").Select(m => m.Value).Order());
+        var different = Texts("En").Where(t => Holes(t.Value) != Holes(persian[t.Key])).Select(t => t.Key);
+        Assert.Empty(different);
+    }
+
+    /// <summary>An explanation is on the page and never only in a tooltip, and what is on by default is said.</summary>
+    [Fact]
+    public void Every_option_says_what_it_is_for_and_what_its_default_is()
+    {
+        var page = File.ReadAllText(Path.Combine(AppDir, "MainWindow.Settings.cs"));
+        var options = Regex.Matches(page, """(?:AddOption|AddSwitch|AddField)\("(\w+)",\s*(?:null|"(\w+)"),\s*"(\w+)",""");
+        Assert.Equal(
+        [
+            "AdvancedAllowDiscovery", "AdvancedAutoUpdate", "AdvancedBlockLan", "AdvancedCustomDns", "AdvancedExcludeCidrs", "AdvancedIpv6",
+            "AdvancedKillSwitch", "AdvancedLeakBlock", "AdvancedPersistKillSwitch", "AdvancedStartup", "LanguageTitle",
+        ], options.Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
+        Assert.All(options, m => Assert.EndsWith("Hint", m.Groups[3].Value));
+        Assert.DoesNotContain("ToolTipService", page);
+        // Three places build a row, and each gives it its default.
+        Assert.Equal(3, Regex.Matches(page, @"option\.Default\(").Count);
+    }
+
+    /// <summary>
+    /// In a Persian sentence a Latin word in quotes, then another in brackets, changes places with it
+    /// unless a mark for the direction (U+200F) stands between them. A phrase in brackets that may
+    /// not break has a no-break space.
+    /// </summary>
+    [Fact]
+    public void Latin_words_keep_their_place_in_a_Persian_sentence()
+    {
+        var persian = Texts("Fa");
+        Assert.Empty(persian.Where(t => Regex.IsMatch(t.Value, "[A-Za-z]»،? ?[(«][A-Za-z]")).Select(t => t.Key));
+        Assert.Empty(persian.Where(t => t.Value.Contains("(USB debugging)")).Select(t => t.Key));
+        Assert.True(persian.Values.Count(t => t.Contains("(USB\u00A0debugging)")) >= 3);
     }
 
     [Fact]

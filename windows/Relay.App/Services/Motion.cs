@@ -25,12 +25,10 @@ internal static class Motion
     /// <summary>False when the user has turned animation effects off in Windows.</summary>
     public static bool Enabled => SystemPreferences.AnimationsEnabled;
 
-    // Response / damping pairs. Standard is the workhorse; Snappy is for direct
-    // manipulation feedback that must feel attached to the pointer; Gentle
-    // carries larger surfaces that would feel frantic at the standard rate.
+    // Response / damping pairs. Standard carries a page; Snappy is for feedback
+    // that must feel attached to the pointer.
     private static readonly (double Response, double Damping) Standard = (0.42, 1.0);
     private static readonly (double Response, double Damping) Snappy = (0.25, 1.0);
-    private static readonly (double Response, double Damping) Gentle = (0.55, 1.0);
 
     private static SpringVector3NaturalMotionAnimation SpringVector(
         Compositor compositor, (double Response, double Damping) spec)
@@ -52,7 +50,7 @@ internal static class Motion
         var visual = ElementCompositionPreview.GetElementVisual(element);
         CenterOn(element, visual);
         var animation = SpringVector(visual.Compositor, Snappy);
-        animation.FinalValue = new System.Numerics.Vector3(0.97f, 0.97f, 1f);
+        animation.FinalValue = new System.Numerics.Vector3(0.98f, 0.98f, 1f);
         visual.StartAnimation("Scale", animation);
     }
 
@@ -69,101 +67,18 @@ internal static class Motion
     }
 
     /// <summary>
-    /// Brings a panel in: it rises and settles rather than appearing. The scale
-    /// is small on purpose — at this window size anything larger reads as a
-    /// zoom effect instead of the surface arriving.
+    /// A page of Settings comes from the side it stands on: the end when going in, the start when
+    /// going back. Translation and not Offset, which is the layout's own.
     /// </summary>
-    public static void EnterPanel(UIElement element)
-    {
-        element.Visibility = Visibility.Visible;
-        if (!Enabled)
-        {
-            element.Opacity = 1;
-            return;
-        }
-
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        CenterOn(element, visual);
-        var compositor = visual.Compositor;
-
-        // Opacity is a plain ease: springing transparency makes it flicker past
-        // 1.0 and back, which is visible even when the movement is not.
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(0f, 0f);
-        fade.InsertKeyFrame(1f, 1f);
-        fade.Duration = TimeSpan.FromMilliseconds(220);
-        visual.Opacity = 0f;
-        visual.StartAnimation("Opacity", fade);
-
-        var offset = compositor.CreateVector3KeyFrameAnimation();
-        offset.InsertKeyFrame(0f, new System.Numerics.Vector3(0, 8, 0));
-        offset.InsertKeyFrame(1f, System.Numerics.Vector3.Zero,
-            compositor.CreateCubicBezierEasingFunction(
-                new System.Numerics.Vector2(0.2f, 0.9f), new System.Numerics.Vector2(0.2f, 1f)));
-        offset.Duration = TimeSpan.FromMilliseconds(320);
-        visual.StartAnimation("Offset", offset);
-
-        var scale = SpringVector(compositor, Standard);
-        scale.InitialValue = new System.Numerics.Vector3(0.985f, 0.985f, 1f);
-        scale.FinalValue = System.Numerics.Vector3.One;
-        visual.StartAnimation("Scale", scale);
-    }
-
-    /// <summary>
-    /// Takes a panel out and collapses it once it is gone. Faster than the
-    /// entrance: the thing being replaced should get out of the way rather than
-    /// perform on its way out.
-    /// </summary>
-    public static void ExitPanel(UIElement element, Action? onComplete = null)
-    {
-        if (!Enabled)
-        {
-            element.Visibility = Visibility.Collapsed;
-            onComplete?.Invoke();
-            return;
-        }
-
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        var compositor = visual.Compositor;
-        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-
-        var fade = compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, 0f);
-        fade.Duration = TimeSpan.FromMilliseconds(140);
-        visual.StartAnimation("Opacity", fade);
-
-        batch.Completed += (_, _) =>
-        {
-            element.Visibility = Visibility.Collapsed;
-            visual.Opacity = 1f;
-            onComplete?.Invoke();
-        };
-        batch.End();
-    }
-
-    /// <summary>
-    /// A slow, continuous pulse for "we are working on it" indicators. Distinct
-    /// from a spinner: it says the session is alive, not that a task is running.
-    /// </summary>
-    public static void StartPulse(UIElement element, double from = 0.45, double to = 1.0)
+    public static void EnterPage(UIElement element, bool back)
     {
         if (!Enabled) return;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var visual = ElementCompositionPreview.GetElementVisual(element);
-        var compositor = visual.Compositor;
-        var pulse = compositor.CreateScalarKeyFrameAnimation();
-        pulse.InsertKeyFrame(0f, (float)to);
-        pulse.InsertKeyFrame(0.5f, (float)from);
-        pulse.InsertKeyFrame(1f, (float)to);
-        pulse.Duration = TimeSpan.FromMilliseconds(1800);
-        pulse.IterationBehavior = AnimationIterationBehavior.Forever;
-        visual.StartAnimation("Opacity", pulse);
-    }
-
-    public static void StopPulse(UIElement element)
-    {
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        visual.StopAnimation("Opacity");
-        visual.Opacity = 1f;
+        var slide = SpringVector(visual.Compositor, Standard);
+        slide.InitialValue = new System.Numerics.Vector3(back ? -24 : 24, 0, 0);
+        slide.FinalValue = System.Numerics.Vector3.Zero;
+        visual.StartAnimation("Translation", slide);
     }
 
     /// <summary>

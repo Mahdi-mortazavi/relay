@@ -107,9 +107,11 @@ if (Test-Path $exe) {
 # missing from every Android build, so the installed layout is checked for them
 # rather than trusted. wintun.dll must sit beside the client specifically: it is
 # loaded from the executable's own directory.
+# The Persian typeface may only be given away together with its licence.
 foreach ($required in @('resources.pri', 'Microsoft.WindowsAppRuntime.Bootstrap.dll',
-                        'relaywg-client.exe', 'wintun.dll')) {
-    if (Test-Path (Join-Path $installDir $required)) {
+                        'relaywg-client.exe', 'wintun.dll',
+                        'Assets\Fonts\Estedad[wght].ttf', 'Assets\Fonts\OFL.txt')) {
+    if (Test-Path -LiteralPath (Join-Path $installDir $required)) {
         Record "installer.layout.$required" 'PASS' 'present'
     } else {
         Record "installer.layout.$required" 'FAIL' 'missing from the installed app'

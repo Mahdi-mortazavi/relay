@@ -2,6 +2,8 @@ using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Relay.App.Services;
 using Relay.Core;
@@ -178,7 +180,7 @@ public sealed partial class MainWindow
         CodeBox.MaxLength = _longCode ? TypedCode.ExtendedLength + 1 : LanDiscovery.CodeLength;
         CodeBox.PlaceholderText = _longCode ? "XXXX-XXXX / XXXXX-XXXXX" : "00";
         CodeHintText.Text = Strings.Get(_longCode ? "CodeHintLong" : "CodeHint");
-        CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+        CodeHintText.Foreground = ThemeBrush("Ink2Brush");
         CodeModeLink.Content = Strings.Get(_longCode ? "CodeUseShort" : "CodeUseLong");
         CodeConnectButton.IsEnabled = false;
         FoundPanel.Visibility = Show(!_longCode && FoundList.Children.Count > 0);
@@ -195,12 +197,12 @@ public sealed partial class MainWindow
     {
         if (_longCode) { EvaluateLongCode(mayConnect); return; }
 
-        var typed = new string((CodeBox.Text ?? string.Empty).Where(ch => !char.IsWhiteSpace(ch)).ToArray());
+        var typed = new string(Digits.Latin(CodeBox.Text).Where(ch => !char.IsWhiteSpace(ch)).ToArray());
 
         if (typed.Length == 0)
         {
             CodeHintText.Text = Strings.Get("CodeHint");
-            CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+            CodeHintText.Foreground = ThemeBrush("Ink2Brush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -211,7 +213,7 @@ public sealed partial class MainWindow
         if (!typed.All(char.IsAsciiDigit))
         {
             CodeHintText.Text = Strings.Get("CodeDigitsOnly");
-            CodeHintText.Foreground = ThemeBrush("WarningBrush");
+            CodeHintText.Foreground = ThemeBrush("WarnBrush");
             CodeConnectButton.IsEnabled = false;
             Motion.Reject(CodeBox);
             return;
@@ -222,7 +224,7 @@ public sealed partial class MainWindow
         if (typed[0] == '0')
         {
             CodeHintText.Text = Strings.Get("CodeNoLeadingZero");
-            CodeHintText.Foreground = ThemeBrush("WarningBrush");
+            CodeHintText.Foreground = ThemeBrush("WarnBrush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -230,7 +232,7 @@ public sealed partial class MainWindow
         if (typed.Length < LanDiscovery.CodeLength)
         {
             CodeHintText.Text = Strings.Get("CodeHintShort");
-            CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+            CodeHintText.Foreground = ThemeBrush("Ink2Brush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -239,7 +241,7 @@ public sealed partial class MainWindow
         if (digits is null)
         {
             CodeHintText.Text = Strings.Get("CodeDigitsOnly");
-            CodeHintText.Foreground = ThemeBrush("WarningBrush");
+            CodeHintText.Foreground = ThemeBrush("WarnBrush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -264,7 +266,7 @@ public sealed partial class MainWindow
                 // in red to someone whose phone is about to appear is how a
                 // working setup gets abandoned.
                 CodeHintText.Text = Strings.Get("CodeLooking");
-                CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+                CodeHintText.Foreground = ThemeBrush("Ink2Brush");
                 CodeConnectButton.IsEnabled = false;
                 return;
             case 1:
@@ -282,7 +284,7 @@ public sealed partial class MainWindow
                 CodeHintText.Text = string.Format(
                     Strings.Get("CodeAmbiguous"),
                     string.Join(", ", matches.Select(m => m.Name ?? m.Host)));
-                CodeHintText.Foreground = ThemeBrush("WarningBrush");
+                CodeHintText.Foreground = ThemeBrush("WarnBrush");
                 CodeConnectButton.IsEnabled = false;
                 return;
         }
@@ -294,12 +296,12 @@ public sealed partial class MainWindow
     /// </summary>
     private void EvaluateLongCode(bool mayConnect)
     {
-        var clean = TypedCode.Normalize(CodeBox.Text);
+        var clean = TypedCode.Normalize(Digits.Latin(CodeBox.Text));
 
         if (clean.Length == 0)
         {
             CodeHintText.Text = Strings.Get("CodeHintLong");
-            CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+            CodeHintText.Foreground = ThemeBrush("Ink2Brush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -310,7 +312,7 @@ public sealed partial class MainWindow
         if (clean.Any(c => !TypedCode.Alphabet.Contains(c)))
         {
             CodeHintText.Text = Strings.Get("CodeBadChars");
-            CodeHintText.Foreground = ThemeBrush("WarningBrush");
+            CodeHintText.Foreground = ThemeBrush("WarnBrush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -318,8 +320,8 @@ public sealed partial class MainWindow
         if (clean.Length < TypedCode.Length)
         {
             CodeHintText.Text = string.Format(
-                Strings.Get("CodeIncomplete"), TypedCode.Length - clean.Length);
-            CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+                Strings.Get("CodeIncomplete"), Strings.Number($"{TypedCode.Length - clean.Length}"));
+            CodeHintText.Foreground = ThemeBrush("Ink2Brush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
@@ -331,7 +333,7 @@ public sealed partial class MainWindow
             {
                 // Could be the first 8 chars of a 10-char RFC1918 code; let them keep typing.
                 CodeHintText.Text = Strings.Get("CodeHintLongContinue");
-                CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+                CodeHintText.Foreground = ThemeBrush("Ink2Brush");
                 CodeConnectButton.IsEnabled = false;
                 return;
             }
@@ -339,15 +341,15 @@ public sealed partial class MainWindow
         else if (clean.Length < TypedCode.ExtendedLength)
         {
             CodeHintText.Text = string.Format(
-                Strings.Get("CodeIncomplete"), TypedCode.ExtendedLength - clean.Length);
-            CodeHintText.Foreground = ThemeBrush("LabelTertiary");
+                Strings.Get("CodeIncomplete"), Strings.Number($"{TypedCode.ExtendedLength - clean.Length}"));
+            CodeHintText.Foreground = ThemeBrush("Ink2Brush");
             CodeConnectButton.IsEnabled = false;
             return;
         }
         else if (decoded is null)
         {
             CodeHintText.Text = Strings.Get("CodeChecksum");
-            CodeHintText.Foreground = ThemeBrush("DangerBrush");
+            CodeHintText.Foreground = ThemeBrush("BadBrush");
             CodeConnectButton.IsEnabled = false;
             Motion.Reject(CodeBox);
             return;
@@ -367,7 +369,6 @@ public sealed partial class MainWindow
     private void PopulateFoundList()
     {
         Fill(FoundList, _discovery.Devices);
-        FoundHeader.Text = Strings.Get("CodeNearby");
         FoundPanel.Visibility = Show(!_longCode && FoundList.Children.Count > 0);
     }
 
@@ -387,13 +388,18 @@ public sealed partial class MainWindow
         // error explains itself -- but offering it as a one-click row here would
         // promise something that cannot happen.
         var devices = _discovery.Devices.Where(d => d.CanPairByCode).ToList();
-        Fill(IdleFoundList, devices, accentSingle: true);
-        IdleFoundHeader.Text = Strings.Get("IdleNearby");
-        IdleFoundPanel.Visibility = Show(devices.Count > 0);
+        // One that can answer is enough: then that is the one to click.
+        var blocked = devices.Count > 0 && devices.All(d => d.RepliesBlocked);
+        Fill(IdleFoundList, devices, accentSingle: !blocked);
+        IdleFoundList.Visibility = Show(devices.Count > 0);
 
         // "Open Relay on your phone and tap Start Sharing" above a list of
         // phones that are already sharing reads as a contradiction, and makes
         // someone wonder whether the app has noticed what it is showing them.
+        IdleHeadline.Text = Strings.Get(
+            devices.Count == 0 ? "IdleHeadline"
+            : blocked ? "IdleBlocked"
+            : devices.Count == 1 ? "IdleNearby" : "IdleNearbyMany");
         IdleBody.Visibility = Show(devices.Count == 0);
 
         // And when it is empty, say which empty this is. The old text is right
@@ -407,11 +413,11 @@ public sealed partial class MainWindow
                 DiscoveryHealth.Diagnose(_discoveryListening, DiscoveryHealth.OnANetwork)));
         }
 
-        // Two accented buttons on one screen is no emphasis at all. When a
+        // One next step: the way past the VPN, the phone, or the camera. When a
         // phone is offered, scanning becomes the alternative it actually is.
-        if (Application.Current.Resources.TryGetValue(
-                devices.Count > 0 ? "SecondaryButton" : "PrimaryButton", out var scanStyle) &&
-            scanStyle is Style scan) ScanButton.Style = scan;
+        IdleHelpButton.Visibility = Show(blocked);
+        ScanButton.Visibility = Show(devices.Count == 0);
+        ScanRow.Visibility = ScanRule.Visibility = Show(devices.Count > 0);
     }
 
     /// <param name="accentSingle">
@@ -422,78 +428,82 @@ public sealed partial class MainWindow
     /// </param>
     private void Fill(Panel list, IReadOnlyList<LanDiscovery.Device> devices, bool accentSingle = false)
     {
+        // A beacon comes every second. Rows built again each time would take the
+        // focus of whoever is on one, and the press of whoever is clicking one.
+        var now = string.Join('\n', devices.Select(d => $"{RowName(d)}|{d.Host}|{d.PairingPort}|{accentSingle}"));
+        if (list.Tag as string == now) return;
+        list.Tag = now;
+
+        var focused = list.XamlRoot is null ? null : FocusManager.GetFocusedElement(list.XamlRoot) as Button;
+        var focusedCode = focused is not null && list.Children.Contains(focused)
+            ? (focused.Tag as LanDiscovery.Device)?.Code : null;
         list.Children.Clear();
         foreach (var device in devices)
         {
+            var filled = accentSingle && devices.Count == 1;
             var button = new Button
             {
-                // The code first, because that is the thing the eye is comparing
-                // against the phone. Then the link, when the phone said one:
-                // clicking this row commits to a path, and which path it is
-                // belongs on the row rather than being discovered afterwards.
-                Content = RowContent(device),
+                Content = PhoneRow(device, ThemeBrush(filled ? "AccentInkBrush" : "InkBrush")),
                 Tag = device,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                MinHeight = 56,
+                // Never quiet: that style has no fill by design, so a row drawn
+                // with it reads as a caption rather than something to click.
+                Style = (Style)Application.Current.Resources[filled ? "FilledButton" : "OutlinedButton"],
             };
-            // Narrator reads one sentence rather than a run of padded fragments.
-            AutomationProperties.SetName(button, RowLabel(device));
-            // Never QuietButton: that style has no fill by design, so a row
-            // drawn with it reads as a caption rather than something to click.
-            var wanted = accentSingle && devices.Count == 1 ? "PrimaryButton" : "SecondaryButton";
-            if (Application.Current.Resources.TryGetValue(wanted, out var style) &&
-                style is Style resolved) button.Style = resolved;
+            // Narrator reads one sentence rather than a run of fragments.
+            AutomationProperties.SetName(button, RowName(device));
             button.Click += OnFoundPhoneClick;
             list.Children.Add(button);
+            if (device.Code == focusedCode) button.Focus(FocusState.Programmatic);
         }
+        Typeset(list);
     }
 
     /// <summary>
-    /// One row: the code, the phone, and how it is reachable.
-    ///
-    /// <see cref="LanDiscovery.Devices"/> has already collapsed a phone's paths
-    /// to the one it would take, so the link named here is the link a click will
-    /// actually use.
+    /// The phone at the start and its two digits at the end, to be checked against the phone's own
+    /// screen. How it is reached is on the row, because a click commits to that path:
+    /// <see cref="LanDiscovery.Devices"/> has already collapsed a phone's paths to the one it takes.
     /// </summary>
-    /// <summary>
-    /// The row as separate runs rather than one string padded with spaces.
-    /// Joined, a Latin code, a Latin model name and a Persian link word were
-    /// one bidi paragraph whose order depended on the UI language; apart, each
-    /// keeps its own direction and the panel's flow lays them out (P-31).
-    /// </summary>
-    private static UIElement RowContent(LanDiscovery.Device device)
+    private static Grid PhoneRow(LanDiscovery.Device device, Brush ink)
     {
-        var who = device.Name is { Length: > 0 } name ? name : device.Host;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        row.Children.Add(new TextBlock
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var name = Text("NameText", Who(device));
+        name.Foreground = ink;
+        name.MaxLines = 2;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        words.Children.Add(name);
+        if (About(device) is { Length: > 0 } about)
         {
-            Text = device.Code,
-            FlowDirection = FlowDirection.LeftToRight,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"),
-        });
-        row.Children.Add(new TextBlock { Text = who, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (device.LinkStringKey is { } key)
-        {
-            row.Children.Add(new TextBlock { Text = Strings.Get(key), Opacity = 0.72 });
+            var line = Text("SmallText", about);
+            line.Foreground = ink;
+            words.Children.Add(line);
         }
-        if (device.RepliesBlocked)
-        {
-            row.Children.Add(new TextBlock { Text = Strings.Get("PhoneCannotAnswer"), Opacity = 0.72 });
-        }
-        return row;
+        var code = Text("TitleText", device.Code);
+        code.Foreground = ink;
+        code.FlowDirection = FlowDirection.LeftToRight;
+        code.VerticalAlignment = VerticalAlignment.Center;
+        return Sides(words, code);
     }
 
-    private static string RowLabel(LanDiscovery.Device device)
+    private static string Who(LanDiscovery.Device device) =>
+        device.Name is { Length: > 0 } name ? name : device.Host;
+
+    /// <summary>
+    /// The link, and that the phone cannot answer. Marked before it is clicked, not only after: the
+    /// phone is there and reachable, it is the reply that is not getting back, so it stays in the
+    /// list and stays clickable.
+    /// </summary>
+    private static string About(LanDiscovery.Device device) => string.Join(" · ", new[]
     {
-        var who = device.Name is { Length: > 0 } name ? name : device.Host;
-        var label = device.LinkStringKey is { } key
-            ? $"{device.Code}   {who}   ·   {Strings.Get(key)}"
-            : $"{device.Code}   {who}";
-        // Marked before it is clicked, not only after. The phone is genuinely
-        // there and genuinely reachable — it is the reply that is not getting
-        // back — so it stays in the list and stays clickable; it just stops
-        // being the obvious thing to try when another phone is listed beside it.
-        return device.RepliesBlocked ? $"{label}   ·   {Strings.Get("PhoneCannotAnswer")}" : label;
+        device.LinkStringKey is { } key ? Strings.Get(key) : null,
+        device.RepliesBlocked ? Strings.Get("PhoneCannotAnswer") : null,
+    }.Where(part => part is not null));
+
+    private static string RowName(LanDiscovery.Device device)
+    {
+        var name = Strings.Format("PhoneRowName", Who(device), device.Code);
+        return About(device) is { Length: > 0 } about ? $"{name}, {about}" : name;
     }
 
     private void OnFoundPhoneClick(object sender, RoutedEventArgs e)
@@ -531,17 +541,11 @@ public sealed partial class MainWindow
         // neither of them, and following the phone matters most exactly then.
         FollowIfMoved();
 
-        if (ReferenceEquals(_visiblePanel, IdlePanel))
-        {
-            PopulateIdleList();
-            ResizeToContent();
-            return;
-        }
+        ShowSpan();
+        if (ReferenceEquals(_visiblePanel, IdlePanel)) PopulateIdleList();
         if (!ReferenceEquals(_visiblePanel, CodePanel)) return;
         PopulateFoundList();
-        EvaluateCode(mayConnect: true);
-        // A row appearing or leaving changes how tall the panel is, and the
-        // window does not resize itself.
-        ResizeToContent();
+        // Not from behind a page of Settings: nobody would see why it connected.
+        EvaluateCode(mayConnect: _page is null);
     }
 }

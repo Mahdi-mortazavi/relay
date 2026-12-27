@@ -27,16 +27,13 @@ internal static class ErrorWords
         "ERR_WG_ELEVATION_UNAVAILABLE" =>
             ("ErrTitleElevationBlocked", "ErrWgElevationUnavailable", (string?)null),
         "ERR_WG_NO_HANDSHAKE" => ("ErrTitleTunnel", "ErrWgNoHandshake", "ScanQr"),
-        // The phone said so itself, on its broadcast, before anything was
-        // attempted. "Try again" is the right action because the fix is on
-        // the phone and the beacon stops carrying it within a second of
-        // being fixed — so a retry that works is the confirmation.
+        // The phone said so itself, on its broadcast, before anything was attempted.
         "ERR_PHONE_REPLIES_BLOCKED" =>
-            ("ErrTitlePhoneBlocked", "ErrPhoneRepliesBlocked", "TryAgain"),
+            ("ErrTitlePhoneBlocked", "ErrPhoneRepliesBlocked", "ErrVpnHelpKnown"),
         // Seen on the network and not reached there: the usual VPN case, which
         // "make sure you are on the same Wi-Fi" sent people the wrong way on.
         "ERR_PHONE_SEEN_NOT_REACHED" =>
-            ("ErrTitlePhoneBlocked", "ErrPhoneSeenNotReached", "TryAgain"),
+            ("ErrTitlePhoneBlocked", "ErrPhoneSeenNotReached", "ErrVpnHelpKnown"),
         // The USB cable (ADR-0014).
         "ERR_USB_NO_ADB" => ("ErrTitleUsb", "ErrUsbNoAdb", "TryAgain"),
         "ERR_USB_NO_PHONE" => ("ErrTitleUsb", "ErrUsbNoPhone", "TryAgain"),
@@ -55,5 +52,16 @@ internal static class ErrorWords
         // retired proxy's message, which told people about a system setting
         // Relay no longer touches (P-02).
         _ => ("ErrTitleGeneric", "ErrGeneric", "TryAgain"),
+    };
+
+    /// <summary>
+    /// The other thing worth trying. Where a VPN is the known reason its help comes first and a
+    /// retry second; where it is one reason of several, its help is second.
+    /// </summary>
+    public static string? Second(string code) => code switch
+    {
+        "ERR_PHONE_REPLIES_BLOCKED" or "ERR_PHONE_SEEN_NOT_REACHED" => "TryAgain",
+        "ERR_HOST_UNREACHABLE" or "ERR_CODE_NOT_FOUND" or "ERR_WG_NO_HANDSHAKE" => "ErrVpnHelp",
+        _ => null,
     };
 }
