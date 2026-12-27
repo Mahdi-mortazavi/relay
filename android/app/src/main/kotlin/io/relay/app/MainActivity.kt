@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import io.relay.app.ui.OnboardingScreen
@@ -49,6 +51,7 @@ import io.relay.app.service.SharingNotification
 import io.relay.app.service.SharingWidgetProvider
 import io.relay.app.net.UsbLink
 import io.relay.app.ui.ApprovalDialog
+import io.relay.app.ui.Edge
 import io.relay.app.ui.HelperDialog
 import io.relay.app.ui.HomeCard
 import io.relay.app.ui.HomeScreen
@@ -59,7 +62,7 @@ import io.relay.app.ui.PageActions
 import io.relay.app.ui.PageHost
 import io.relay.app.ui.SettingsPage
 import io.relay.app.ui.rememberPages
-import io.relay.app.ui.theme.RelayBackground
+import io.relay.app.ui.theme.RelayGround
 import io.relay.app.ui.theme.RelayTheme
 
 class MainActivity : ComponentActivity() {
@@ -127,7 +130,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
             RelayTheme(themeMode = themeMode) {
-                RelayBackground {
+                RelayGround {
                     val state by viewModel.state.collectAsState()
                     val telemetry by viewModel.telemetry.collectAsState()
                     val preFlight by viewModel.preFlight.collectAsState()
@@ -226,7 +229,7 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                         Questions()
-                        return@RelayBackground
+                        return@RelayGround
                     }
 
                     val pages = rememberPages()
@@ -265,7 +268,9 @@ class MainActivity : ComponentActivity() {
                     )
                     PageHost(pages) { page ->
                         if (page != null) {
-                            SettingsPage(page, pages, viewModel, actions) { OnboardingSteps(onboardingSteps(batteryExempt)) }
+                            SettingsPage(page, pages, viewModel, actions) {
+                                OnboardingSteps(onboardingSteps(batteryExempt), Modifier.padding(horizontal = Edge))
+                            }
                         } else {
                             HomeScreen(
                                 state = state,

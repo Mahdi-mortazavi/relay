@@ -1,6 +1,7 @@
 package io.relay.app.ui
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -15,7 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Renders [content] as a QR bitmap: dark modules on white, quiet zone of 1 module.
+ * Renders [content] as the marks of a QR code, with a quiet zone of 1 module. It has no colour of
+ * its own: whoever draws it gives the marks theirs, and a light ground.
  *
  * Encoding happens off the main thread — a 640×640 encode plus the pixel fill is
  * long enough to drop frames during the Preparing→Advertising transition, which
@@ -52,15 +54,12 @@ private fun encode(content: String, sizePx: Int): ImageBitmap? {
     } catch (_: IllegalArgumentException) {
         return null
     }
-    val dark = 0xFF14171D.toInt()
-    val light = 0xFFFFFFFF.toInt()
     val pixels = IntArray(sizePx * sizePx)
     for (y in 0 until sizePx) {
         for (x in 0 until sizePx) {
-            pixels[y * sizePx + x] = if (matrix[x, y]) dark else light
+            if (matrix[x, y]) pixels[y * sizePx + x] = Color.BLACK
         }
     }
-    // RGB_565 for a two-colour image: same result, a quarter of the memory of
-    // ARGB_8888 (0.8 MB vs 1.6 MB at 640²).
-    return Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.RGB_565).asImageBitmap()
+    // Only where there is ink, a quarter of the memory of ARGB_8888: the theme has the two colours.
+    return Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ALPHA_8).asImageBitmap()
 }

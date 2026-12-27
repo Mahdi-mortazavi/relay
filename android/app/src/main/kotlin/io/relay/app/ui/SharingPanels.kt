@@ -1,27 +1,26 @@
 package io.relay.app.ui
 
 import android.os.SystemClock
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.InfiniteRepeatableSpec
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,11 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -61,9 +60,8 @@ import io.relay.app.net.ClientGate
 import io.relay.app.net.WifiDirectLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
-import io.relay.app.service.Settings
-import io.relay.app.ui.theme.LocalGlass
-import io.relay.app.ui.theme.glassPanel
+import io.relay.app.ui.theme.LocalColors
+import kotlinx.coroutines.delay
 
 /** The exact QR string, recomputed only when the payload itself changes. */
 @Composable
@@ -85,508 +83,282 @@ private fun pathText(path: PcPath): Int? = when (path) {
 /** The lines that a VPN is the reason for, which VPN help can do something about. */
 private val aboutVpn = setOf(PcPath.NONE, PcPath.NETWORK_OR_CABLE, PcPath.VPN_MAY_BLOCK, PcPath.CABLE)
 
+/** Brings the words of a [QuietAction] in line with the text above it. */
+internal val Outdent: Modifier = Modifier.offset(x = -Edge)
+
+/** What has happened, right under the Span. */
 @Composable
-internal fun IdlePanel(
-    fullModeAvailable: Boolean,
-    onStart: () -> Unit,
-) {
-    val glass = LocalGlass.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = stringResource(R.string.status_idle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = glass.textSecondary,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(
-                if (fullModeAvailable) R.string.mode_full_desc else R.string.mode_full_unavailable
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = glass.textTertiary,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(20.dp))
-        PrimaryButton(
-            text = stringResource(R.string.action_start),
-            onClick = onStart,
-            enabled = fullModeAvailable,
-        )
+internal fun Headline(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, LocalColors.current.ink, style = MaterialTheme.typography.titleLarge)
+}
+
+/** What it means, or what to do. */
+@Composable
+internal fun Lede(text: String, modifier: Modifier = Modifier, color: Color = LocalColors.current.ink2) {
+    Text(text, modifier.padding(top = 8.dp), color, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** The two digits while waiting, and the headline while a PC is online. Never a speed: the arc is not a gauge. */
+@Composable
+internal fun InsideTheSpan(state: ConnectionState, telemetry: ConnectionRepository.LiveTelemetry, low: Boolean) {
+    when (state) {
+        is ConnectionState.Advertising -> state.shortCode?.let { Digits(it, low, state.reconnecting) }
+        is ConnectionState.Connected -> if (!state.reconnecting && !telemetry.quotaExceeded) {
+            // On a small phone the arc has no room for three lines of the large one.
+            val small = !crowded() && spanWidth(low = false).value / LocalDensity.current.fontScale < 330f
+            Text(
+                stringResource(R.string.connected_title),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                LocalColors.current.ink,
+                textAlign = TextAlign.Center,
+                style = if (small) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+            )
+        }
+        else -> Unit
     }
 }
 
+/** The two digits. Reading them should take no looking for. */
 @Composable
-internal fun PreparingPanel() {
-    val glass = LocalGlass.current
-    val alpha = if (reducedMotion()) {
-        1f
-    } else {
-        val pulse by rememberInfiniteTransition(label = "prep").animateFloat(
-            initialValue = 0.4f,
-            targetValue = 1f,
-            animationSpec = InfiniteRepeatableSpec(tween(900), RepeatMode.Reverse),
-            label = "prepAlpha",
-        )
-        pulse
-    }
+private fun Digits(code: String, low: Boolean, stale: Boolean) {
+    val colors = LocalColors.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = stringResource(R.string.status_preparing),
-            style = MaterialTheme.typography.bodyMedium,
-            color = glass.textSecondary,
-            modifier = Modifier.alpha(alpha),
-        )
-        // This can take several seconds while a link is still getting an
-        // address (LinkWait), and a word that only pulses gives no reason.
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.preparing_hint),
+            stringResource(R.string.short_code_label),
+            color = colors.ink2,
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodySmall,
-            color = glass.textTertiary,
-            textAlign = TextAlign.Center,
+        )
+        Text(
+            code,
+            Modifier
+                .alpha(if (stale) 0.4f else 1f)
+                // Said one by one: these are two digits to type and not a number.
+                .semantics { contentDescription = code.toList().joinToString(" ") },
+            colors.ink,
+            style = if (low) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
         )
     }
 }
 
-/**
- * The prompt that makes a two-digit code defensible: the code says which phone,
- * this says whether that computer may actually use it.
- *
- * Deliberately not dismissible by tapping outside. A stray tap that silently
- * means "no" is confusing; a stray tap that silently means "yes" is dangerous.
- * The person has to choose, or let it time out, which the gate counts as no.
- */
-/** A PC on the cable asks to start Relay's own helper, once (ADR-0017). */
 @Composable
-internal fun HelperDialog(pc: String?, onAnswer: (Boolean) -> Unit) {
-    val glass = LocalGlass.current
-    AlertDialog(
-        onDismissRequest = { },
-        modifier = Modifier.offTheEdges(),
-        containerColor = glass.backgroundGradientTop,
-        titleContentColor = glass.textPrimary,
-        textContentColor = glass.textSecondary,
-        title = { Text(stringResource(R.string.helper_ask_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc)))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAnswer(true) }) {
-                Text(stringResource(R.string.approve_allow), color = glass.accent)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { onAnswer(false) }) {
-                Text(stringResource(R.string.approve_deny), color = glass.textSecondary)
-            }
-        },
-    )
-}
-
-@Composable
-internal fun ApprovalDialog(
-    address: String,
-    name: String?,
-    canTrust: Boolean,
-    onAnswer: (Boolean) -> Unit,
-    onAlways: () -> Unit,
+internal fun Waiting(
+    state: ConnectionState.Advertising,
+    /** Whether the phone is currently reachable over the cable. */
+    overUsb: Boolean,
+    telemetry: ConnectionRepository.LiveTelemetry,
+    /** Draws "Show me how", for a line that a VPN is the reason for. */
+    vpnHelp: @Composable () -> Unit,
+    /** Whether a card above already says that the VPN blocks the PC, and so what this would say. */
+    blockSaid: Boolean,
 ) {
-    val glass = LocalGlass.current
-    // The name the PC gave, beside the address it came from. A name alone is
-    // whatever the sender typed; an address alone is something nobody can
-    // check. Isolated so neither can reorder the sentence (docs/ux-audit.md P-04).
-    val from = if (ClientGate.isLoopback(address)) stringResource(R.string.approve_from_cable) else address
-    val body = if (name != null) {
-        stringResource(R.string.approve_body_named, isolate(name), isolate(from))
-    } else {
-        stringResource(R.string.approve_body, isolate(from))
+    if (state.reconnecting) {
+        Headline(stringResource(R.string.status_reconnecting))
+    } else if (!blockSaid) {
+        Headline(stringResource(R.string.status_waiting))
+        if (state.shortCode != null) Lede(stringResource(R.string.short_code_hint))
     }
-    AlertDialog(
-        onDismissRequest = { },
-        modifier = Modifier.offTheEdges(),
-        containerColor = glass.backgroundGradientTop,
-        titleContentColor = glass.textPrimary,
-        textContentColor = glass.textSecondary,
-        title = { Text(stringResource(R.string.approve_title)) },
-        text = {
-            // Large text on a small screen is taller than the dialog.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(body)
-                // Only for a computer that proved it holds its key: an unproven
-                // one cannot be remembered, so offering it would be a button
-                // that quietly does nothing.
-                if (canTrust) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.approve_always_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.textTertiary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = onAlways, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
-                        Text(stringResource(R.string.approve_always), color = glass.textSecondary)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAnswer(true) }) {
-                Text(stringResource(R.string.approve_allow))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { onAnswer(false) }) {
-                Text(stringResource(R.string.approve_deny), color = glass.textSecondary)
-            }
-        },
-    )
+    if (overUsb) Lede(stringResource(R.string.usb_carrying))
+    WaysIn(state.payload, state.typedCode, state.shortCode, state.reconnecting, telemetry, vpnHelp, blockSaid)
 }
 
+/** Everything but the two digits that lets a PC in, and what may keep it out. */
 @Composable
-internal fun PairingPanel(
-    qrContent: String,
+private fun WaysIn(
+    payload: QrPayload,
     typedCode: String?,
     shortCode: String?,
-    subtitle: String?,
-    reconnecting: Boolean,
-    traffic: String?,
-    onStop: () -> Unit,
-    connected: Boolean = false,
-    /** Whether the phone is currently reachable over the cable. */
-    overUsb: Boolean = false,
-    telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
-    /** False when shown under the connected screen, which has its own Stop. */
-    showStop: Boolean = true,
-    /** Draws "Show me how", for a line that a VPN is the reason for. */
-    vpnHelp: @Composable () -> Unit = {},
-    /** Whether a card above already says that the VPN blocks the PC. */
-    blockSaid: Boolean = false,
+    stale: Boolean,
+    telemetry: ConnectionRepository.LiveTelemetry,
+    vpnHelp: @Composable () -> Unit,
+    blockSaid: Boolean,
 ) {
-    val glass = LocalGlass.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassPanel(raised = connected)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = when {
-                    reconnecting -> glass.warning
-                    connected -> glass.accent
-                    else -> glass.textSecondary
-                },
-            )
-        }
-        // The payoff for the whole feature: the person who plugged the cable in
-        // gets told it is being used, rather than having to infer it from the
-        // speed. Accent-coloured because it is good news, and it sits above the
-        // byte counters because it explains them.
-        if (overUsb) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.usb_carrying),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.accent,
-            )
-        }
-        if (traffic != null && !reconnecting) {
-            Spacer(Modifier.height(4.dp))
-            Text(traffic, style = MaterialTheme.typography.labelSmall, color = glass.textTertiary)
-        }
-        Spacer(Modifier.height(20.dp))
-
-        // The two digits come first and come biggest. Reading eight characters
-        // off a screen and typing them was the slowest part of setup; this is
-        // the part a person should see without looking for it. The QR stays,
-        // one scroll down, for anyone who would rather point a camera.
-        if (shortCode != null) {
-            Text(
-                text = stringResource(R.string.short_code_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textTertiary,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = shortCode,
-                style = MaterialTheme.typography.displayLarge,
-                color = glass.textPrimary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(if (reconnecting) 0.4f else 1f)
-                    // Digits read left-to-right in every locale this ships in;
-                    // without this they mirror under a right-to-left layout.
-                    .semantics { contentDescription = shortCode.toList().joinToString(" ") },
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.short_code_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textTertiary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(20.dp))
-            // Stop sits with the code rather than after the QR. Leading with a
-            // tall QR pushed it off the bottom of a small screen: the way out
-            // of the screen has to be visible without scrolling.
-            if (showStop) {
-                SubtleButton(text = stringResource(R.string.action_stop), onClick = onStop)
-                Spacer(Modifier.height(24.dp))
-            }
-            Text(
-                text = stringResource(R.string.or_scan_qr),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textTertiary,
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-
-        val qr = rememberQrBitmap(qrContent)
-        val qrFrame = Modifier
+    val colors = LocalColors.current
+    // Before the code and not after it: the PC has to be on this Wi-Fi first.
+    (telemetry.wifiDirect as? WifiDirectLink.State.Active)?.group?.let { group ->
+        Lede(stringResource(R.string.wifi_direct_credentials, group.ssid, group.passphrase, group.ownerIp), color = colors.ink)
+    }
+    pathText(telemetry.path)?.takeUnless { blockSaid && telemetry.path == PcPath.NONE }?.let { line ->
+        Lede(stringResource(line), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.ink)
+        if (telemetry.path in aboutVpn) vpnHelp()
+    }
+    if (shortCode != null) Lede(stringResource(R.string.or_scan_qr))
+    Box(Modifier.fillMaxWidth().padding(top = 16.dp), contentAlignment = Alignment.Center) {
+        val frame = Modifier
+            .widthIn(max = 280.dp)
             .fillMaxWidth()
             .aspectRatio(1f)
-            .alpha(if (reconnecting) 0.4f else 1f)
-            .clip(RoundedCornerShape(glass.radiusMd))
-            .background(Color.White)
+            .alpha(if (stale) 0.4f else 1f)
+            .background(colors.code, RoundedCornerShape(20.dp))
             .padding(12.dp)
-        if (qr != null) {
-            Image(
-                bitmap = qr,
-                contentDescription = stringResource(R.string.qr_content_description),
-                contentScale = ContentScale.Fit,
-                modifier = qrFrame,
-            )
+        val code = rememberQrBitmap(rememberQrText(payload))
+        if (code != null) {
+            Image(code, stringResource(R.string.qr_content_description), frame, colorFilter = ColorFilter.tint(colors.codeInk))
         } else {
-            Box(modifier = qrFrame)
-        }
-
-        // The eight-character code, shown only when this phone could not
-        // announce itself at all — then the QR and this are the only ways in.
-        // The PC keeps a way to type it, behind a link that names what the user
-        // would be looking at (/shared/pairing-beacon.md → Compatibility).
-        if (shortCode == null && typedCode != null) {
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = stringResource(R.string.or_type_code),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textTertiary,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = TypedCode.format(typedCode),
-                style = MaterialTheme.typography.headlineMedium,
-                color = glass.textPrimary,
-            )
-        } else if (shortCode == null) {
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = stringResource(R.string.code_unavailable),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textTertiary,
-            )
-        }
-
-        val p2pActive = telemetry.wifiDirect as? WifiDirectLink.State.Active
-        if (p2pActive != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = stringResource(
-                    R.string.wifi_direct_credentials,
-                    p2pActive.group.ssid,
-                    p2pActive.group.passphrase,
-                    p2pActive.group.ownerIp,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.accent,
-                textAlign = TextAlign.Center,
-            )
-        }
-        pathText(telemetry.path)?.takeUnless { blockSaid && telemetry.path == PcPath.NONE }?.let { line ->
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = stringResource(line),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textSecondary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            if (telemetry.path in aboutVpn) vpnHelp()
-        }
-
-        if (shortCode == null && showStop) {
-            Spacer(Modifier.height(24.dp))
-            SubtleButton(text = stringResource(R.string.action_stop), onClick = onStop)
+            Box(frame)
         }
     }
+    // The eight-character code, shown only when this phone could not announce itself at all: then
+    // the QR code and this are the only ways in. The PC keeps a way to type it, behind a link that
+    // names what the person would be looking at (/shared/pairing-beacon.md, Compatibility).
+    if (shortCode == null) {
+        Lede(stringResource(if (typedCode != null) R.string.or_type_code else R.string.code_unavailable), Modifier.padding(top = 8.dp))
+        if (typedCode != null) Text(TypedCode.format(typedCode), color = colors.ink, style = MaterialTheme.typography.headlineMedium)
+    }
 }
+
+/** How long without a new count means that nothing moves. The service looks once a second. */
+private const val QUIET_MS = 2_500L
 
 /**
  * What the PC's traffic is doing, from the endpoint's own counters.
  *
  * Speed first, because it answers "is it working right now"; totals second,
- * because they answer "has it been working". Rates are the difference between
- * two readings of the counters the service already pushes once a second, so
- * nothing new is asked of the tunnel to show them. Figures are tabular so a
- * changing number does not make its neighbours jitter.
+ * because they answer "has it been working". A speed is the difference between
+ * two readings of the counters the service already pushes, so nothing new is
+ * asked of the tunnel. It pushes only what changed, so no news is a speed of
+ * nothing: the last speed used to stay on the screen of a PC that had gone quiet.
  */
 @Composable
-internal fun ConnectedPanel(
+internal fun Connected(
     state: ConnectionState.Connected,
     overUsb: Boolean,
     telemetry: ConnectionRepository.LiveTelemetry,
     showCode: Boolean,
     onToggleCode: () -> Unit,
-    onStop: () -> Unit,
     /** Draws the way to the data limit, once it is reached. */
-    changeLimit: @Composable () -> Unit = {},
+    changeLimit: @Composable () -> Unit,
+    vpnHelp: @Composable () -> Unit,
 ) {
-    val glass = LocalGlass.current
+    val colors = LocalColors.current
     var previous by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
-    var upRate by remember { mutableStateOf<Long?>(null) }
-    var downRate by remember { mutableStateOf<Long?>(null) }
+    var up by remember { mutableStateOf<Long?>(null) }
+    var down by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(state.bytesUp, state.bytesDown) {
         val now = SystemClock.elapsedRealtime()
-        previous?.let { (up, down, at) ->
+        previous?.let { (oldUp, oldDown, at) ->
             val elapsed = now - at
             if (elapsed > 0) {
-                upRate = (state.bytesUp - up).coerceAtLeast(0) * 1000 / elapsed
-                downRate = (state.bytesDown - down).coerceAtLeast(0) * 1000 / elapsed
+                up = (state.bytesUp - oldUp).coerceAtLeast(0) * 1000 / elapsed
+                down = (state.bytesDown - oldDown).coerceAtLeast(0) * 1000 / elapsed
             }
         }
         previous = Triple(state.bytesUp, state.bytesDown, now)
+        delay(QUIET_MS)
+        up = 0
+        down = 0
+        previous = Triple(state.bytesUp, state.bytesDown, SystemClock.elapsedRealtime())
     }
 
-    // Side by side, large text has no room for "Download" in one piece.
-    val largeText = LocalDensity.current.fontScale >= 1.3f
-    Column(
-        modifier = Modifier.fillMaxWidth().glassPanel(raised = true)
-            .padding(horizontal = if (largeText) 16.dp else 24.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    if (state.reconnecting) {
+        Headline(stringResource(R.string.status_reconnecting), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    } else if (telemetry.quotaExceeded) {
+        Text(
+            stringResource(R.string.connected_quota_exceeded),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            colors.bad,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        changeLimit()
+    }
+    Spacer(Modifier.height(8.dp))
+    // Nothing is measured while the way is broken, and then their places stay empty.
+    val downNow = down.takeUnless { state.reconnecting }
+    val upNow = up.takeUnless { state.reconnecting }
+    if (crowded()) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Speed(R.string.connected_down, downNow)
+            Speed(R.string.connected_up, upNow)
+        }
+    } else {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Speed(R.string.connected_down, downNow, Modifier.weight(1f))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(colors.rule))
+            Speed(R.string.connected_up, upNow, Modifier.weight(1f).padding(start = 24.dp))
+        }
+    }
+    Lede(
+        stringResource(
+            R.string.connected_totals,
+            isolate(formatBytes(state.bytesDown)),
+            isolate(formatBytes(state.bytesUp)),
+        ),
+        Modifier.padding(top = 8.dp),
+    )
+    if (!telemetry.quotaExceeded && telemetry.quotaLimitBytes > 0) {
+        Lede(
+            stringResource(
+                R.string.connected_quota_used,
+                isolate(formatBytes(telemetry.quotaUsedBytes)),
+                isolate(formatBytes(telemetry.quotaLimitBytes)),
+            ),
+        )
+    }
+    Lede(stringResource(R.string.connected_devices_count, state.clientCount))
+    // Whoever plugged the cable in is told that it is used, and need not guess it from the speed.
+    if (overUsb) Lede(stringResource(R.string.usb_carrying))
+    Row(
+        Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .press(onClick = onToggleCode)
+            .folds(showCode, onToggleCode)
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(
-                if (state.reconnecting) R.string.status_reconnecting else R.string.connected_title,
-            ),
-            style = MaterialTheme.typography.titleLarge,
-            color = if (state.reconnecting) glass.warning else glass.textPrimary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = stringResource(R.string.connected_devices_count, state.clientCount),
-            style = MaterialTheme.typography.labelSmall,
-            color = glass.textSecondary,
-        )
-        if (overUsb) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.usb_carrying),
-                style = MaterialTheme.typography.bodySmall,
-                color = glass.accent,
-            )
-        }
-        if (telemetry.quotaExceeded) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.connected_quota_exceeded),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.error,
-                textAlign = TextAlign.Center,
-            )
-            changeLimit()
-        } else if (telemetry.quotaLimitBytes > 0) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(
-                    R.string.connected_quota_used,
-                    isolate(formatBytes(telemetry.quotaUsedBytes)),
-                    isolate(formatBytes(telemetry.quotaLimitBytes)),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textSecondary,
-            )
-        }
-        Spacer(Modifier.height(20.dp))
-        val rates = Modifier.fillMaxWidth().alpha(if (state.reconnecting) 0.4f else 1f)
-        if (largeText) {
-            Column(rates, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                RateColumn(R.string.connected_down, downRate, Modifier.fillMaxWidth())
-                RateColumn(R.string.connected_up, upRate, Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(rates, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RateColumn(R.string.connected_down, downRate, Modifier.weight(1f))
-                RateColumn(R.string.connected_up, upRate, Modifier.weight(1f))
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = stringResource(
-                R.string.connected_totals,
-                isolate(formatBytes(state.bytesDown)),
-                isolate(formatBytes(state.bytesUp)),
-            ),
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-            color = glass.textTertiary,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(20.dp))
-        SubtleButton(text = stringResource(R.string.action_stop), onClick = onStop)
-        Spacer(Modifier.height(8.dp))
-        QuietAction(
             stringResource(if (showCode) R.string.connected_hide_code else R.string.connected_show_code),
-            expanded = showCode,
-            onClick = onToggleCode,
+            Modifier.weight(1f),
+            colors.ink,
+            style = MaterialTheme.typography.titleSmall,
         )
+        FoldMark(showCode)
     }
+    if (!showCode) return
+    state.shortCode?.let {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Digits(it, low = false, stale = state.reconnecting)
+        }
+    }
+    WaysIn(state.payload, state.typedCode, state.shortCode, state.reconnecting, telemetry, vpnHelp, blockSaid = false)
 }
 
+/** A figure to read from across a table, and its unit under it: in Persian that is a phrase. */
 @Composable
-private fun RateColumn(label: Int, bytesPerSecond: Long?, modifier: Modifier) {
-    val glass = LocalGlass.current
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Speed(@StringRes label: Int, bytesPerSecond: Long?, modifier: Modifier = Modifier) {
+    val colors = LocalColors.current
+    val amount = bytesPerSecond?.let { amountOf(it, LocalConfiguration.current.locales[0]) }
+    Column(modifier.semantics(mergeDescendants = true) {}) {
+        Text(stringResource(label), color = colors.ink2, style = MaterialTheme.typography.bodySmall)
+        Text(amount?.first.orEmpty(), color = colors.ink, maxLines = 1, style = MaterialTheme.typography.displaySmall)
         Text(
-            stringResource(label),
-            style = MaterialTheme.typography.labelSmall,
-            color = glass.textTertiary,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = bytesPerSecond?.let { stringResource(R.string.traffic_rate, formatBytes(it)) } ?: "—",
-            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-            color = glass.textPrimary,
-            maxLines = 1,
+            // The unit alone: the same words as in a sentence, with no number in them.
+            amount?.let { stringResource(R.string.traffic_rate, stringResource(it.second, "")).trim() }.orEmpty(),
+            color = colors.ink2,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
 
 /**
- * An error, what Relay already did about it, and the one thing to do next.
- *
- * Three of these are fixed in Settings and nowhere else, so for those the
- * accented action opens Settings: offering "Try Again" first sent people
- * through the same eight-second wait to the same failure (docs/ux-audit.md
- * P-08). Retry stays, one step quieter, for after the setting is changed.
+ * Whether it is fixed in Android's settings and nowhere else. For those the filled action opens
+ * them: offering "Try again" first sent people through the same eight-second wait to the same
+ * failure (docs/ux-audit.md P-08). Retry stays, one step quieter, for after the setting is changed.
  */
+internal val ErrorCode.fixedInSettings: Boolean
+    get() = this == ErrorCode.HOTSPOT_OFF || this == ErrorCode.ONLY_MOBILE_DATA || this == ErrorCode.ONLY_VPN
+
+/** An error, what Relay already did about it, and what else there is to do. The next step is at the bottom. */
 @Composable
-internal fun ErrorPanel(
+internal fun Failure(
     code: ErrorCode,
     logs: List<LocalLog.Entry>,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    onOpenNetworkSettings: () -> Unit,
     /** Draws "Other ways to share", for when there is no network to share on. */
-    otherWays: @Composable () -> Unit = {},
+    otherWays: @Composable () -> Unit,
 ) {
-    val glass = LocalGlass.current
+    val colors = LocalColors.current
     val (title, body) = when (code) {
         ErrorCode.HOTSPOT_OFF -> R.string.error_hotspot_off_title to R.string.error_hotspot_off_body
         ErrorCode.LINK_NEGOTIATING ->
@@ -606,72 +378,142 @@ internal fun ErrorPanel(
         ErrorCode.WG_START_FAILED -> R.string.error_tried_tunnel
         else -> null
     }
-    val needsSettings = code == ErrorCode.HOTSPOT_OFF ||
-        code == ErrorCode.ONLY_MOBILE_DATA || code == ErrorCode.ONLY_VPN
     var details by rememberSaveable { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassPanel()
-            .padding(24.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(title),
-            style = MaterialTheme.typography.titleLarge,
-            color = glass.error,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = glass.textSecondary,
-            textAlign = TextAlign.Center,
-        )
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        Headline(stringResource(title))
+        Lede(stringResource(body))
         if (tried != null) {
-            Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(tried),
+                stringResource(tried),
+                Modifier.padding(top = 8.dp),
+                colors.muted,
                 style = MaterialTheme.typography.bodySmall,
-                color = glass.textTertiary,
-                textAlign = TextAlign.Center,
             )
         }
-        Spacer(Modifier.height(24.dp))
-        if (needsSettings) {
-            PrimaryButton(text = stringResource(R.string.error_action_network), onClick = onOpenNetworkSettings)
-            Spacer(Modifier.height(8.dp))
-            SubtleButton(text = stringResource(R.string.action_retry), onClick = onRetry)
-        } else {
-            PrimaryButton(text = stringResource(R.string.action_retry), onClick = onRetry)
-        }
-        Spacer(Modifier.height(4.dp))
-        if (needsSettings || code == ErrorCode.LINK_NEGOTIATING || code == ErrorCode.HOTSPOT_LOST) otherWays()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
-            QuietAction(stringResource(R.string.action_dismiss), onClick = onDismiss)
-            QuietAction(stringResource(R.string.error_details), expanded = details) { details = !details }
-        }
-        // The code and the last few log lines, for the person who will paste
-        // them into an issue. Collapsed, because they are not the next step.
-        AnimatedVisibility(visible = details) {
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(
-                    stringResource(R.string.error_details_code, isolate(code.name)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = glass.textSecondary,
-                )
-                logs.takeLast(4).forEach { entry ->
-                    Text(
-                        entry.renderCompact(),
-                        Modifier.fillMaxWidth(),
-                        style = technical(MaterialTheme.typography.labelSmall),
-                        color = glass.textTertiary,
-                    )
-                }
-            }
+    }
+    if (code.fixedInSettings) {
+        SubtleButton(stringResource(R.string.action_retry), Modifier.padding(top = 16.dp), onClick = onRetry)
+    }
+    FlowRow(Outdent.padding(top = 8.dp)) {
+        if (code.fixedInSettings || code == ErrorCode.LINK_NEGOTIATING || code == ErrorCode.HOTSPOT_LOST) otherWays()
+        QuietAction(stringResource(R.string.action_dismiss), onClick = onDismiss)
+        QuietAction(stringResource(R.string.error_details), expanded = details) { details = !details }
+    }
+    // The code and the last few log lines, for the person who will paste them into an issue.
+    // Folded, because they are not the next step.
+    if (!details) return
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(
+            stringResource(R.string.error_details_code, isolate(code.name)),
+            color = colors.ink2,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        logs.takeLast(4).forEach { entry ->
+            Text(
+                entry.renderCompact(),
+                Modifier.fillMaxWidth(),
+                colors.muted,
+                style = technical(MaterialTheme.typography.labelSmall),
+            )
         }
     }
+}
+
+/** A PC on the cable asks to start Relay's own helper, once (ADR-0017). */
+@Composable
+internal fun HelperDialog(pc: String?, onAnswer: (Boolean) -> Unit) {
+    val colors = LocalColors.current
+    AlertDialog(
+        onDismissRequest = { },
+        modifier = Modifier.offTheEdges(),
+        shape = RoundedCornerShape(20.dp),
+        containerColor = colors.panel,
+        titleContentColor = colors.ink,
+        textContentColor = colors.ink2,
+        title = { Text(stringResource(R.string.helper_ask_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc)))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true) }) {
+                Text(stringResource(R.string.approve_allow), color = colors.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }) {
+                Text(stringResource(R.string.approve_deny), color = colors.ink2)
+            }
+        },
+    )
+}
+
+/**
+ * The prompt that makes a two-digit code defensible: the code says which phone,
+ * this says whether that computer may actually use it.
+ *
+ * Deliberately not dismissible by tapping outside. A stray tap that silently
+ * means "no" is confusing; a stray tap that silently means "yes" is dangerous.
+ * The person has to choose, or let it time out, which the gate counts as no.
+ */
+@Composable
+internal fun ApprovalDialog(
+    address: String,
+    name: String?,
+    canTrust: Boolean,
+    onAnswer: (Boolean) -> Unit,
+    onAlways: () -> Unit,
+) {
+    val colors = LocalColors.current
+    // The name the PC gave, beside the address it came from. A name alone is
+    // whatever the sender typed; an address alone is something nobody can
+    // check. Isolated so neither can reorder the sentence (docs/ux-audit.md P-04).
+    val from = if (ClientGate.isLoopback(address)) stringResource(R.string.approve_from_cable) else address
+    val body = if (name != null) {
+        stringResource(R.string.approve_body_named, isolate(name), isolate(from))
+    } else {
+        stringResource(R.string.approve_body, isolate(from))
+    }
+    AlertDialog(
+        onDismissRequest = { },
+        modifier = Modifier.offTheEdges(),
+        shape = RoundedCornerShape(20.dp),
+        containerColor = colors.panel,
+        titleContentColor = colors.ink,
+        textContentColor = colors.ink2,
+        title = { Text(stringResource(R.string.approve_title)) },
+        text = {
+            // Large text on a small screen is taller than the dialog.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(body)
+                // Only for a computer that proved it holds its key: an unproven
+                // one cannot be remembered, so offering it would be a button
+                // that quietly does nothing.
+                if (canTrust) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        stringResource(R.string.approve_always_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(onClick = onAlways, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
+                        Text(stringResource(R.string.approve_always), color = colors.ink2)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true) }) {
+                Text(stringResource(R.string.approve_allow), color = colors.accent)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }) {
+                Text(stringResource(R.string.approve_deny), color = colors.ink2)
+            }
+        },
+    )
 }

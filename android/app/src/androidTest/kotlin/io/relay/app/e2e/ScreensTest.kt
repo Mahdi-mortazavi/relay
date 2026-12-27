@@ -180,6 +180,13 @@ class ScreensTest(private val look: Look) {
         shoot("home-waiting-reconnecting")
 
         connected()
+        shoot("home-connected-no-speed")
+        // The second reading is what makes a speed.
+        Thread.sleep(300)
+        ConnectionRepository.dispatch("clientCountChanged") {
+            (it as ConnectionState.Connected).copy(bytesUp = it.bytesUp + 94_000, bytesDown = it.bytesDown + 1_260_000)
+        }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText(perSecond(R.string.traffic_mb))).fetchSemanticsNodes().isNotEmpty() }
         shoot("home-connected")
         press(R.string.connected_show_code)
         waitForCode()
@@ -226,7 +233,11 @@ class ScreensTest(private val look: Look) {
     }
 
     private fun settings() {
-        compose.onNodeWithContentDescription(text(R.string.settings)).performScrollTo().performClick()
+        compose.onNodeWithContentDescription(text(R.string.settings)).let {
+            // With large text the header scrolls with the rest, and otherwise it stays.
+            runCatching { it.performScrollTo() }
+            it.performClick()
+        }
         shoot("settings", Page.SETTINGS)
 
         page(Page.GENERAL)
@@ -288,6 +299,15 @@ class ScreensTest(private val look: Look) {
         waiting(LiveTelemetry(path = PcPath.NONE), vpn.copy(lockdown = VpnLockdown.State.ON))
         compose.runOnUiThread { model.setAdbBridgeEnabled(false) }
         shoot("settings-vpn-blocks", Page.VPN)
+        // One step is open at a time, so each has its own picture.
+        for ((title, name) in listOf(
+            R.string.vpn_step_cable_title to "cable", R.string.vpn_step_phone_title to "phone", R.string.vpn_step_shizuku_title to "shizuku",
+        )) {
+            press(title)
+            shoot("settings-vpn-step-$name", Page.VPN)
+            val lan = compose.onAllNodes(hasText(text(R.string.vpn_step_lan_body))).fetchSemanticsNodes()
+            if (lan.isNotEmpty()) problems += "settings-vpn-step-$name: two steps are open"
+        }
         connected(TRAFFIC.copy(path = PcPath.HELPER, lanHelper = true, ownHelper = true), vpn)
         shoot("settings-vpn-connected", Page.VPN)
         waiting(LiveTelemetry(), report(vpnActive = true, inside = false, VpnPreFlight.Finding.RELAY_OUTSIDE_VPN))
@@ -346,6 +366,9 @@ class ScreensTest(private val look: Look) {
     }
 
     private fun text(id: Int) = activity.getString(id)
+
+    /** What stands under a speed. */
+    private fun perSecond(unit: Int) = activity.getString(R.string.traffic_rate, activity.getString(unit, "")).trim()
 
     private fun idle() {
         ConnectionRepository.dispatch("stop") { ConnectionState.Idle }

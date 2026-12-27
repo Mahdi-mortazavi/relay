@@ -1,18 +1,9 @@
 package io.relay.app.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.InfiniteRepeatableSpec
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,14 +11,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,22 +28,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.net.UsbLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
-import io.relay.app.ui.theme.LocalGlass
+import io.relay.app.ui.theme.LocalColors
 
-@OptIn(ExperimentalAnimationApi::class)
+/**
+ * The header, then what there is to know, then one place for the action that never moves
+ * (DESIGN.md, Layout). The Span is drawn here once for every state, so that a change of state is
+ * seen as one and the same arc changing.
+ */
 @Composable
 internal fun HomeScreen(
     state: ConnectionState,
@@ -75,153 +67,167 @@ internal fun HomeScreen(
     onDismissError: () -> Unit,
     onOpenNetworkSettings: () -> Unit,
 ) {
-    // Survives the crossfade between Connected and Reconnecting, and resets
-    // whenever sharing stops: a new session starts with the code hidden.
+    // Resets whenever sharing stops: a new session starts with the code hidden.
     var showCode by rememberSaveable { mutableStateOf(false) }
     val connected = state is ConnectionState.Connected
     LaunchedEffect(connected) { if (!connected) showCode = false }
     val vpnHelp = @Composable {
-        QuietAction(stringResource(R.string.vpn_help_open), Modifier.opens(pages, Page.VPN), align = TextAlign.Center) { pages.open(Page.VPN) }
+        QuietAction(stringResource(R.string.vpn_help_open), Outdent.opens(pages, Page.VPN)) { pages.open(Page.VPN) }
     }
     val blockSaid = card == HomeCard.LOCKDOWN || card == HomeCard.VPN_BLOCKS
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxSize()
-                // enableEdgeToEdge() draws behind the system bars, so the content has to
-                // inset itself. Before the scroll, or it runs through the clock.
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Header(state, pages)
-            Spacer(Modifier.height(16.dp))
-
-            if (card != null) {
-                NextStep(
-                    card,
-                    version = update.orEmpty(),
-                    enabled = card != HomeCard.UPDATE || !updating,
-                    onAction = { onCard(card) },
-                    onClose = { onCloseCard(card) },
-                    actionModifier = if (card.aboutVpn) Modifier.opens(pages, Page.VPN) else Modifier,
-                )
-                Spacer(Modifier.height(16.dp))
-            }
-
-            updateTransition(targetState = state, label = "state").Crossfade(
-                animationSpec = if (reducedMotion()) snap() else tween(320),
-                contentKey = { it.stateName },
-            ) { current ->
-                when (current) {
-                    is ConnectionState.Idle -> IdlePanel(fullModeAvailable, onStart)
-                    is ConnectionState.Preparing -> PreparingPanel()
-                    is ConnectionState.Advertising ->
-                        PairingPanel(
-                            rememberQrText(current.payload), current.typedCode, current.shortCode,
-                            subtitle = stringResource(
-                                if (current.reconnecting) R.string.status_reconnecting
-                                else R.string.status_waiting
-                            ),
-                            reconnecting = current.reconnecting,
-                            traffic = null, onStop = onStop,
-                            overUsb = cable == UsbLink.Cable.Carrying,
-                            telemetry = telemetry,
-                            vpnHelp = vpnHelp,
-                            blockSaid = blockSaid,
+    val span = SpanState.of(state, telemetry)
+    val moves = crowded()
+    val action = @Composable { HomeAction(state, fullModeAvailable, onStart, onStop, onRetry, onOpenNetworkSettings) }
+    Box(
+        // enableEdgeToEdge() draws behind the system bars, so the content has to inset itself.
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(Modifier.widthIn(max = 440.dp).fillMaxSize()) {
+            if (!moves) Header(state, span, pages)
+            val scroll = rememberScrollState()
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight)) {
+                    if (moves) Header(state, span, pages)
+                    if (card != null) {
+                        NextStep(
+                            card,
+                            version = update.orEmpty(),
+                            enabled = card != HomeCard.UPDATE || !updating,
+                            onAction = { onCard(card) },
+                            onClose = { onCloseCard(card) },
+                            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
+                            actionModifier = if (card.aboutVpn) Modifier.opens(pages, Page.VPN) else Modifier,
                         )
-                    is ConnectionState.Connected -> Column {
-                        ConnectedPanel(
-                            state = current,
-                            overUsb = cable == UsbLink.Cable.Carrying || telemetry.pcOnCable,
-                            telemetry = telemetry,
-                            showCode = showCode,
-                            onToggleCode = { showCode = !showCode },
-                            onStop = onStop,
-                            changeLimit = {
-                                QuietAction(
-                                    stringResource(R.string.connected_quota_action),
-                                    Modifier.opens(pages, Page.LIMITS),
-                                    align = TextAlign.Center,
-                                ) { pages.open(Page.LIMITS) }
-                            },
-                        )
-                        if (showCode) {
-                            Spacer(Modifier.height(16.dp))
-                            PairingPanel(
-                                rememberQrText(current.payload), current.typedCode, current.shortCode,
-                                subtitle = null,
-                                reconnecting = current.reconnecting,
-                                traffic = null, onStop = onStop,
+                    }
+                    // What is left over goes above and below, so the Span and its words stay together.
+                    Spacer(Modifier.weight(1f))
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                        Stage(span, low = blockSaid, lift = if (connected) 32.dp else 0.dp) { InsideTheSpan(state, telemetry, blockSaid) }
+                        Spacer(Modifier.height(16.dp))
+                        when (state) {
+                            is ConnectionState.Idle -> {
+                                Headline(stringResource(R.string.status_idle))
+                                Lede(stringResource(if (fullModeAvailable) R.string.mode_full_desc else R.string.mode_full_unavailable))
+                            }
+                            // This can take several seconds while a link is still getting an address
+                            // (LinkWait), and a word alone gives no reason.
+                            is ConnectionState.Preparing -> {
+                                Headline(stringResource(R.string.status_preparing))
+                                Lede(stringResource(R.string.preparing_hint))
+                            }
+                            is ConnectionState.Advertising -> Waiting(
+                                state,
+                                overUsb = cable == UsbLink.Cable.Carrying,
                                 telemetry = telemetry,
-                                showStop = false,
                                 vpnHelp = vpnHelp,
                                 blockSaid = blockSaid,
                             )
+                            is ConnectionState.Connected -> Connected(
+                                state,
+                                overUsb = cable == UsbLink.Cable.Carrying || telemetry.pcOnCable,
+                                telemetry = telemetry,
+                                showCode = showCode,
+                                onToggleCode = { showCode = !showCode },
+                                changeLimit = {
+                                    QuietAction(
+                                        stringResource(R.string.connected_quota_action),
+                                        Outdent.opens(pages, Page.LIMITS),
+                                    ) { pages.open(Page.LIMITS) }
+                                },
+                                vpnHelp = vpnHelp,
+                            )
+                            is ConnectionState.Error -> Failure(state.code, logs, onRetry, onDismissError) {
+                                QuietAction(
+                                    stringResource(R.string.error_other_ways),
+                                    Modifier.opens(pages, Page.CONNECTION),
+                                ) { pages.open(Page.CONNECTION) }
+                            }
                         }
                     }
-                    is ConnectionState.Error ->
-                        ErrorPanel(current.code, logs, onRetry, onDismissError, onOpenNetworkSettings) {
-                            QuietAction(
-                                stringResource(R.string.error_other_ways),
-                                Modifier.opens(pages, Page.CONNECTION),
-                                align = TextAlign.Center,
-                            ) { pages.open(Page.CONNECTION) }
-                        }
+                    Spacer(Modifier.weight(1f))
+                    if (moves) Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) { action() }
                 }
+            }
+            if (!moves) {
+                // The line says that something goes on under the action.
+                val more = scroll.maxValue in 1 until Int.MAX_VALUE
+                Box(Modifier.fillMaxWidth().height(1.dp).background(if (more) LocalColors.current.rule else Color.Transparent))
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp)) { action() }
             }
         }
     }
 }
 
+/** The one action of the screen: 56dp high, all the way across, and under the thumb. */
 @Composable
-private fun Header(state: ConnectionState, pages: Pages) {
-    val glass = LocalGlass.current
-    val moves = narrow()
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun HomeAction(
+    state: ConnectionState,
+    fullModeAvailable: Boolean,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenNetworkSettings: () -> Unit,
+) {
+    val wide = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    when (state) {
+        is ConnectionState.Idle -> PrimaryButton(stringResource(R.string.action_start), wide, fullModeAvailable, onStart)
+        // Nothing to press yet, and its place is kept.
+        is ConnectionState.Preparing -> Spacer(wide)
+        is ConnectionState.Advertising, is ConnectionState.Connected ->
+            SubtleButton(stringResource(R.string.action_stop), wide, onClick = onStop)
+        is ConnectionState.Error ->
+            if (state.code.fixedInSettings) {
+                PrimaryButton(stringResource(R.string.error_action_network), wide, onClick = onOpenNetworkSettings)
+            } else {
+                PrimaryButton(stringResource(R.string.action_retry), wide, onClick = onRetry)
+            }
+    }
+}
+
+@Composable
+private fun Header(state: ConnectionState, span: SpanState, pages: Pages) {
+    val moves = crowded()
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = Edge, top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                color = glass.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                color = LocalColors.current.ink,
                 modifier = Modifier.weight(1f).semantics { heading() },
             )
-            if (!moves) StateWord(state)
-            IconAction(
-                R.drawable.ic_settings,
-                stringResource(R.string.settings),
-                // The picture inside the 48dp lines up with the edge of the content.
-                Modifier.offset(x = 12.dp).opens(pages, Page.SETTINGS),
-            ) { pages.open(Page.SETTINGS) }
+            if (!moves) StateWord(state, span)
+            IconAction(R.drawable.ic_settings, stringResource(R.string.settings), Modifier.opens(pages, Page.SETTINGS)) {
+                pages.open(Page.SETTINGS)
+            }
         }
-        if (moves) StateWord(state)
+        if (moves) StateWord(state, span)
     }
 }
 
 /**
- * The state in one word, on every page. The row is a polite live region, so TalkBack announces
- * each change without anyone having to go looking for it, and colour is not the only thing that
- * says it (docs/ux-audit.md P-24/P-25).
+ * The state in one word, on every page, with the Span small beside it. The row is a polite live
+ * region, so TalkBack announces each change without anyone having to go looking for it, and neither
+ * colour nor shape is the only thing that says it (docs/ux-audit.md P-24/P-25).
  */
 @Composable
-internal fun StateWord(state: ConnectionState) {
+internal fun StateWord(state: ConnectionState, span: SpanState) {
     Row(
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        StatusDot(state)
+        SmallSpan(span)
         Text(
-            text = stringResource(statusWord(state)),
+            // A PC that is connected and may not use the internet is not what "Connected" promises.
+            text = stringResource(if (span == SpanState.FAILED) R.string.status_word_error else statusWord(state)),
             style = MaterialTheme.typography.labelSmall,
-            color = LocalGlass.current.textSecondary,
+            color = LocalColors.current.muted,
         )
     }
 }
 
-/** The one word that names the state, in the same order of precedence as the dot. */
+/** The one word that names the state. */
 private fun statusWord(state: ConnectionState): Int {
     val reconnecting = (state as? ConnectionState.Connected)?.reconnecting == true ||
         (state as? ConnectionState.Advertising)?.reconnecting == true
@@ -233,46 +239,4 @@ private fun statusWord(state: ConnectionState): Int {
         state is ConnectionState.Connected -> R.string.status_word_connected
         else -> R.string.status_word_error
     }
-}
-
-@Composable
-private fun StatusDot(state: ConnectionState) {
-    val glass = LocalGlass.current
-    val reconnecting = (state as? ConnectionState.Connected)?.reconnecting == true ||
-        (state as? ConnectionState.Advertising)?.reconnecting == true
-    val targetColor = when {
-        reconnecting -> glass.warning
-        state is ConnectionState.Idle -> glass.textTertiary
-        state is ConnectionState.Preparing -> glass.warning
-        state is ConnectionState.Advertising -> glass.accent
-        state is ConnectionState.Connected -> glass.accent
-        else -> glass.error
-    }
-    // Only run the pulse in the states that actually pulse. It used to be
-    // started unconditionally, including in Idle and steady Connected where the
-    // alpha it produced was discarded for a constant — an animation nobody can
-    // see, invalidating a frame forever, for the life of the screen.
-    val pulsing = !reducedMotion() && (
-        reconnecting ||
-            state is ConnectionState.Preparing ||
-            state is ConnectionState.Advertising
-        )
-    val alpha = if (pulsing) {
-        val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = InfiniteRepeatableSpec(tween(1200), RepeatMode.Reverse),
-            label = "pulseAlpha",
-        )
-        pulse
-    } else {
-        1f
-    }
-    val color by animateColorAsState(targetColor, tween(300), label = "dotColor")
-    Box(
-        modifier = Modifier
-            .size(10.dp)
-            .alpha(alpha)
-            .background(color, CircleShape),
-    )
 }

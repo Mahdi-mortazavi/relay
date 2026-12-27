@@ -26,12 +26,12 @@ import io.relay.app.R
 import io.relay.app.net.lan.HelperSetup.Step
 import io.relay.app.net.lan.LocalAdb
 import io.relay.app.service.HelperSetupService
-import io.relay.app.ui.theme.LocalGlass
+import io.relay.app.ui.theme.LocalColors
 
 /** Starts Relay's own helper with no PC and no cable (ADR-0018), one step at a time. */
 @Composable
 internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
-    val glass = LocalGlass.current
+    val colors = LocalColors.current
     val context = LocalContext.current
     val said by HelperSetupService.step.collectAsState()
     val adb = remember { LocalAdb(context) }
@@ -46,20 +46,26 @@ internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
     }
     // Turning either off ends the helper, and then "ready" is no longer true.
     val step = said?.takeUnless { it == Step.READY && !(allowed && usbDebugging) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Starting is the next step, unless there is something to do in Android first.
+    val canStart = step == null || step == Step.READY || step == Step.FAILED
+    val inSettings = @Composable { open: () -> Unit ->
+        val words = stringResource(R.string.phone_start_open_settings)
+        if (canStart) SubtleButton(words, onClick = open) else PrimaryButton(words, onClick = open)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             stringResource(step?.let(HelperSetupService::textOf) ?: R.string.phone_start_hint),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (step == Step.FAILED) glass.error else glass.textSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (step == Step.FAILED) colors.bad else colors.ink2,
         )
         if (!mayNotify && step != Step.READY) {
             Text(
                 stringResource(R.string.phone_start_notifications),
-                style = MaterialTheme.typography.bodySmall,
-                color = glass.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink2,
             )
-            SubtleButton(stringResource(R.string.phone_start_open_settings)) {
+            inSettings {
                 runCatching {
                     context.startActivity(
                         Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName),
@@ -67,21 +73,21 @@ internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
                 }
             }
         } else if (step != null && step != Step.READY && step != Step.WORKING) {
-            SubtleButton(stringResource(R.string.phone_start_open_settings)) {
+            inSettings {
                 // Some makers have no such screen of their own.
                 runCatching { context.startActivity(HelperSetupService.settingsFor(step)) }
             }
         }
-        if (step == null || step == Step.READY || step == Step.FAILED) {
-            SubtleButton(stringResource(R.string.phone_start_button), onClick = onStart)
+        if (canStart) {
+            PrimaryButton(stringResource(R.string.phone_start_button), onClick = onStart)
         }
         if (paired) {
             Text(
                 stringResource(R.string.phone_start_forget_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = glass.textSecondary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.ink2,
             )
-            QuietAction(stringResource(R.string.phone_start_forget)) {
+            QuietAction(stringResource(R.string.phone_start_forget), Outdent) {
                 adb.forget()
                 paired = false
             }

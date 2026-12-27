@@ -3,6 +3,7 @@ package io.relay.app.e2e
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -68,7 +69,7 @@ class LanguageTest {
             val session = ConnectionRepository.state.value
             compose.waitUntil(10_000) { "Sharing is on" in notice() }
 
-            compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed().performClick()
             press("General")
             settle()
             press("فارسی")
@@ -110,7 +111,7 @@ class LanguageTest {
         val settings = Settings(context)
         // Opening Relay is what an update does first, and what could write a default over a choice.
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Settings").assertIsDisplayed().performClick()
             press("Expert")
             compose.waitForIdle()
         }
@@ -150,7 +151,11 @@ class LanguageTest {
     private fun press(text: String) {
         val button = hasText(text) and hasClickAction()
         compose.waitUntil(20_000) { compose.onAllNodes(button).fetchSemanticsNodes().size == 1 }
-        compose.onNode(button).performScrollTo().performClick()
+        compose.onNode(button).let {
+            // The action of the home screen stands under what scrolls, and is always in sight.
+            if (text != "Start Sharing") it.performScrollTo()
+            it.assertIsDisplayed().performClick()
+        }
         compose.waitForIdle()
     }
 

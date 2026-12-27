@@ -1,18 +1,10 @@
 package io.relay.app.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,8 +20,7 @@ import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
-import io.relay.app.ui.theme.LocalGlass
-import io.relay.app.ui.theme.glassPanel
+import io.relay.app.ui.theme.LocalColors
 
 /**
  * The next step, one at a time, in the order they are offered (docs/design/2.14.md, "The one
@@ -104,36 +95,37 @@ internal fun NextStep(
     enabled: Boolean,
     onAction: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
     actionModifier: Modifier = Modifier,
 ) {
-    val glass = LocalGlass.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassPanel(radius = 16.dp)
-            .padding(16.dp)
-            .semantics { if (card.warns) liveRegion = LiveRegionMode.Polite },
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (card.warns) Box(Modifier.padding(top = 7.dp).size(8.dp).background(glass.warning, CircleShape))
-            Text(
-                if (card == HomeCard.UPDATE) stringResource(card.title, isolate(version)) else stringResource(card.title),
-                style = MaterialTheme.typography.bodyMedium,
-                color = glass.textPrimary,
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(stringResource(card.body), style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
-        Spacer(Modifier.height(12.dp))
+    val colors = LocalColors.current
+    Notice(card.warns, modifier.semantics { if (card.warns) liveRegion = LiveRegionMode.Polite }) {
+        Text(
+            if (card == HomeCard.UPDATE) stringResource(card.title, isolate(version)) else stringResource(card.title),
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.ink,
+        )
+        Text(
+            stringResource(card.body),
+            Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (card.warns) colors.ink else colors.ink2,
+        )
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             if (card.action != null) {
-                SubtleButton(stringResource(card.action), actionModifier, enabled, onAction)
+                val action = stringResource(card.action)
+                // No code helps until this is solved, so solving it is the next step.
+                if (card == HomeCard.LOCKDOWN || card == HomeCard.VPN_BLOCKS) {
+                    PrimaryButton(action, actionModifier, enabled, onAction)
+                } else {
+                    SubtleButton(action, actionModifier, enabled, onAction)
+                }
             }
-            QuietAction(stringResource(card.close), onClick = onClose)
+            QuietAction(stringResource(card.close), if (card.action == null) Outdent else Modifier, onClick = onClose)
         }
     }
 }

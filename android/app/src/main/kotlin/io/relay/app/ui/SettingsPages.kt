@@ -2,6 +2,7 @@ package io.relay.app.ui
 
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +45,7 @@ import io.relay.app.service.AppLanguage
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
 import io.relay.app.service.TrustedDevice
-import io.relay.app.ui.theme.LocalGlass
+import io.relay.app.ui.theme.LocalColors
 
 /** What a page can ask for that only the activity can do. */
 internal class PageActions(
@@ -65,7 +67,8 @@ internal fun SettingsPage(
     setup: @Composable () -> Unit,
 ) {
     val state by model.state.collectAsState()
-    PageFrame(stringResource(page.title), state, pages::back) {
+    val telemetry by model.telemetry.collectAsState()
+    PageFrame(stringResource(page.title), state, SpanState.of(state, telemetry), pages::back) {
         when (page) {
             Page.SETTINGS -> PageList(pages)
             Page.GENERAL -> General(pages, model, actions)
@@ -81,15 +84,19 @@ internal fun SettingsPage(
     }
 }
 
+/** What anyone may need, and apart from it what most people never do. */
 @Composable
-private fun PageList(pages: Pages) = Panel {
-    Page.entries.filter { it.hint != null }.forEachIndexed { i, page ->
-        if (i > 0) Line()
-        LinkOption(
-            stringResource(page.title), stringResource(page.hint!!), Modifier.opens(pages, page),
-        ) { pages.open(page) }
+private fun PageList(pages: Pages) =
+    Page.entries.filter { it.hint != null }.partition { it != Page.EXPERT && it != Page.HELP }.toList().forEach { group ->
+        Panel {
+            group.forEachIndexed { i, page ->
+                if (i > 0) Line()
+                LinkOption(
+                    stringResource(page.title), stringResource(page.hint!!), Modifier.opens(pages, page),
+                ) { pages.open(page) }
+            }
+        }
     }
-}
 
 @Composable
 private fun General(pages: Pages, model: MainViewModel, actions: PageActions) = Panel {
@@ -209,13 +216,13 @@ private fun Privacy(model: MainViewModel) {
  */
 @Composable
 private fun TrustedPcs(devices: List<TrustedDevice>, onRemove: (String) -> Unit, onRemoveAll: () -> Unit) {
-    val glass = LocalGlass.current
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
+    val colors = LocalColors.current
+    Column(Modifier.padding(horizontal = Edge, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
         PartTitle(R.string.trusted_title)
         Text(
             stringResource(if (devices.isEmpty()) R.string.trusted_empty else R.string.trusted_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = glass.textSecondary,
+            color = colors.ink2,
         )
     }
     devices.forEach { device ->
@@ -225,12 +232,12 @@ private fun TrustedPcs(devices: List<TrustedDevice>, onRemove: (String) -> Unit,
             device.activeAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
         ).toString()
         Line()
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Edge, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
                     label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = glass.textPrimary,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -240,7 +247,7 @@ private fun TrustedPcs(devices: List<TrustedDevice>, onRemove: (String) -> Unit,
                         relative,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = glass.textTertiary,
+                    color = colors.muted,
                 )
             }
             QuietAction(
@@ -251,7 +258,7 @@ private fun TrustedPcs(devices: List<TrustedDevice>, onRemove: (String) -> Unit,
     }
     if (devices.size > 1) {
         Line()
-        QuietAction(stringResource(R.string.trusted_remove_all), Modifier.padding(horizontal = 12.dp), onClick = onRemoveAll)
+        QuietAction(stringResource(R.string.trusted_remove_all), onClick = onRemoveAll)
     }
 }
 
@@ -388,22 +395,24 @@ private fun ProxyOption(model: MainViewModel, automatic: Boolean) {
         if (text.isNotEmpty()) return@FieldOption
         when (val found = scan) {
             ProxyScan.State.Idle -> Unit
-            ProxyScan.State.Looking -> Status(stringResource(R.string.advanced_upstream_looking), LocalGlass.current.textSecondary)
+            ProxyScan.State.Looking -> Status(stringResource(R.string.advanced_upstream_looking), LocalColors.current.ink2)
             is ProxyScan.State.Found ->
                 if (automatic) {
                     Status(
                         stringResource(R.string.advanced_upstream_found_auto, isolate(found.address)),
-                        LocalGlass.current.textSecondary,
+                        LocalColors.current.ink2,
                     )
                 } else {
                     QuietAction(
                         stringResource(R.string.advanced_upstream_found, isolate(found.address)),
+                        Outdent,
                         clickLabel = stringResource(R.string.advanced_upstream_found_action),
                     ) { set(found.address) }
                 }
             ProxyScan.State.NotFound ->
                 QuietAction(
                     stringResource(R.string.advanced_upstream_none),
+                    Outdent,
                     clickLabel = stringResource(R.string.advanced_upstream_again),
                     onClick = model::scanForProxy,
                 )
@@ -427,7 +436,7 @@ private fun DnsOption(model: MainViewModel) {
         error = if (Settings.isValidDns(text) || text.isBlank()) null else stringResource(R.string.power_dns_invalid),
         placeholder = Settings.DNS,
     ) {
-        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(Outdent.padding(top = 4.dp)) {
             (Settings.KNOWN_DNS - text).forEach { address -> QuietAction(address) { set(address) } }
         }
     }
@@ -477,7 +486,7 @@ private fun PortOption(model: MainViewModel) {
         rules.forEach { rule ->
             val named = stringResource(R.string.trusted_remove) + " " + rule.encode()
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(rule.encode(), Modifier.weight(1f), LocalGlass.current.textPrimary, style = technical())
+                Text(rule.encode(), Modifier.weight(1f), LocalColors.current.ink, style = technical())
                 QuietAction(
                     stringResource(R.string.trusted_remove),
                     Modifier.semantics { contentDescription = named },
@@ -528,24 +537,31 @@ private fun Help(pages: Pages, model: MainViewModel, state: ConnectionState, act
 
 @Composable
 private fun ActivityLog(logs: List<LocalLog.Entry>, onClear: () -> Unit) {
-    val glass = LocalGlass.current
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
+    val colors = LocalColors.current
+    Column(Modifier.padding(horizontal = Edge, vertical = 12.dp), Arrangement.spacedBy(4.dp)) {
         PartTitle(R.string.advanced_logs)
         Text(
             stringResource(R.string.advanced_logs_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = glass.textSecondary,
+            color = colors.ink2,
         )
         if (logs.isEmpty()) {
             Text(
                 stringResource(R.string.advanced_logs_empty),
                 style = MaterialTheme.typography.bodySmall,
-                color = glass.textTertiary,
+                color = colors.muted,
             )
             return@Column
         }
-        QuietAction(stringResource(R.string.advanced_logs_clear), onClick = onClear)
-        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+        QuietAction(stringResource(R.string.advanced_logs_clear), Outdent, onClick = onClear)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.well, RoundedCornerShape(Corner))
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+        ) {
             logs.asReversed().forEach { entry ->
                 Text(
                     entry.renderCompact(),
@@ -554,9 +570,9 @@ private fun ActivityLog(logs: List<LocalLog.Entry>, onClear: () -> Unit) {
                     style = technical(MaterialTheme.typography.labelSmall),
                     // The level as colour, so a failure is found without reading every line.
                     color = when (entry.level) {
-                        LocalLog.Level.ERROR -> glass.error
-                        LocalLog.Level.WARN -> glass.warning
-                        LocalLog.Level.INFO -> glass.textTertiary
+                        LocalLog.Level.ERROR -> colors.bad
+                        LocalLog.Level.WARN -> colors.warn
+                        LocalLog.Level.INFO -> colors.muted
                     },
                 )
             }
@@ -569,8 +585,8 @@ private fun ActivityLog(logs: List<LocalLog.Entry>, onClear: () -> Unit) {
 private fun Details(model: MainViewModel) {
     val telemetry by model.telemetry.collectAsState()
     val pending = stringResource(R.string.monitor_peer_pending)
-    Note(R.string.monitor_hint)
     Panel {
+        Note(R.string.monitor_hint)
         if (telemetry.peers.isNotEmpty()) {
             Facts(stringResource(R.string.monitor_peers_heading)) {
                 telemetry.peers.forEach { peer ->
@@ -588,7 +604,7 @@ private fun Details(model: MainViewModel) {
                 Text(
                     stringResource(R.string.monitor_empty),
                     style = MaterialTheme.typography.bodySmall,
-                    color = LocalGlass.current.textTertiary,
+                    color = LocalColors.current.muted,
                 )
             }
             // shortcut: the first 50 only, a lazy list when someone needs to see them all.
@@ -601,12 +617,12 @@ private fun Details(model: MainViewModel) {
 
 @Composable
 private fun Facts(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge, vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
         Text(
             title,
             Modifier.semantics { heading() },
-            LocalGlass.current.textPrimary,
-            style = MaterialTheme.typography.bodyMedium,
+            LocalColors.current.ink,
+            style = MaterialTheme.typography.titleSmall,
         )
         content()
     }
@@ -615,8 +631,8 @@ private fun Facts(title: String, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun Fact(what: String, moved: String) {
     Column(Modifier.semantics(mergeDescendants = true) {}) {
-        Text(what, Modifier.fillMaxWidth(), LocalGlass.current.textSecondary, style = technical())
-        Text(moved, style = MaterialTheme.typography.labelSmall, color = LocalGlass.current.textTertiary)
+        Text(what, Modifier.fillMaxWidth(), LocalColors.current.ink2, style = technical())
+        Text(moved, style = MaterialTheme.typography.labelSmall, color = LocalColors.current.muted)
     }
 }
 
@@ -625,17 +641,17 @@ private fun PartTitle(@StringRes text: Int) {
     Text(
         stringResource(text),
         Modifier.semantics { heading() },
-        LocalGlass.current.textPrimary,
-        style = MaterialTheme.typography.bodyMedium,
+        LocalColors.current.ink,
+        style = MaterialTheme.typography.titleSmall,
     )
 }
 
 /** A sentence for the whole page or panel. */
 @Composable
-internal fun Note(@StringRes text: Int, color: Color = LocalGlass.current.textSecondary) {
+internal fun Note(@StringRes text: Int, color: Color = LocalColors.current.ink2) {
     Text(
         stringResource(text),
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        Modifier.padding(start = Edge, end = Edge),
         color,
         style = MaterialTheme.typography.bodySmall,
     )

@@ -2,7 +2,10 @@ package io.relay.app.ui.theme
 
 import android.app.Activity
 import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -12,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -25,111 +29,106 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import io.relay.app.service.AppLanguage
 
 /**
- * Liquid Glass tokens, mirrored from /shared/design-tokens.json (single source
- * of truth — change that file first). Dark-first, with a light glass set for
- * Phase 2 so the material works in both themes while keeping text legible over
- * translucency.
+ * The colours of /shared/design-tokens.json, which is changed first (DesignTokensTest). DESIGN.md
+ * says what each is for. All are opaque, so that a contrast ratio is true wherever it stands.
  */
-data class GlassColors(
-    val backgroundBase: Color,
-    val backgroundGradientTop: Color,
-    val backgroundGradientBottom: Color,
-    val fill: Color,
-    val fillRaised: Color,
-    val stroke: Color,
-    val strokeHighlight: Color,
-    val textPrimary: Color,
-    val textSecondary: Color,
-    val textTertiary: Color,
+data class RelayColors(
+    val ground: Color,
+    val panel: Color,
+    val well: Color,
+    val track: Color,
+    val ink: Color,
+    val ink2: Color,
+    val muted: Color,
+    val rule: Color,
+    val edge: Color,
+    val ready: Color,
     val accent: Color,
-    val accentPressed: Color,
-    val accentSubtle: Color,
-    val error: Color,
-    val errorSubtle: Color,
-    val warning: Color,
-    val onAccent: Color,
+    val accentInk: Color,
+    val warn: Color,
+    val warnSoft: Color,
+    val bad: Color,
+    val code: Color,
+    val codeInk: Color,
     val isDark: Boolean,
-) {
-    val radiusSm = 12.dp
-    val radiusMd = 16.dp
-    val radiusLg = 24.dp
-}
+)
 
-internal val DarkGlass = GlassColors(
-    backgroundBase = Color(0xFF0A0C10),
-    backgroundGradientTop = Color(0xFF12151C),
-    backgroundGradientBottom = Color(0xFF08090C),
-    fill = Color.White.copy(alpha = 0.06f),
-    fillRaised = Color.White.copy(alpha = 0.09f),
-    stroke = Color.White.copy(alpha = 0.12f),
-    strokeHighlight = Color.White.copy(alpha = 0.22f),
-    textPrimary = Color.White.copy(alpha = 0.96f),
-    textSecondary = Color.White.copy(alpha = 0.62f),
-    // ~3.4:1 at 0.38 over the dark glass; 0.60 reaches ~5.4:1.
-    textTertiary = Color.White.copy(alpha = 0.60f),
-    // #4ADFBF, not #45D6B8. The two coexisted: the token file and this theme
-    // said #45D6B8 while the Windows client, the README badges, the cover art
-    // and every download button shipped #4ADFBF -- so the value users have
-    // actually seen for the life of the product was the one written down
-    // nowhere authoritative. Resolved toward what shipped, in /shared first.
+internal val DarkColors = RelayColors(
+    ground = Color(0xFF091111),
+    panel = Color(0xFF131D1C),
+    well = Color(0xFF050909),
+    track = Color(0xFF263332),
+    ink = Color(0xFFEAF0EF),
+    ink2 = Color(0xFFC0C9C9),
+    muted = Color(0xFF9BA8A6),
+    rule = Color(0xFF26302F),
+    edge = Color(0xFF6A7876),
+    ready = Color(0xFFC0C9C9),
     accent = Color(0xFF4ADFBF),
-    // Carried across by the same delta the old pair used (-18, -29, -28), so
-    // pressed stays the same distance from rest rather than being re-picked.
-    accentPressed = Color(0xFF38C2A3),
-    accentSubtle = Color(0x294ADFBF),
-    error = Color(0xFFF07A75),
-    errorSubtle = Color(0x29F07A75),
-    warning = Color(0xFFE0A458),
-    onAccent = Color(0xFF0A0C10),
+    accentInk = Color(0xFF05201B),
+    warn = Color(0xFFEFB656),
+    warnSoft = Color(0xFF31240E),
+    bad = Color(0xFFF87D7C),
+    code = Color(0xFFF6F9F9),
+    codeInk = Color(0xFF091111),
     isDark = true,
 )
 
-internal val LightGlass = GlassColors(
-    backgroundBase = Color(0xFFEEF1F5),
-    backgroundGradientTop = Color(0xFFF7F9FC),
-    backgroundGradientBottom = Color(0xFFE4E8EE),
-    fill = Color.White.copy(alpha = 0.55f),
-    fillRaised = Color.White.copy(alpha = 0.72f),
-    stroke = Color.Black.copy(alpha = 0.08f),
-    strokeHighlight = Color.White.copy(alpha = 0.85f),
-    textPrimary = Color(0xFF0C0E12).copy(alpha = 0.94f),
-    textSecondary = Color(0xFF0C0E12).copy(alpha = 0.66f),
-    // 0.36 alpha over the light glass panel composited to ~2.4:1 — below the
-    // 4.5:1 AA floor for the 12sp labels this token carries (every caption,
-    // hint and log line). 0.62 lands at ~5.0:1 and still reads as tertiary.
-    textTertiary = Color(0xFF0C0E12).copy(alpha = 0.62f),
-    // White on #17A98C is ~3.0:1 — the "Start Sharing" and "Try Again" labels
-    // failed AA in light mode (the dark pairing is fine at ~10.6:1). Darkening
-    // the accent to #0D7059 puts white at ~6.0:1, and the accent itself clears
-    // 4.5:1 as text on the darkest light ground, while keeping the same hue.
+internal val LightColors = RelayColors(
+    ground = Color(0xFFEEF5F4),
+    panel = Color(0xFFFAFDFD),
+    well = Color(0xFFDFE8E8),
+    track = Color(0xFFC9D8D6),
+    ink = Color(0xFF101B1A),
+    ink2 = Color(0xFF313D3C),
+    muted = Color(0xFF4C5857),
+    rule = Color(0xFFCFDAD9),
+    edge = Color(0xFF768382),
+    ready = Color(0xFF313D3C),
     accent = Color(0xFF0D7059),
-    accentPressed = Color(0xFF0A5A48),
-    accentSubtle = Color(0x290D7059),
-    error = Color(0xFFAD3833),
-    errorSubtle = Color(0x29AD3833),
-    warning = Color(0xFF8F5C0E),
-    onAccent = Color(0xFFFFFFFF),
+    accentInk = Color(0xFFFAFDFD),
+    warn = Color(0xFF8A5600),
+    warnSoft = Color(0xFFF4E6CE),
+    bad = Color(0xFFAC3031),
+    code = Color(0xFFFAFDFD),
+    codeInk = Color(0xFF101B1A),
     isDark = false,
 )
 
-val LocalGlass = staticCompositionLocalOf { DarkGlass }
+val LocalColors = staticCompositionLocalOf { DarkColors }
 
-private val glassTypography = Typography(
-    displaySmall = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading),
-    titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal),
-    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
-    // pairing codes
-    headlineMedium = TextStyle(
-        fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium, letterSpacing = 3.sp,
-    ),
+private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+
+private fun title(size: Int, line: Int) = text(size, line, FontWeight.SemiBold).copy(lineBreak = LineBreak.Heading)
+
+/** `typography.scale` of the token file, in the places Material has for it. */
+private val scale = Typography(
+    // The two digits, and the two digits under a notice.
+    displayLarge = text(80, 80, FontWeight.SemiBold),
+    displayMedium = text(40, 40, FontWeight.SemiBold),
+    // A figure: how fast.
+    displaySmall = text(40, 46, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"),
+    // The code of eight characters.
+    headlineMedium = text(28, 36, FontWeight.Medium).copy(letterSpacing = 3.sp),
+    // Material's own place for the name of a question.
+    headlineSmall = title(19, 24),
+    titleLarge = title(26, 33),
+    titleMedium = title(19, 24),
+    // The name of a row or an option.
+    titleSmall = text(16, 24, FontWeight.SemiBold),
+    bodyLarge = text(16, 24),
+    bodyMedium = text(16, 24),
+    bodySmall = text(14, 21),
+    // What a button says.
+    labelLarge = text(16, 24, FontWeight.SemiBold),
+    labelMedium = text(14, 21, FontWeight.SemiBold),
+    labelSmall = text(13, 20),
 )
 
 /** The typeface for Persian, which many phones have no good one for. Its licence lies beside it. */
@@ -151,27 +150,43 @@ private fun persianFamily(): FontFamily {
 /**
  * The same sizes for each language. The direction is said outright: left to itself, Compose takes it
  * from a line's first letter, and a Persian sentence that starts with a PC's name runs backwards.
+ * Persian needs taller lines, and its tabular digits stand so far apart that a number falls to pieces.
  */
-private fun typographyFor(rtl: Boolean, family: FontFamily?): Typography = with(glassTypography) {
+private fun typographyFor(rtl: Boolean, persian: FontFamily?): Typography = with(scale) {
     val direction = if (rtl) TextDirection.Rtl else TextDirection.Ltr
-    fun TextStyle.set() = copy(textDirection = direction, fontFamily = family ?: fontFamily)
-    Typography(
-        displayLarge = displayLarge.set(),
-        displayMedium = displayMedium.set(),
-        displaySmall = displaySmall.set(),
-        headlineLarge = headlineLarge.set(),
-        headlineMedium = headlineMedium.set(),
-        headlineSmall = headlineSmall.set(),
-        titleLarge = titleLarge.set(),
-        titleMedium = titleMedium.set(),
-        titleSmall = titleSmall.set(),
-        bodyLarge = bodyLarge.set(),
-        bodyMedium = bodyMedium.set(),
-        bodySmall = bodySmall.set(),
-        labelLarge = labelLarge.set(),
-        labelMedium = labelMedium.set(),
-        labelSmall = labelSmall.set(),
+    /** [line] is how tall a line is in Persian, for one em of text. Null where only digits stand. */
+    fun TextStyle.set(line: Float?) = copy(
+        textDirection = direction,
+        fontFamily = persian ?: fontFamily,
+        lineHeight = if (persian != null && line != null) fontSize * line else lineHeight,
+        fontFeatureSettings = if (persian != null) null else fontFeatureSettings,
     )
+    Typography(
+        displayLarge = displayLarge.set(null),
+        displayMedium = displayMedium.set(null),
+        displaySmall = displaySmall.set(null),
+        headlineLarge = headlineLarge.set(TITLE),
+        headlineMedium = headlineMedium.set(null),
+        headlineSmall = headlineSmall.set(TITLE),
+        titleLarge = titleLarge.set(TITLE),
+        titleMedium = titleMedium.set(TITLE),
+        titleSmall = titleSmall.set(TEXT),
+        bodyLarge = bodyLarge.set(TEXT),
+        bodyMedium = bodyMedium.set(TEXT),
+        bodySmall = bodySmall.set(TEXT),
+        labelLarge = labelLarge.set(TEXT),
+        labelMedium = labelMedium.set(TEXT),
+        labelSmall = labelSmall.set(TEXT),
+    )
+}
+
+private const val TITLE = 1.45f
+private const val TEXT = 1.7f
+
+/** The one ground everything stands on. */
+@Composable
+fun RelayGround(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(LocalColors.current.ground)) { content() }
 }
 
 /** [themeMode] is "system" | "dark" | "light" (persisted in Settings). */
@@ -182,7 +197,7 @@ fun RelayTheme(themeMode: String = "system", content: @Composable () -> Unit) {
         "light" -> false
         else -> isSystemInDarkTheme()
     }
-    val glass = if (dark) DarkGlass else LightGlass
+    val colors = if (dark) DarkColors else LightColors
 
     // enableEdgeToEdge() resolves the system-bar icon colours once, from the
     // *system* uiMode. Relay lets the user override the theme independently, so
@@ -203,21 +218,23 @@ fun RelayTheme(themeMode: String = "system", content: @Composable () -> Unit) {
 
     val colorScheme = if (dark) {
         darkColorScheme(
-            primary = glass.accent,
-            background = glass.backgroundBase,
-            onBackground = glass.textPrimary,
-            surface = glass.backgroundBase,
-            onSurface = glass.textPrimary,
-            error = glass.error,
+            primary = colors.accent,
+            onPrimary = colors.accentInk,
+            background = colors.ground,
+            onBackground = colors.ink,
+            surface = colors.ground,
+            onSurface = colors.ink,
+            error = colors.bad,
         )
     } else {
         lightColorScheme(
-            primary = glass.accent,
-            background = glass.backgroundBase,
-            onBackground = glass.textPrimary,
-            surface = glass.backgroundBase,
-            onSurface = glass.textPrimary,
-            error = glass.error,
+            primary = colors.accent,
+            onPrimary = colors.accentInk,
+            background = colors.ground,
+            onBackground = colors.ink,
+            surface = colors.ground,
+            onSurface = colors.ink,
+            error = colors.bad,
         )
     }
     val configuration = LocalConfiguration.current
@@ -225,7 +242,7 @@ fun RelayTheme(themeMode: String = "system", content: @Composable () -> Unit) {
     val family = if (configuration.locales[0].language == AppLanguage.PERSIAN) persianFamily() else null
     val typography = remember(rtl, family) { typographyFor(rtl, family) }
     CompositionLocalProvider(
-        LocalGlass provides glass,
+        LocalColors provides colors,
         // Before Android 13 Relay's language is not the window's, so the window cannot say it.
         LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {

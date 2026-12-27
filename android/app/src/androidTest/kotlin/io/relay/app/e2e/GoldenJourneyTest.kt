@@ -147,8 +147,9 @@ class GoldenJourneyTest {
         // 6. Stop means stop: the state returns to Idle and the phone stops
         //    offering configurations. (A pairing port that outlived Stop would
         //    hand out keys for a tunnel that no longer exists.)
+        //    Stop is in sight without scrolling, however tall the code above it is.
         compose.onNodeWithText(compose.activity.getString(R.string.action_stop))
-            .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
         awaitState<ConnectionState.Idle>()
         DeviceEvidence.screenshot("stopped")
