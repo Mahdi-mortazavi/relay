@@ -50,11 +50,6 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_DOH_URL, "")?.trim() ?: ""
         set(value) = prefs.edit().putString(KEY_DOH_URL, value.trim()).apply()
 
-    /** Carrier tether-quota workaround: forces outbound socket TTL/HL to 65. */
-    var tetherTtl65: Boolean
-        get() = prefs.getBoolean(KEY_TETHER_TTL65, false)
-        set(value) = prefs.edit().putBoolean(KEY_TETHER_TTL65, value).apply()
-
     /** Opt-in unprivileged ICMP echo relay for traceroute/ping through the tunnel. */
     var icmpRelay: Boolean
         get() = prefs.getBoolean(KEY_ICMP_RELAY, false)
@@ -112,7 +107,6 @@ class Settings(context: Context) {
         private const val KEY_UPSTREAM = "upstream_proxy"
         private const val KEY_CUSTOM_DNS = "custom_dns"
         private const val KEY_DOH_URL = "doh_url"
-        private const val KEY_TETHER_TTL65 = "tether_ttl65"
         private const val KEY_ICMP_RELAY = "icmp_relay"
         private const val KEY_UP_LIMIT_KBPS = "up_limit_kbps"
         private const val KEY_DOWN_LIMIT_KBPS = "down_limit_kbps"

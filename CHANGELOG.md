@@ -9,6 +9,11 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+### Removed
+
+- **Android: the option that sent the PC's traffic with a fixed TTL of 65.** A phone that
+  had it on goes back to the normal value after the update.
+
 ### Fixed
 
 - **Windows: the first connection after a tunnel that had died could fail** with

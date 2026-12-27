@@ -78,14 +78,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dohUrl.value = value.trim()
     }
 
-    private val _tetherTtl65 = MutableStateFlow(settings.tetherTtl65)
-    val tetherTtl65: StateFlow<Boolean> = _tetherTtl65.asStateFlow()
-
-    fun setTetherTtl65(enabled: Boolean) {
-        settings.tetherTtl65 = enabled
-        _tetherTtl65.value = enabled
-    }
-
     private val _icmpRelay = MutableStateFlow(settings.icmpRelay)
     val icmpRelay: StateFlow<Boolean> = _icmpRelay.asStateFlow()
 

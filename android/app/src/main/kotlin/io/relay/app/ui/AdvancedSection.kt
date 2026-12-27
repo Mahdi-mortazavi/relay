@@ -91,8 +91,6 @@ internal fun AdvancedSection(
     onSetCustomDns: (String) -> Unit = {},
     dohUrl: String = "",
     onSetDohUrl: (String) -> Unit = {},
-    tetherTtl65: Boolean = false,
-    onSetTetherTtl65: (Boolean) -> Unit = {},
     icmpRelay: Boolean = false,
     onSetIcmpRelay: (Boolean) -> Unit = {},
     uploadLimitKbps: Int = 0,
@@ -332,8 +330,6 @@ internal fun AdvancedSection(
                     onSetCustomDns = onSetCustomDns,
                     dohUrl = dohUrl,
                     onSetDohUrl = onSetDohUrl,
-                    tetherTtl65 = tetherTtl65,
-                    onSetTetherTtl65 = onSetTetherTtl65,
                     icmpRelay = icmpRelay,
                     onSetIcmpRelay = onSetIcmpRelay,
                     uploadLimitKbps = uploadLimitKbps,
@@ -525,8 +521,6 @@ private fun PowerUserControls(
     onSetCustomDns: (String) -> Unit,
     dohUrl: String,
     onSetDohUrl: (String) -> Unit,
-    tetherTtl65: Boolean,
-    onSetTetherTtl65: (Boolean) -> Unit,
     icmpRelay: Boolean,
     onSetIcmpRelay: (Boolean) -> Unit,
     uploadLimitKbps: Int,
@@ -613,8 +607,7 @@ private fun PowerUserControls(
             }
         }
 
-        // Carrier tether TTL, ICMP relay, and ADB bridge toggles
-        ToggleOptionChip(stringResource(R.string.power_tether_ttl), tetherTtl65, onSetTetherTtl65)
+        // ICMP relay, and ADB bridge toggles
         ToggleOptionChip(stringResource(R.string.power_icmp_relay), icmpRelay, onSetIcmpRelay)
         ToggleOptionChip(stringResource(R.string.adb_bridge_toggle), adbBridgeEnabled, onSetAdbBridgeEnabled)
         Text(

@@ -100,12 +100,11 @@ type netTun struct {
 	// an established TCP stream to another path is not something TCP allows.
 	out atomic.Pointer[upstreamRef]
 
-	tetherTTL atomic.Int32
-	flows     *flowTracker
-	limiter   *trafficLimiter
-	dns       *tunnelDNS
-	icmp      *icmpRelay
-	forwards  *portForwardManager
+	flows    *flowTracker
+	limiter  *trafficLimiter
+	dns      *tunnelDNS
+	icmp     *icmpRelay
+	forwards *portForwardManager
 
 	// Cancelled by Close, so a Read blocked on an empty queue returns instead
 	// of waiting for a packet that is never coming.
@@ -135,10 +134,7 @@ func (d *netTun) dial(network, address string) (net.Conn, error) {
 	}
 	ref := d.out.Load()
 	if ref == nil {
-		return (direct{ttl: &d.tetherTTL}).Dial(network, address)
-	}
-	if _, isDirect := ref.upstream.(direct); isDirect {
-		return (direct{ttl: &d.tetherTTL}).Dial(network, address)
+		return direct{}.Dial(network, address)
 	}
 	return ref.Dial(network, address)
 }

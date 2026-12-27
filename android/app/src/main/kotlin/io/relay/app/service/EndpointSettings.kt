@@ -22,7 +22,6 @@ class EndpointSettings(private val settings: Settings) {
             settings.uploadLimitKbps.toString(),
             settings.downloadLimitKbps.toString(),
             settings.quotaMb.toString(),
-            settings.tetherTtl65.toString(),
             settings.icmpRelay.toString(),
             settings.inboundForwardsSpec,
         ).joinToString("|")
@@ -35,7 +34,6 @@ class EndpointSettings(private val settings: Settings) {
             downBytesPerSec = settings.downloadLimitKbps * 1024L,
             quotaBytes = settings.quotaMb * 1024L * 1024L,
         )
-        forwarder.setTetherTtl(if (settings.tetherTtl65) 65 else 0)
         forwarder.enableIcmpRelay(settings.icmpRelay)
 
         // Sync inbound port forwards cleanly with Settings.

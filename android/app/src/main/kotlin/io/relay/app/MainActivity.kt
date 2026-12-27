@@ -101,7 +101,6 @@ class MainActivity : ComponentActivity() {
                     val currentRoute by viewModel.currentRoute.collectAsState()
                     val customDns by viewModel.customDns.collectAsState()
                     val dohUrl by viewModel.dohUrl.collectAsState()
-                    val tetherTtl65 by viewModel.tetherTtl65.collectAsState()
                     val icmpRelay by viewModel.icmpRelay.collectAsState()
                     val uploadLimitKbps by viewModel.uploadLimitKbps.collectAsState()
                     val downloadLimitKbps by viewModel.downloadLimitKbps.collectAsState()
@@ -282,8 +281,6 @@ class MainActivity : ComponentActivity() {
                         onSetCustomDns = viewModel::setCustomDns,
                         dohUrl = dohUrl,
                         onSetDohUrl = viewModel::setDohUrl,
-                        tetherTtl65 = tetherTtl65,
-                        onSetTetherTtl65 = viewModel::setTetherTtl65,
                         icmpRelay = icmpRelay,
                         onSetIcmpRelay = viewModel::setIcmpRelay,
                         uploadLimitKbps = uploadLimitKbps,

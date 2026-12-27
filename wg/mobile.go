@@ -211,13 +211,6 @@ func QuotaExceeded() bool {
 	return ep.QuotaExceeded()
 }
 
-func SetTetherTTL(ttl int) {
-	activeMu.Lock()
-	ep := active
-	activeMu.Unlock()
-	ep.SetTetherTTL(ttl)
-}
-
 func EnableICMPRelay(on bool) bool {
 	activeMu.Lock()
 	ep := active

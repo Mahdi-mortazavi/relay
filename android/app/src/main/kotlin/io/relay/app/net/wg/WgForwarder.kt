@@ -34,7 +34,7 @@ interface WgForwarder {
     // --- Live flow monitor ---
     fun activeFlowsJson(): String = "[]"
 
-    // --- Power-user DNS/DoH, quota/throttling, carrier TTL & ICMP ---
+    // --- Power-user DNS/DoH, quota/throttling & ICMP ---
     fun setTunnelDns(dnsServer: String, dohUrl: String): Boolean = false
 
     fun setTrafficLimits(upBytesPerSec: Long, downBytesPerSec: Long, quotaBytes: Long): Boolean = false
@@ -42,8 +42,6 @@ interface WgForwarder {
     fun quotaUsedBytes(): Long = 0L
 
     fun quotaExceeded(): Boolean = false
-
-    fun setTetherTtl(ttl: Int): Boolean = false
 
     fun enableIcmpRelay(enabled: Boolean): Boolean = false
 

@@ -267,7 +267,6 @@
     <string name="power_doh_google">Google</string>
     <string name="power_doh_quad9">Quad9</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
-    <string name="power_tether_ttl">Send the PC\'s traffic with TTL 65</string>
     <string name="power_icmp_relay">Unprivileged ICMP echo relay (ping/traceroute)</string>
     <string name="power_up_limit">Upload cap KB/s (0 = off)</string>
     <string name="power_down_limit">Download cap KB/s (0 = off)</string>

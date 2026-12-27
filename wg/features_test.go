@@ -473,22 +473,20 @@ func TestTcpBridgeStopWithIdleClient(t *testing.T) {
 	}
 }
 
-func TestTetherTTLAppliesToDirectUpstream(t *testing.T) {
+func TestDirectUpstreamDials(t *testing.T) {
 	tunDev, err := newNetTun(mtu)
 	if err != nil {
 		t.Fatalf("newNetTun: %v", err)
 	}
 	defer tunDev.Close()
 
-	// Simulate StartVia("", "") and SetUpstream("") both storing direct{ttl: nil}.
+	// Simulate StartVia("", "") and SetUpstream("") both storing direct{}.
 	out, err := newUpstream("")
 	if err != nil {
 		t.Fatalf("newUpstream: %v", err)
 	}
 	tunDev.setUpstream(out)
-	tunDev.tetherTTL.Store(65)
 
-	// Verify dial preserves d.tetherTTL on direct{}.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -504,12 +502,8 @@ func TestTetherTTLAppliesToDirectUpstream(t *testing.T) {
 	if ref == nil {
 		t.Fatal("expected non-nil out")
 	}
-	d, ok := ref.upstream.(direct)
-	if !ok {
+	if _, ok := ref.upstream.(direct); !ok {
 		t.Fatalf("expected direct upstream, got %T", ref.upstream)
-	}
-	if d.ttl != nil {
-		t.Fatal("expected stored direct{} to have nil ttl before netTun.dial wraps it")
 	}
 	c, err := tunDev.dial("tcp", ln.Addr().String())
 	if err != nil {

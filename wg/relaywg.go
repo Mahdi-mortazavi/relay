@@ -447,18 +447,6 @@ func (e *Endpoint) QuotaExceeded() bool {
 	return ex
 }
 
-func (e *Endpoint) SetTetherTTL(ttl int) {
-	if e == nil {
-		return
-	}
-	e.mu.Lock()
-	t := e.tun
-	e.mu.Unlock()
-	if t != nil {
-		t.tetherTTL.Store(int32(ttl))
-	}
-}
-
 func (e *Endpoint) EnableICMPRelay(on bool) bool {
 	if e == nil {
 		return false

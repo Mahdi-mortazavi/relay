@@ -264,7 +264,6 @@
     <string name="power_doh_google">گوگل</string>
     <string name="power_doh_quad9">Quad9</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
-    <string name="power_tether_ttl">ارسال ترافیک رایانه با TTL برابر ۶۵</string>
     <string name="power_icmp_relay">رلهٔ ICMP بدون دسترسی ریشه (ping/traceroute)</string>
     <string name="power_up_limit">محدودیت ارسال کیلوبایت/ثانیه (۰ = نامحدود)</string>
     <string name="power_down_limit">محدودیت دریافت کیلوبایت/ثانیه (۰ = نامحدود)</string>
