@@ -108,7 +108,7 @@ internal fun HomeScreen(
                     }
                     // What is left over goes above and below, so the Span and its words stay together.
                     Spacer(Modifier.weight(1f))
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
                         Stage(span, low = blockSaid, lift = if (connected) 32.dp else 0.dp) { InsideTheSpan(state, telemetry, blockSaid) }
                         Spacer(Modifier.height(16.dp))
                         when (state) {

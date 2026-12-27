@@ -561,6 +561,8 @@ private fun ActivityLog(logs: List<LocalLog.Entry>, onClear: () -> Unit) {
                 .heightIn(max = 320.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp),
+            // More than between the lines of one entry.
+            Arrangement.spacedBy(8.dp),
         ) {
             logs.asReversed().forEach { entry ->
                 Text(

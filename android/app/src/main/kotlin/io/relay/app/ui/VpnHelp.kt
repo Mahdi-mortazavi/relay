@@ -118,7 +118,7 @@ internal fun VpnHelp(model: MainViewModel, state: ConnectionState, actions: Page
     val open = chosen ?: if (now.steps == VpnState.Steps.OPEN) 1 else 0
     val steps = StepList(open) { chosen = if (open == it) 0 else it }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Notice(now.warns) {
+        Notice(now.warns, Modifier.padding(horizontal = Edge)) {
             Text(
                 stringResource(now.line),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },

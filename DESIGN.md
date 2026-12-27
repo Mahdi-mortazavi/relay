@@ -212,7 +212,8 @@ the other. Notifications, the tile and the widget are drawn by the system, in it
 *Stop* are always there, 56dp tall and full width, under the thumb, and never move with the content.
 The Span and its words stand together above it, centred in the room that is left, with the words
 right under the Span. The notice, when there is one, comes first, directly under the header, and the
-digits become smaller so that they still fit under it. 24dp at the sides. What does not fit
+digits become smaller so that they still fit under it. They are 56 instead of 80 where the arc is
+narrower than 300. 24dp at the sides. What does not fit
 scrolls under the action, with a hairline between.
 
 **Windows.** A solid popover, 380dip wide and as tall as its content, 640dip at most, then it
@@ -226,11 +227,13 @@ two readings their places stay empty. Never a dash. A long phone name wraps insi
 it, on both apps, so a long Persian name has the whole width.
 
 **Large text and narrow phones.** Below 15 text-heights of width what is inside the arc goes under
-it, the arc becomes 200 wide, and the two speeds stack. Below 19 the choices stack. A label is never
+it, the arc becomes 200 wide, and the two speeds stack
+and are left out until they are known. Below 19 the choices stack. A label is never
 cut and never broken inside a word. When the header has no room, Android puts
 the state word and its small Span under the name; Windows drops the name and the small Span and
 keeps the state word. On Android the action then scrolls with
-the content, because a fixed one would cover a third of the screen.
+the content, because a fixed one would cover a third of the screen. On a phone on its side only the
+header scrolls.
 
 ## Shapes and depth
 

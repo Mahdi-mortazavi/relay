@@ -113,7 +113,7 @@ internal fun NextStep(
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp + Edge),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             if (card.action != null) {
@@ -125,7 +125,8 @@ internal fun NextStep(
                     SubtleButton(action, actionModifier, enabled, onAction)
                 }
             }
-            QuietAction(stringResource(card.close), if (card.action == null) Outdent else Modifier, onClick = onClose)
+            // Its words start where the button does when they have to stand under it.
+            QuietAction(stringResource(card.close), Outdent, onClick = onClose)
         }
     }
 }

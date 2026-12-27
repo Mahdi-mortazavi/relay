@@ -47,8 +47,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.ErrorCode
@@ -102,7 +104,13 @@ internal fun Lede(text: String, modifier: Modifier = Modifier, color: Color = Lo
 @Composable
 internal fun InsideTheSpan(state: ConnectionState, telemetry: ConnectionRepository.LiveTelemetry, low: Boolean) {
     when (state) {
-        is ConnectionState.Advertising -> state.shortCode?.let { Digits(it, low, state.reconnecting) }
+        is ConnectionState.Advertising -> state.shortCode?.let { code ->
+            val type = MaterialTheme.typography
+            // On a small phone the arc curves in where the line above the large ones is.
+            val tight = !crowded() && spanWidth(low).value / LocalDensity.current.fontScale < 300f
+            val style = if (low) type.displayMedium else if (tight) type.displayLarge.copy(fontSize = 56.sp, lineHeight = 56.sp) else type.displayLarge
+            Digits(code, style, state.reconnecting)
+        }
         is ConnectionState.Connected -> if (!state.reconnecting && !telemetry.quotaExceeded) {
             // On a small phone the arc has no room for three lines of the large one.
             val small = !crowded() && spanWidth(low = false).value / LocalDensity.current.fontScale < 330f
@@ -120,7 +128,7 @@ internal fun InsideTheSpan(state: ConnectionState, telemetry: ConnectionReposito
 
 /** The two digits. Reading them should take no looking for. */
 @Composable
-private fun Digits(code: String, low: Boolean, stale: Boolean) {
+private fun Digits(code: String, style: TextStyle, stale: Boolean) {
     val colors = LocalColors.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
@@ -136,7 +144,7 @@ private fun Digits(code: String, low: Boolean, stale: Boolean) {
                 // Said one by one: these are two digits to type and not a number.
                 .semantics { contentDescription = code.toList().joinToString(" ") },
             colors.ink,
-            style = if (low) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
+            style = style,
         )
     }
 }
@@ -267,9 +275,12 @@ internal fun Connected(
     val downNow = down.takeUnless { state.reconnecting }
     val upNow = up.takeUnless { state.reconnecting }
     if (crowded()) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Speed(R.string.connected_down, downNow)
-            Speed(R.string.connected_up, upNow)
+        // Two empty places under each other would be half a screen of nothing.
+        if (downNow != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Speed(R.string.connected_down, downNow)
+                Speed(R.string.connected_up, upNow)
+            }
         }
     } else {
         Row(Modifier.height(IntrinsicSize.Min)) {
@@ -318,7 +329,7 @@ internal fun Connected(
     if (!showCode) return
     state.shortCode?.let {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Digits(it, low = false, stale = state.reconnecting)
+            Digits(it, MaterialTheme.typography.displayLarge, state.reconnecting)
         }
         Lede(stringResource(R.string.short_code_hint))
     }
@@ -405,7 +416,7 @@ internal fun Failure(
     // The code and the last few log lines, for the person who will paste them into an issue.
     // Folded, because they are not the next step.
     if (!details) return
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(R.string.error_details_code, isolate(code.name)),
             color = colors.ink2,

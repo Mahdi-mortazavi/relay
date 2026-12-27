@@ -193,7 +193,10 @@ class ScreensTest(private val look: Look) {
         compose.waitUntil(5_000) { compose.onAllNodes(hasText(perSecond(R.string.traffic_mb))).fetchSemanticsNodes().isNotEmpty() }
         shoot("home-connected")
         // The counters stand still now, and a quiet PC must not keep its last speed.
-        compose.waitUntil(20_000) { compose.onAllNodes(hasText(perSecond(R.string.traffic_mb))).fetchSemanticsNodes().isEmpty() }
+        val fell = runCatching {
+            compose.waitUntil(20_000) { compose.onAllNodes(hasText(perSecond(R.string.traffic_mb))).fetchSemanticsNodes().isEmpty() }
+        }
+        if (fell.isFailure) problems += "home-connected: a quiet PC keeps its last speed"
         press(R.string.connected_show_code)
         waitForCode()
         shoot("home-connected-code")

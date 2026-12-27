@@ -459,8 +459,9 @@ internal fun Field(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty()) Text(placeholder, style = style, color = colors.muted)
-                field()
+                // As wide as the field, or an address stands somewhere in the middle of a Persian one.
+                if (value.isEmpty()) Text(placeholder, Modifier.fillMaxWidth(), style = style, color = colors.muted)
+                Box(Modifier.fillMaxWidth(), propagateMinConstraints = true) { field() }
             }
         },
     )
