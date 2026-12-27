@@ -248,10 +248,11 @@ class HelperSetupService : Service() {
 
     private fun notice(step: Step): Notification {
         ApprovalNotice.createChannel(this)
-        val text = getString(textOf(step))
+        val words = AppLanguage.words(this)
+        val text = words.getString(textOf(step))
         val builder = NotificationCompat.Builder(this, ApprovalNotice.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_shortcut_start)
-            .setContentTitle(getString(R.string.phone_start_title))
+            .setContentTitle(words.getString(R.string.settings_vpn))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -268,13 +269,13 @@ class HelperSetupService : Service() {
             val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             val code = PendingIntent.getService(this, 1, intent(this, ACTION_CODE), PendingIntent.FLAG_UPDATE_CURRENT or mutable)
             builder.addAction(
-                NotificationCompat.Action.Builder(0, getString(R.string.phone_start_type_code), code)
-                    .addRemoteInput(RemoteInput.Builder(KEY_CODE).setLabel(getString(R.string.phone_start_code_label)).build())
+                NotificationCompat.Action.Builder(0, words.getString(R.string.phone_start_type_code), code)
+                    .addRemoteInput(RemoteInput.Builder(KEY_CODE).setLabel(words.getString(R.string.phone_start_code_label)).build())
                     .build(),
             )
         }
         val stop = PendingIntent.getService(this, 2, intent(this, ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
-        return builder.setOngoing(true).addAction(0, getString(R.string.phone_start_cancel), stop).build()
+        return builder.setOngoing(true).addAction(0, words.getString(R.string.phone_start_cancel), stop).build()
     }
 
     /**

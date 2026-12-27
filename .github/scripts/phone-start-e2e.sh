@@ -53,10 +53,17 @@ keys_were_checked() {
   ! grep -q 'auth not required\|authentication not required' <<< "$seen" || fail "$1: adbd did not check the key"
 }
 # Relay's button, found the way a person finds it.
-press_start() {
+vpn_help() {
   adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
   ui tap 'Done' 2 2>/dev/null
-  ui see 'Start on this phone' 2 2>/dev/null || need tap '\W*Advanced' 20 --scroll
+  # Left open, Relay is still on that page, and nothing there says just "Settings".
+  if ui tap 'Settings' 4 2>/dev/null; then need tap 'VPN help.*' 20; sleep 1; fi
+}
+press_start() {
+  vpn_help
+  need see '.*Or start Relay.s helper on this phone.*' 90 --scroll
+  # The steps are folded while no VPN is on.
+  ui see 'Start on this phone' 12 --scroll 2>/dev/null || need tap '.*Or start Relay.s helper on this phone.*' 60 --scroll
   need tap 'Start on this phone' 90 --scroll
 }
 # Android's own switch, and the question it asks about the network.
@@ -123,7 +130,7 @@ wireless() { adb shell settings get global adb_wifi_enabled | tr -d '\r'; }
 type_code() {
   adb shell cmd statusbar expand-notifications; sleep 1
   # Closed when another app's notification is above it.
-  ui tap 'Enter code' 6 2>/dev/null || { need pull 'Relay.s helper' 20; need tap 'Enter code' 20; }
+  ui tap 'Enter code' 6 2>/dev/null || { need pull 'VPN help' 20; need tap 'Enter code' 20; }
   sleep 1
   adb shell input text "$1"
   need tap 'Send' 10
@@ -257,8 +264,8 @@ adb shell run-as "$PKG" ls no_backup | grep -q 'local-adb.key' || fail "a refusa
 echo "::endgroup::"
 
 echo "::group::Forgetting the pairing"
-adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 2
-need tap 'Forget the pairing with this phone' 90 --scroll
+vpn_help
+need tap 'Forget the wireless debugging key' 90 --scroll
 sleep 1
 adb shell run-as "$PKG" ls no_backup | grep -q 'local-adb' && fail "the key is still there"
 keys_were_checked "after the restart"

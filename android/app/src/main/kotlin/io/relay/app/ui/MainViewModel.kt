@@ -23,6 +23,7 @@ import io.relay.app.service.SharingService
 import io.relay.app.core.UpdateCheck
 import io.relay.app.service.UpdateFetcher
 import io.relay.app.service.UpdateNotice
+import io.relay.app.service.VpnWatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -31,6 +32,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -123,6 +125,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun clearInboundForwards() {
+        settings.inboundForwardsSpec = ""
+        _inboundForwardsSpec.value = ""
+    }
+
     fun removeInboundForwardRule(proto: String, listenPort: Int) {
         val updated = Settings.parseInboundForwards(settings.inboundForwardsSpec)
             .filterNot { it.proto == proto && it.listenPort == listenPort }
@@ -150,31 +157,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled) ShizukuLink.requestPermission()
     }
 
-    private val _ownHelper = MutableStateFlow(settings.ownHelper == OwnHelper.Consent.ALLOWED)
-    val ownHelper: StateFlow<Boolean> = _ownHelper.asStateFlow()
+    private val _ownHelper = MutableStateFlow(settings.ownHelper)
+    val ownHelper: StateFlow<OwnHelper.Consent> = _ownHelper.asStateFlow()
 
     init {
         // The answer to a PC's question changes it from outside this screen.
-        viewModelScope.launch {
-            OwnHelper.consent.collect { _ownHelper.value = settings.ownHelper == OwnHelper.Consent.ALLOWED }
-        }
+        viewModelScope.launch { OwnHelper.consent.collect { _ownHelper.value = settings.ownHelper } }
     }
 
-    /** Turning it off also ends what is waiting for Relay as the shell (ADR-0017). */
-    fun setOwnHelper(enabled: Boolean) {
-        settings.ownHelper = if (enabled) OwnHelper.Consent.ALLOWED else OwnHelper.Consent.DENIED
-        _ownHelper.value = enabled
-        if (!enabled) {
+    /** Anything but yes also ends what is waiting for Relay as the shell (ADR-0017). */
+    fun setOwnHelper(answer: OwnHelper.Consent) {
+        settings.ownHelper = answer
+        _ownHelper.value = answer
+        if (answer != OwnHelper.Consent.ALLOWED) {
             HelperSetupService.cancel(getApplication())
             OwnHelper.dismiss()
         }
     }
 
-    fun refreshPreFlight() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val report = VpnPreFlight.inspect(getApplication(), settings.upstreamProxy)
-            ConnectionRepository.setPreFlight(report)
-        }
+    /** Runs while the screen is in front of someone. */
+    suspend fun watchVpn() = VpnWatch.run(getApplication(), settings)
+
+    private val _closedCards = MutableStateFlow<Set<HomeCard>>(emptySet())
+
+    /** The cards that were closed, until sharing stops or Relay is opened again without sharing. */
+    val closedCards: StateFlow<Set<HomeCard>> = _closedCards.asStateFlow()
+
+    init {
+        viewModelScope.launch { state.collect { if (it.stopped) reopenCards() } }
+    }
+
+    fun closeCard(card: HomeCard) {
+        // The cable has its own rule: plugged in again, it is a new question.
+        if (card == HomeCard.USB) dismissUsbOffer() else _closedCards.update { it + card.closes }
+    }
+
+    /** Relay came back to the front. */
+    fun cameBack() {
+        if (state.value.stopped) reopenCards()
+    }
+
+    private fun reopenCards() {
+        _closedCards.value = emptySet()
+        offer = UsbLink.Offer()
     }
 
     fun startWifiDirect() = SharingService.startWifiDirect(getApplication())
@@ -229,10 +254,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun dismissUpdate() {
-        _updateAvailable.value = null
-    }
-
     /** True while an update is being fetched, so the button cannot be tapped twice. */
     private val _updating = MutableStateFlow(false)
     val updating: StateFlow<Boolean> = _updating
@@ -285,7 +306,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cable: StateFlow<UsbLink.Cable> = _cable.asStateFlow()
 
     /** Applies the dismissal rule; see [UsbLink.Offer]. */
-    private val offer = UsbLink.Offer()
+    private var offer = UsbLink.Offer()
 
     /**
      * Polls the cable for as long as the screen is in front of someone.
@@ -318,7 +339,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * on a wall charger should not lose the feature on the day they actually
      * plug into their PC.
      */
-    fun dismissUsbOffer() {
+    private fun dismissUsbOffer() {
         offer.dismiss()
         _cable.value = UsbLink.Cable.Absent
     }
@@ -386,7 +407,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * reroute someone's traffic because they opened a section.
      *
      * Re-entrant calls are dropped rather than queued. The screen runs this on
-     * its own when Advanced opens with the field empty, and a recomposition
+     * its own when Expert opens with the field empty, and a recomposition
      * must not start a second scan on top of the first.
      */
     fun scanForProxy() {
@@ -438,8 +459,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ConnectionRepository.dispatch("dismiss") { ConnectionState.Idle }
         startSharing()
     }
-
-    fun dismissWarning(code: WarningCode) = ConnectionRepository.setWarning(code, active = false)
 
     fun setThemeMode(mode: String) {
         settings.themeMode = mode

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
@@ -52,6 +53,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -70,7 +74,6 @@ import java.security.SecureRandom
 class SharingService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val notification = SharingNotification(this)
     private val pairing = DirectPairingStrategy()
     private val settings by lazy { Settings(this) }
     private val endpointSettings by lazy { EndpointSettings(settings) }
@@ -178,7 +181,7 @@ class SharingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        notification.createChannel()
+        SharingNotification(this).createChannel()
         OwnHelper.sharing = sharing
         // The list of computers the person said "Always allow" to. The pairing
         // server consults it, so it must be loaded before the first request
@@ -199,13 +202,18 @@ class SharingService : Service() {
             // the bottleneck. A user reported 2.2 as slower than 2.0 at
             // transferring data; the widget push is what 2.2 added.
             var shown: String? = null
-            ConnectionRepository.state.collectLatest { state ->
-                val signature = notification.visibleSignature(state)
+            combine(
+                ConnectionRepository.state,
+                ConnectionRepository.telemetry.map { it.path }.distinctUntilChanged(),
+                AppLanguage.changes,
+            ) { state, path, language -> Triple(state, path, language) }.collectLatest { (state, path, language) ->
+                val notification = SharingNotification(this@SharingService)
+                val signature = notification.visibleSignature(state, path) + ":" + language
                 if (signature == shown) return@collectLatest
                 shown = signature
 
                 if (state !is ConnectionState.Idle) {
-                    notification.post(state)
+                    notification.post(state, path)
                 }
                 // The widget lives in the launcher's process and cannot watch a
                 // flow, so it has to be pushed. Idle is included deliberately:
@@ -254,6 +262,14 @@ class SharingService : Service() {
         // fails silently, off the main thread, on a service that is about to
         // enumerate interfaces and bind four sockets anyway.
         scope.launch { announceUpdateIfAny() }
+
+        scope.launch { VpnWatch.run(this@SharingService, settings) }
+    }
+
+    /** Also how Android 13 and later say that Relay's language changed. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguage.changed()
     }
 
     /**
@@ -330,7 +346,9 @@ class SharingService : Service() {
             0
         }
         ServiceCompat.startForeground(
-            this, SharingNotification.ID, notification.build(ConnectionRepository.state.value), type,
+            this, SharingNotification.ID,
+            SharingNotification(this).build(ConnectionRepository.state.value, ConnectionRepository.telemetry.value.path),
+            type,
         )
     }
 

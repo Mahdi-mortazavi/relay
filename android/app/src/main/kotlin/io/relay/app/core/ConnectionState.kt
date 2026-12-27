@@ -7,6 +7,12 @@ package io.relay.app.core
 sealed interface ConnectionState {
     val stateName: String
 
+    /** A PC can come in now. */
+    val sharing: Boolean get() = this is Advertising || this is Connected
+
+    /** Nothing runs and nothing is starting. */
+    val stopped: Boolean get() = this is Idle || this is Error
+
     data object Idle : ConnectionState {
         override val stateName = "Idle"
     }

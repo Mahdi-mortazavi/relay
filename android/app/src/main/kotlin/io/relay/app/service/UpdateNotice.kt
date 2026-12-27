@@ -35,11 +35,12 @@ object UpdateNotice {
         runCatching {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
 
+            val words = AppLanguage.words(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
                     NotificationChannel(
                         CHANNEL_ID,
-                        context.getString(R.string.update_channel),
+                        words.getString(R.string.update_channel),
                         // LOW: it appears in the shade and never makes a sound.
                         // An update is worth knowing about, not worth being
                         // interrupted for.
@@ -67,8 +68,8 @@ object UpdateNotice {
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_shortcut_start)
-                .setContentTitle(context.getString(R.string.update_available, version))
-                .setContentText(context.getString(R.string.update_notice_body))
+                .setContentTitle(words.getString(R.string.update_available, version))
+                .setContentText(words.getString(R.string.update_notice_body))
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setAutoCancel(true)
                 .setContentIntent(pending)

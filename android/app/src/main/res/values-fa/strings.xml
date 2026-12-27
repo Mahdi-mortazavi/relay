@@ -7,84 +7,83 @@
     <string name="action_stop">توقف</string>
     <string name="status_idle">اشتراک‌گذاری خاموش است</string>
     <string name="status_preparing">در حال شروع…</string>
-    <string name="status_waiting">در انتظار رایانه شما…</string>
+    <string name="status_waiting">در انتظار رایانهٔ شما</string>
     <string name="qr_content_description">کد QR جفت‌سازی</string>
-    <string name="or_type_code">یا این کد را در رایانه وارد کنید</string>
-    <string name="code_unavailable">کد دستی در این شبکه نیست — کیو‌آر را اسکن کنید</string>
+    <string name="or_type_code">یا این کد را در رایانه بنویسید</string>
+    <string name="code_unavailable">روی این شبکه کدی برای نوشتن نیست. کد QR را اسکن کنید.</string>
     <string name="traffic_gb">%1$s گیگابایت</string>
     <string name="traffic_mb">%1$s مگابایت</string>
     <string name="traffic_kb">%1$s کیلوبایت</string>
     <string name="traffic_b">%1$s بایت</string>
-    <string name="status_reconnecting">در حال اتصال مجدد…</string>
+    <string name="status_reconnecting">در حال اتصال دوباره…</string>
 
     <!-- Transport modes -->
-    <string name="mode_full_desc">هر چیزی که گوشی به آن دسترسی دارد به اشتراک گذاشته می‌شود — مرور، تماس تصویری و بازی.</string>
-    <string name="mode_full_unavailable">این نسخه بخش تونل را ندارد و نمی‌تواند چیزی به اشتراک بگذارد. رله را دوباره از صفحهٔ انتشارها نصب کنید.</string>
+    <string name="mode_full_desc">رایانهٔ شما را از راه این گوشی آنلاین می‌کند: وب، تماس و بازی.</string>
+    <string name="mode_full_unavailable">این نسخهٔ رله بخش اشتراک‌گذاری را ندارد. رله را دوباره از صفحهٔ انتشارها نصب کنید.</string>
 
     <!-- Warnings (non-blocking banners) -->
-    <string name="warning_lockdown_title">«Block connections without VPN» روشن است</string>
-    <string name="warning_lockdown_body">این گزینه نمی‌گذارد رایانه از راه وای‌فای یا هات‌اسپات به رله برسد.\n۱. گزینه روشن بماند: رایانه را با کابل USB وصل کنید و USB debugging را روشن کنید، یا Shizuku را در بخش «پیشرفته» روشن کنید. رایانه همچنان VPN شما را می‌گیرد.\n۲. یا تنظیمات VPN را باز کنید، روی ⚙ کنار نام برنامهٔ VPN بزنید و آن را خاموش کنید. بعضی VPNها باز هم جلوی رایانه را می‌گیرند، پس دسترسی LAN را هم در برنامهٔ VPN روشن کنید.</string>
-    <string name="warning_lockdown_action">تنظیمات VPN</string>
-    <string name="warning_no_reply_title">کامپیوترتان جوابی نمی‌گیرد</string>
-    <string name="warning_no_reply_body">یک کامپیوتر تنظیمات رله را گرفت، ولی هیچ پاسخی از این گوشی بیرون نرفت — یک وی‌پی‌ان روی گوشی پاسخ‌ها را می‌گیرد.\n۱. بهترین راه: در برنامهٔ وی‌پی‌ان «دسترسی شبکهٔ محلی» (LAN access) را روشن کنید. کامپیوتر وی‌پی‌ان را نگه می‌دارد.\n۲. یا کامپیوتر را با کابل USB وصل کنید و USB debugging را روشن کنید، یا Shizuku را در بخش «پیشرفته» روشن کنید. کامپیوتر وی‌پی‌ان را نگه می‌دارد.\n۳. در غیر این صورت: رله را در فهرست هر-برنامهٔ وی‌پی‌ان مستثنا کنید یا برنامه را روی حالت فقط-پروکسی بگذارید، بعد وی‌پی‌ان را خاموش و روشن کنید. رله پروکسی محلی وی‌پی‌ان را خودش پیدا می‌کند، پس کامپیوتر همچنان وی‌پی‌ان را می‌گیرد.</string>
-    <string name="warning_no_vpn_title">هیچ VPN فعالی نیست</string>
-    <string name="warning_no_vpn_body">در حال اشتراک اتصال معمولی خود هستید. اگر می‌خواستید VPN را به‌اشتراک بگذارید، ابتدا آن را روشن کنید.</string>
+    <string name="warning_lockdown_title">تنظیم VPN جلوی رایانه را گرفته است</string>
+    <string name="warning_lockdown_body">گزینهٔ «Block connections without VPN» در اندروید روشن است و رایانه از راه وای‌فای یا هات‌اسپات به این گوشی نمی‌رسد. رله راه‌های حل آن را نشانتان می‌دهد.</string>
+    <string name="warning_lockdown_action">بازکردن تنظیمات VPN</string>
+    <string name="warning_no_reply_title">رایانهٔ شما جوابی نمی‌گیرد</string>
+    <string name="warning_no_reply_body">یک رایانه خواست وصل شود و از این گوشی جوابی نگرفت. اگر VPN روشن است، به‌احتمال زیاد علت همان است.</string>
+    <string name="warning_no_vpn_title">هیچ VPNی روشن نیست</string>
+    <string name="warning_no_vpn_body">اتصال معمولی گوشی را به اشتراک می‌گذارید. اشکالی ندارد، مگر این‌که می‌خواستید VPN را به اشتراک بگذارید.</string>
 
     <!-- Advanced -->
-    <string name="advanced">پیشرفته</string>
     <string name="advanced_version">نسخه</string>
-    <string name="advanced_ip">نشانی گوشی</string>
+    <string name="advanced_ip">نشانی این گوشی</string>
     <string name="advanced_theme">ظاهر</string>
-    <string name="theme_system">سیستم</string>
+    <string name="theme_system">مثل گوشی</string>
     <string name="theme_dark">تیره</string>
     <string name="theme_light">روشن</string>
-    <string name="advanced_upstream">ترافیک کامپیوتر از کجا برود</string>
-    <string name="advanced_upstream_hint">رله همیشه از این پروکسی استفاده می‌کند و به راه دیگری برنمی‌گردد. برای حالت خودکار خالی بگذارید.</string>
+    <string name="advanced_upstream">رایانه از چه راهی به اینترنت می‌رسد</string>
+    <string name="advanced_upstream_hint">برای برنامهٔ VPNی که پروکسی محلی دارد. رله فقط از همین استفاده می‌کند، حتی اگر از کار بیفتد. برای حالت خودکار خالی بگذارید.</string>
     <string name="advanced_upstream_placeholder">127.0.0.1:10808</string>
-    <string name="advanced_upstream_invalid">باید یک پورت باشد، یا یک نشانی و یک پورت — مثل 127.0.0.1:10808 یا :10808.</string>
-    <string name="advanced_upstream_looking">دنبال پروکسیِ وی‌پی‌ان روی این گوشی…</string>
-    <string name="advanced_upstream_found">یکی روی %1$s پیدا شد — برای استفاده لمس کنید.</string>
+    <string name="advanced_upstream_invalid">یک نشانی و پورت بنویسید، مثل ⁦127.0.0.1:10808⁩، یا فقط ⁦:10808⁩.</string>
+    <string name="advanced_upstream_looking">در جست‌وجوی پروکسی VPN روی این گوشی…</string>
+    <string name="advanced_upstream_found">یکی روی %1$s پیدا شد. برای استفاده بزنید.</string>
     <string name="advanced_upstream_found_action">استفاده از پروکسی‌ای که پیدا شد</string>
-    <string name="advanced_upstream_none">هیچ پروکسی‌ای روی این گوشی جواب نداد. پورت را از تنظیمات خودِ برنامهٔ وی‌پی‌ان بخوانید و بالا بنویسید. برای جست‌وجوی دوباره لمس کنید.</string>
+    <string name="advanced_upstream_none">هیچ پروکسی‌ای روی این گوشی جواب نداد. پورت در تنظیمات برنامهٔ VPN نوشته شده است. برای جست‌وجوی دوباره بزنید.</string>
     <string name="advanced_upstream_again">جست‌وجوی دوبارهٔ پروکسی</string>
     <string name="advanced_route_auto">خودکار</string>
-    <string name="advanced_route_phone">فقط مسیر همین گوشی</string>
-    <string name="advanced_route_now_proxy">الان: از پروکسی وی‌پی‌ان روی %1$s</string>
-    <string name="advanced_route_now_vpn">الان: از وی‌پی‌انِ همین گوشی</string>
-    <string name="advanced_route_now_bare">الان: اتصال خودِ این گوشی — هیچ وی‌پی‌انی به رله نمی‌رسد و هیچ پروکسی وی‌پی‌انی جواب نداد</string>
-    <string name="advanced_route_now_phone">الان: مسیر خودِ این گوشی</string>
-    <string name="advanced_upstream_found_auto">یک پروکسی وی‌پی‌ان روی %1$s پیدا شد — رله هر وقت کامپیوتر لازم داشته باشد خودش از آن استفاده می‌کند.</string>
-    <string name="advanced_logs">گزارش فعالیت (روی همین دستگاه می‌ماند)</string>
+    <string name="advanced_route_phone">مسیر خود گوشی</string>
+    <string name="advanced_route_now_proxy">الان: از پروکسی %1$s</string>
+    <string name="advanced_route_now_vpn">الان: از VPN همین گوشی</string>
+    <string name="advanced_route_now_bare">الان: اتصال معمولی گوشی، بدون VPN</string>
+    <string name="advanced_route_now_phone">الان: مسیر خود گوشی</string>
+    <string name="advanced_upstream_found_auto">یک پروکسی VPN روی %1$s پیدا شد. حالت خودکار هر وقت رایانه لازم داشته باشد از آن استفاده می‌کند.</string>
+    <string name="advanced_logs">گزارش فعالیت</string>
     <string name="advanced_logs_clear">پاک‌کردن</string>
     <string name="advanced_logs_empty">هنوز فعالیتی نیست</string>
 
     <!-- Errors (codes: docs/errors.md) -->
-    <string name="error_hotspot_off_title">وای‌فای یا هات‌اسپات نیست</string>
-    <string name="error_hotspot_off_body">گوشی را به وای‌فای وصل کنید، هات‌اسپات را روشن کنید، یا کابل USB را بزنید و اشتراک اینترنت با USB را روشن کنید، سپس دوباره تلاش کنید.</string>
+    <string name="error_hotspot_off_title">این گوشی روی هیچ شبکه‌ای نیست</string>
+    <string name="error_hotspot_off_body">به وای‌فای وصل شوید یا هات‌اسپات گوشی را روشن کنید. اگر کابل دارید، اشتراک اینترنت با USB را روشن کنید.</string>
     <string name="error_link_negotiating_title">کابل هنوز در حال اتصال است</string>
-    <string name="error_link_negotiating_body">یک اتصال دارد بالا می‌آید ولی هنوز نشانی نگرفته — اشتراک اینترنت با USB چند ثانیه طول می‌کشد. کمی صبر کنید و «تلاش دوباره» را بزنید.</string>
-    <string name="error_only_mobile_data_title">فقط دیتای همراه در دسترس است</string>
-    <string name="error_only_mobile_data_body">کامپیوترتان از راه دیتای همراه به گوشی نمی‌رسد. گوشی را به وای‌فای وصل کنید، هات‌اسپات را روشن کنید، یا کابل را بزنید و اشتراک اینترنت با USB را روشن کنید.</string>
-    <string name="error_only_vpn_title">فقط وی‌پی‌ان وصل است</string>
-    <string name="error_only_vpn_body">تنها شبکه‌ای که نشانی دارد، خودِ تونل وی‌پی‌ان است و کامپیوترتان از آن راه به گوشی نمی‌رسد. گوشی را به وای‌فای وصل کنید، هات‌اسپات را روشن کنید، یا کابل را بزنید — وی‌پی‌ان‌تان روشن می‌ماند و رله همان را به اشتراک می‌گذارد.</string>
-    <string name="error_port_in_use_title">پورت‌ها در اشغال‌اند</string>
-    <string name="error_port_in_use_body">برنامه دیگری از پورت‌های موردنیاز رله استفاده می‌کند. آن را ببندید و دوباره تلاش کنید.</string>
-    <string name="error_service_failed_title">اندروید سرویس اشتراک‌گذاری را متوقف کرد</string>
-    <string name="error_service_failed_body">معمولاً به‌خاطر بهینه‌سازی باتری است، یا بسته‌شدن رله از فهرست برنامه‌های اخیر. از بنر صفحهٔ اصلی به رله اجازه دهید بهینه‌سازی باتری را نادیده بگیرد، بعد دوباره اشتراک‌گذاری را شروع کنید.</string>
+    <string name="error_link_negotiating_body">اشتراک اینترنت با USB چند ثانیه طول می‌کشد. کمی صبر کنید و دوباره تلاش کنید.</string>
+    <string name="error_only_mobile_data_title">رایانه راهی به این گوشی ندارد</string>
+    <string name="error_only_mobile_data_body">گوشی فقط دیتای همراه دارد. هات‌اسپات را روشن کنید، به وای‌فای وصل شوید، یا کابل را بزنید و اشتراک اینترنت با USB را روشن کنید.</string>
+    <string name="error_only_vpn_title">رایانه راهی به این گوشی ندارد</string>
+    <string name="error_only_vpn_body">فقط VPN وصل است. هات‌اسپات گوشی را روشن کنید، به وای‌فای وصل شوید، یا کابل را بزنید. VPN می‌تواند روشن بماند.</string>
+    <string name="error_port_in_use_title">برنامهٔ دیگری سر راه است</string>
+    <string name="error_port_in_use_body">پورتی را گرفته که رله لازم دارد. برنامه‌های دیگرِ اشتراک‌گذاری، VPN یا پروکسی را ببندید و دوباره تلاش کنید.</string>
+    <string name="error_service_failed_title">اندروید رله را متوقف کرد</string>
+    <string name="error_service_failed_body">معمولاً علت، صرفه‌جویی در باتری یا بستن رله از فهرست برنامه‌های اخیر است. در تنظیمات، بخش «عمومی»، اجازه دهید رله با صفحهٔ خاموش هم کار کند، بعد دوباره شروع کنید.</string>
     <string name="error_hotspot_lost_title">شبکه قطع شد</string>
-    <string name="error_hotspot_lost_body">وای‌فای، هات‌اسپات یا اتصال USB که گوشی رویش اشتراک می‌گذاشت قطع شد و برنگشت. بررسی‌اش کنید و دوباره اشتراک‌گذاری را شروع کنید.</string>
-    <string name="error_wg_start_title">تونل شروع نشد</string>
-    <string name="error_wg_start_body">نقطهٔ پایانی WireGuard رله روی این گوشی شروع نشد — معمولاً چون برنامهٔ دیگری پورت موردنیاز را گرفته. دوباره اشتراک‌گذاری را شروع کنید؛ اگر باز هم نشد، برنامه‌های وی‌پی‌ان یا پروکسی دیگر را ببندید و یک بار دیگر امتحان کنید.</string>
+    <string name="error_hotspot_lost_body">وای‌فای، هات‌اسپات یا کابلی که گوشی روی آن اشتراک می‌گذاشت دیگر نیست. آن را بررسی کنید و دوباره شروع کنید.</string>
+    <string name="error_wg_start_title">اشتراک‌گذاری شروع نشد</string>
+    <string name="error_wg_start_body">شاید برنامهٔ دیگری پورت موردنیاز رله را گرفته باشد. دوباره تلاش کنید. اگر باز هم نشد، برنامه‌های VPN یا پروکسی دیگر را ببندید.</string>
     <string name="action_retry">تلاش دوباره</string>
     <string name="action_dismiss">بستن</string>
 
     <!-- Battery exemption onboarding (ADR-0003) -->
-    <string name="battery_banner_title">اشتراک‌گذاری را زنده نگه دارید</string>
-    <string name="battery_banner_body">به رله اجازه دهید بهینه‌سازی باتری را نادیده بگیرد تا با خاموش‌شدن صفحه، اشتراک‌گذاری قطع نشود.</string>
+    <string name="battery_banner_title">اشتراک‌گذاری با صفحهٔ خاموش هم بماند</string>
+    <string name="battery_banner_body">اندروید ممکن است برای صرفه‌جویی در باتری رله را ببندد. اجازه دهید روشن بماند.</string>
     <string name="battery_banner_allow">اجازه دادن</string>
 
-    <string name="usb_offer_title">کابل به کامپیوتر وصل است؟</string>
-    <string name="usb_offer_body">اشتراک اینترنت با USB را روشن کنید — اتصالی پایدار که باتری مصرف نمی‌کند و به وای‌فای نیاز ندارد.</string>
+    <string name="usb_offer_title">این گوشی به رایانه وصل است؟</string>
+    <string name="usb_offer_body">اشتراک اینترنت با USB را روشن کنید تا رایانه بدون وای‌فای و از راه کابل وصل شود.</string>
     <string name="usb_offer_action">روشن کردن</string>
     <string name="usb_offer_dismiss">الان نه</string>
     <string name="usb_carrying">از طریق USB</string>
@@ -92,152 +91,147 @@
     <!-- Foreground-service notification -->
     <string name="notification_channel">وضعیت اشتراک‌گذاری</string>
     <string name="notification_starting">در حال شروع…</string>
-    <string name="notification_waiting">اشتراک‌گذاری روشن است — در انتظار رایانه شما</string>
+    <string name="notification_waiting">اشتراک‌گذاری روشن است. در انتظار رایانهٔ شما</string>
     <plurals name="notification_connected">
-        <item quantity="one">در حال اشتراک با کامپیوتر شما</item>
-        <item quantity="other">در حال اشتراک با کامپیوتر شما</item>
+        <item quantity="one">رایانهٔ شما از راه این گوشی آنلاین است</item>
+        <item quantity="other">رایانهٔ شما از راه این گوشی آنلاین است</item>
     </plurals>
-    <string name="notification_error">اشتراک‌گذاری متوقف شد — برای جزئیات، رله را باز کنید</string>
-    <string name="notification_reconnecting">در حال اتصال مجدد…</string>
-    <string name="short_code_label">این را در رایانه وارد کنید</string>
-    <string name="short_code_hint">«رله» را روی رایانه باز کنید و این دو رقم را وارد کنید.</string>
-    <string name="or_scan_qr">یا کیو‌آر را اسکن کنید</string>
+    <string name="notification_error">اشتراک‌گذاری متوقف شد. برای دیدن علت بزنید.</string>
+    <string name="notification_reconnecting">در حال اتصال دوباره…</string>
+    <string name="short_code_label">این را در رایانه بنویسید</string>
+    <string name="short_code_hint">رله را روی رایانه باز کنید و این دو رقم را بنویسید.</string>
+    <string name="or_scan_qr">یا کد QR را اسکن کنید</string>
     <string name="approve_title">به این رایانه اجازه می‌دهید؟</string>
-    <string name="approve_body">%1$s می‌خواهد از اتصال شما استفاده کند.</string>
-    <string name="approve_allow">اجازه بده</string>
-    <string name="approve_deny">رد کن</string>
+    <string name="approve_body">‏%1$s می‌خواهد از اینترنت این گوشی استفاده کند.</string>
+    <string name="approve_allow">اجازه دادن</string>
+    <string name="approve_deny">رد کردن</string>
     <string name="advanced_logs_share">ارسال گزارش</string>
     <string name="update_available">نسخهٔ %1$s موجود است</string>
     <string name="update_get">دریافت</string>
-    <string name="update_manual_note">اندروید همیشه قبل از نصب می‌پرسد.</string>
+    <string name="update_manual_note">اندروید پیش از نصب از شما می‌پرسد.</string>
 
     <!-- نگه‌داشتن آیکون برنامه -->
     <string name="shortcut_start_short">شروع اشتراک‌گذاری</string>
-    <string name="shortcut_start_long">اشتراک‌گذاری اتصال این گوشی را شروع کن</string>
+    <string name="shortcut_start_long">اشتراک‌گذاری اینترنت این گوشی</string>
 
     <!-- کاشی تنظیمات سریع -->
     <string name="tile_idle">اشتراک‌گذاری خاموش</string>
     <string name="tile_starting">در حال شروع…</string>
-    <string name="tile_waiting">در انتظار رایانه شما</string>
+    <string name="tile_waiting">در انتظار رایانهٔ شما</string>
     <string name="tile_code">کد %1$s</string>
     <string name="tile_error">برای تلاش دوباره بزنید</string>
     <plurals name="tile_connected">
-        <item quantity="one">در حال اشتراک با کامپیوتر شما</item>
-        <item quantity="other">در حال اشتراک با کامپیوتر شما</item>
+        <item quantity="one">رایانه آنلاین است</item>
+        <item quantity="other">رایانه آنلاین است</item>
     </plurals>
 
     <!-- ویجت صفحه اصلی -->
-    <string name="widget_description">وضعیت اشتراک‌گذاری و کدی که باید در رایانه وارد کنید.</string>
-    <string name="widget_tap_to_start">برای شروع بزنید</string>
+    <string name="widget_description">نشان می‌دهد اشتراک‌گذاری روشن است یا نه، و کدی را که باید در رایانه بنویسید.</string>
+    <string name="widget_tap_to_start">برای شروع اشتراک‌گذاری بزنید</string>
 
     <!-- اجرای اول -->
-    <string name="onboarding_title">رله را در دسترس نگه دار</string>
-    <string name="onboarding_body">دو مورد از این‌ها اشتراک‌گذاری را روشن نگه می‌دارند. بقیه میان‌بُرند — حالا یا هر وقت بعداً اضافه‌شان کن.</string>
+    <string name="onboarding_title">پیش از شروع</string>
+    <string name="onboarding_body">دو اجازه، اشتراک‌گذاری را روشن نگه می‌دارند. بقیه میان‌بُرند و می‌توانید حالا یا بعداً از تنظیمات اضافه‌شان کنید.</string>
     <string name="onboarding_done">تمام</string>
-    <string name="onboarding_skip">رد کن</string>
-    <string name="onboarding_notif_title">اجازه بده رله وضعیتش را نشان دهد</string>
-    <string name="onboarding_notif_body">اشتراک‌گذاری در یک اعلان اجرا می‌شود تا اندروید آن را زنده نگه دارد و بتوانی از هرجا متوقفش کنی.</string>
+    <string name="onboarding_skip">بعداً</string>
+    <string name="onboarding_notif_title">نمایش اعلان هنگام اشتراک‌گذاری</string>
+    <string name="onboarding_notif_body">رله را روشن نگه می‌دارد، پیش از اتصال هر رایانه از شما می‌پرسد و می‌توانید از هر جا متوقفش کنید.</string>
     <string name="onboarding_notif_action">اجازه دادن به اعلان‌ها</string>
-    <string name="onboarding_battery_title">اشتراک‌گذاری را زنده نگه دار</string>
-    <string name="onboarding_battery_body">بدون این، اندروید ممکن است با خاموش‌شدن صفحه اشتراک‌گذاری را قطع کند.</string>
+    <string name="onboarding_battery_title">اشتراک‌گذاری با صفحهٔ خاموش هم بماند</string>
+    <string name="onboarding_battery_body">بدون این، اندروید ممکن است برای صرفه‌جویی در باتری رله را ببندد.</string>
     <string name="onboarding_battery_action">اجازه دادن</string>
-    <string name="onboarding_tile_title">کاشی تنظیمات سریع را اضافه کن</string>
-    <string name="onboarding_tile_body">شروع و توقف اشتراک‌گذاری از بالای صفحه، بدون باز کردن چیزی.</string>
+    <string name="onboarding_tile_title">کاشی تنظیمات سریع</string>
+    <string name="onboarding_tile_body">شروع و توقف اشتراک‌گذاری از بالای صفحه.</string>
     <string name="onboarding_tile_action">افزودن کاشی</string>
-    <string name="onboarding_tile_manual">نوار بالا را پایین بکش، مداد یا + را بزن، بعد رله را به داخل بکش.</string>
-    <string name="onboarding_widget_title">ویجت صفحه اصلی را اضافه کن</string>
-    <string name="onboarding_widget_body">کدی که باید در رایانه وارد کنی را نشان می‌دهد، به‌اندازه‌ای بزرگ که از آن‌طرف میز خوانده شود.</string>
-    <string name="onboarding_widget_action">افزودن به صفحه اصلی</string>
-    <string name="onboarding_widget_manual">روی صفحه اصلی نگه دار، ویجت‌ها را انتخاب کن و رله را پیدا کن.</string>
-    <string name="onboarding_shortcut_title">آیکون رله را نگه دار</string>
-    <string name="onboarding_shortcut_body">«شروع اشتراک‌گذاری» همان‌جا هست — چیزی برای تنظیم نیست.</string>
+    <string name="onboarding_tile_manual">از بالای صفحه پایین بکشید، مداد یا + را بزنید و رله را به داخل بکشید.</string>
+    <string name="onboarding_widget_title">ویجت صفحهٔ اصلی</string>
+    <string name="onboarding_widget_body">کد رایانه را با رقم‌های درشت نشان می‌دهد.</string>
+    <string name="onboarding_widget_action">افزودن ویجت</string>
+    <string name="onboarding_widget_manual">روی صفحهٔ اصلی انگشت نگه دارید، «ویجت‌ها» را بزنید و رله را پیدا کنید.</string>
+    <string name="onboarding_shortcut_title">روی آیکون رله انگشت نگه دارید</string>
+    <string name="onboarding_shortcut_body">«شروع اشتراک‌گذاری» از قبل آنجاست.</string>
     <string name="update_channel">به‌روزرسانی‌ها</string>
     <string name="update_notice_body">برای باز کردن رله و نصب آن بزنید.</string>
     <string name="approval_channel">درخواست‌های اتصال</string>
-    <string name="approval_title">به این کامپیوتر اجازه می‌دهید؟</string>
-    <string name="approval_body">%1$s می‌خواهد از اینترنت شما استفاده کند.</string>
-    <string name="approval_allow">اجازه بده</string>
-    <string name="approval_deny">رد کن</string>
+    <string name="approval_title">به این رایانه اجازه می‌دهید؟</string>
+    <string name="approval_body">‏%1$s می‌خواهد از اینترنت این گوشی استفاده کند.</string>
+    <string name="approval_allow">اجازه دادن</string>
+    <string name="approval_deny">رد کردن</string>
 
     <!-- 2.11 UX pass (docs/ux-audit.md) -->
-    <string name="approve_body_named">%1$s (%2$s) می‌خواهد از اتصال شما استفاده کند.</string>
+    <string name="approve_body_named">‏%1$s (%2$s) می‌خواهد از اینترنت این گوشی استفاده کند.</string>
     <string name="status_word_idle">خاموش</string>
     <string name="status_word_starting">در حال شروع</string>
     <string name="status_word_waiting">در انتظار</string>
     <string name="status_word_connected">متصل</string>
     <string name="status_word_reconnecting">اتصال دوباره</string>
     <string name="status_word_error">مشکل</string>
-    <string name="connected_title">کامپیوترتان از طریق این گوشی آنلاین است</string>
+    <string name="connected_title">رایانهٔ شما از راه این گوشی آنلاین است</string>
     <string name="connected_down">دریافت</string>
     <string name="connected_up">ارسال</string>
     <string name="traffic_rate">%1$s در ثانیه</string>
     <string name="connected_totals">مجموع: %1$s دریافت · %2$s ارسال</string>
-    <string name="connected_show_code">نمایش کد جفت‌سازی</string>
-    <string name="connected_hide_code">پنهان کردن کد جفت‌سازی</string>
+    <string name="connected_show_code">اتصال یک رایانهٔ دیگر</string>
+    <string name="connected_hide_code">پنهان کردن کد</string>
     <string name="preparing_hint">در جست‌وجوی وای‌فای، هات‌اسپات یا اتصال USB…</string>
     <string name="error_action_network">باز کردن تنظیمات شبکه</string>
-    <string name="error_tried_link">رله اول حدود ۸ ثانیه منتظر یک شبکهٔ قابل‌استفاده ماند.</string>
-    <string name="error_tried_lost">رله پیش از توقف چند بار برای اتصال دوباره تلاش کرد.</string>
-    <string name="error_tried_tunnel">رله تلاش کرد تونلش را شروع کند و گوشی اجازه نداد.</string>
+    <string name="error_tried_link">رله اول حدود ۸ ثانیه منتظر شبکه ماند.</string>
+    <string name="error_tried_lost">رله پیش از توقف برای اتصال دوباره تلاش کرد.</string>
+    <string name="error_tried_tunnel">رله تلاش کرد شروع کند و گوشی اجازه نداد.</string>
     <string name="error_details">جزئیات فنی</string>
     <string name="error_details_code">کد: %1$s</string>
     <string name="onboarding_section_needed">لازم برای اشتراک‌گذاری</string>
-    <string name="onboarding_section_optional">میان‌بُرها — اختیاری</string>
-    <string name="advanced_section_connection">اتصال</string>
-    <string name="advanced_section_diagnostics">عیب‌یابی</string>
-    <string name="advanced_route_hint">حالت خودکار وی‌پی‌ان گوشی را از هر راهی که کار کند به اشتراک می‌گذارد و هر چند ثانیه دوباره بررسی می‌کند.</string>
-    <string name="advanced_upstream_manual">استفاده از یک پروکسی مشخص</string>
+    <string name="onboarding_section_optional">میان‌بُرها، اختیاری</string>
+    <string name="advanced_route_hint">حالت خودکار هر وقت رله به VPN گوشی برسد از آن استفاده می‌کند. دیگری را فقط وقتی انتخاب کنید که حالت خودکار راه اشتباه را برود.</string>
+    <string name="advanced_upstream_manual">همیشه از این پروکسی استفاده شود</string>
 
     <!-- Trusted computers (ADR-0012) -->
-    <string name="approve_always">همیشه اجازه بده</string>
-    <string name="approve_always_hint">رله دیگر درباره این رایانه نمی‌پرسد. بعداً می‌توانید آن را از بخش پیشرفته حذف کنید.</string>
-    <string name="advanced_section_trusted">رایانه‌های مورد اعتماد</string>
-    <string name="trusted_empty">هنوز هیچ‌کدام. وقتی رایانه‌ای درخواست اتصال می‌کند، «همیشه اجازه بده» را بزنید.</string>
-    <string name="trusted_hint">این رایانه‌ها بدون پرسش وصل می‌شوند. اگر یکی را حذف کنید، دوباره از آن پرسیده می‌شود.</string>
-    <string name="trusted_unnamed">رایانه بدون نام</string>
+    <string name="approve_always">اجازهٔ همیشگی</string>
+    <string name="approve_always_hint">رله دیگر دربارهٔ این رایانه نمی‌پرسد. می‌توانید آن را در تنظیمات، بخش «حریم خصوصی و محافظت» حذف کنید.</string>
+    <string name="trusted_empty">هنوز هیچ‌کدام. وقتی رایانه‌ای می‌خواهد وصل شود، «اجازهٔ همیشگی» را بزنید تا اضافه شود.</string>
+    <string name="trusted_hint">این رایانه‌ها بدون پرسش وصل می‌شوند. اگر یکی را حذف کنید، رله دوباره می‌پرسد.</string>
+    <string name="trusted_unnamed">رایانهٔ بدون نام</string>
     <string name="trusted_added">افزوده‌شده %1$s</string>
     <string name="trusted_used">آخرین استفاده %1$s</string>
     <string name="trusted_remove">حذف</string>
     <string name="trusted_remove_named">حذف %1$s از رایانه‌های مورد اعتماد</string>
     <string name="trusted_remove_all">حذف همه</string>
 
-    <!-- Multi-peer, fallback transports, pre-flight VPN & power-user controls -->
-    <string name="connected_devices_count">%1$d دستگاه متصل</string>
-    <string name="connected_quota_used">سهمیه: %1$s / %2$s</string>
-    <string name="connected_quota_exceeded">سهمیهٔ جلسه پر شد و رله دیگر ترافیکی عبور نمی‌دهد</string>
-    <string name="monitor_toggle_show">نمایشگر زندهٔ اتصال‌ها</string>
-    <string name="monitor_toggle_hide">پنهان‌کردن نمایشگر زنده</string>
-    <string name="monitor_peers_heading">دستگاه‌های متصل</string>
-    <string name="monitor_flows_heading">جریان‌های فعال (%1$d)</string>
-    <string name="monitor_empty">در حال حاضر جریان فعالی نیست.</string>
-    <string name="preflight_vpn_blocks_title">VPN جلوی رایانه را گرفته است</string>
-    <string name="preflight_vpn_blocks_body">تا وقتی VPN این‌طور روشن است، رایانه روی وای‌فای و هات‌اسپات به این گوشی نمی‌رسد. یکی از این کارها را بکنید. رایانه همچنان از VPN استفاده می‌کند:\n۱. در برنامهٔ VPN «دسترسی شبکهٔ محلی» یا «LAN access» را روشن کنید. اگر در تنظیمات VPN گزینهٔ «Block connections without VPN» روشن است، آن را هم خاموش کنید.\n۲. کابل USB را وصل کنید و USB debugging را روشن کنید.\n۳. Shizuku را در بخش «پیشرفته» روشن کنید و اشتراک‌گذاری را دوباره شروع کنید.</string>
-    <string name="preflight_outside_vpn_body">VPN روشن است، ولی رله بیرون از آن است و هیچ پروکسی VPN روی این گوشی جواب نداد. رایانه اتصال معمولی گوشی را می‌گیرد. پروکسی محلی را در برنامهٔ VPN روشن کنید، یا بگذارید VPN رله را هم پوشش دهد و دسترسی LAN آن را روشن کنید.</string>
-    <string name="transport_adb_button">کابل USB</string>
-    <string name="transport_wifi_direct_button">Wi-Fi Direct</string>
-    <string name="adb_bridge_hint">وقتی VPN جلوی رایانه را می‌گیرد هم کار می‌کند. USB debugging روی این گوشی و adb روی رایانه لازم است. فقط تا وقتی کابل وصل است باز می‌ماند و رله باز هم پیش از راه دادن رایانه از شما می‌پرسد.</string>
+    <!-- Multi-peer, fallback transports, pre-flight VPN & expert controls -->
+    <string name="connected_devices_count">رایانه‌های وصل: %1$d</string>
+    <string name="connected_quota_used">سقف مصرف: %1$s از %2$s مصرف شده</string>
+    <string name="connected_quota_exceeded">مصرف به سقف رسید و رایانه آفلاین است. سقف را در تنظیمات بالا ببرید، یا اشتراک‌گذاری را متوقف و دوباره شروع کنید.</string>
+    <string name="monitor_toggle_show">جزئیات اتصال‌ها</string>
+    <string name="monitor_peers_heading">رایانه‌های وصل</string>
+    <string name="monitor_flows_heading">اتصال‌های باز (%1$d)</string>
+    <string name="monitor_empty">الان اتصال بازی نیست.</string>
+    <string name="preflight_vpn_blocks_title">برنامهٔ VPN جلوی رایانه را گرفته است</string>
+    <string name="preflight_vpn_blocks_body">تا وقتی VPN این‌طور روشن است، رایانه از راه وای‌فای یا هات‌اسپات به این گوشی نمی‌رسد. رله راه‌های حل آن را نشانتان می‌دهد و رایانه همچنان از VPN استفاده می‌کند.</string>
+    <string name="preflight_outside_vpn_body">‏VPN روشن است، ولی رله را پوشش نمی‌دهد. رایانه از اتصال معمولی گوشی استفاده می‌کند.</string>
+    <string name="transport_adb_button">اشتراک‌گذاری فقط با کابل USB</string>
+    <string name="transport_wifi_direct_button">اشتراک‌گذاری با Wi‑Fi Direct</string>
+    <string name="adb_bridge_hint">برای وقتی که وای‌فای کار نمی‌کند یا VPN سر راه است. «اشکال‌زدایی USB» (USB debugging) روی این گوشی و adb، ابزار رایگان گوگل، روی رایانه لازم است. رله باز هم پیش از راه‌دادن رایانه می‌پرسد.</string>
     <string name="adb_bridge_toggle">اتصال رایانه با کابل USB</string>
-    <string name="path_helper">دستیار رله رایانه را از سد VPN رد می‌کند. به کابل USB نیازی ندارد.</string>
-    <string name="path_network_or_cable">شاید VPN جلوی رایانه را روی وای‌فای بگیرد. در آن صورت کابل USB آماده است.</string>
-    <string name="path_vpn_may_block">اگر رایانه وصل نشد، احتمالاً VPN جلویش را گرفته است. در برنامهٔ VPN گزینهٔ «LAN access» را روشن کنید، کابل USB را با USB debugging روشن وصل کنید، یا Shizuku را در بخش «پیشرفته» روشن کنید.</string>
-    <string name="path_cable">VPN جلوی رایانه را روی وای‌فای و هات‌اسپات می‌گیرد. کابل USB آماده است.</string>
+    <string name="path_helper">رایانه با وجود VPN هم می‌تواند وصل شود.</string>
+    <string name="path_network_or_cable">اگر VPN جلوی رایانه را روی وای‌فای بگیرد، کابل USB آماده است.</string>
+    <string name="path_vpn_may_block">رایانه وصل نمی‌شود؟ احتمالاً VPN جلویش را گرفته است.</string>
+    <string name="path_cable">‏VPN جلوی رایانه را روی وای‌فای می‌گیرد، ولی کابل USB کار می‌کند. روی رایانه «اتصال با کابل USB» را بزنید.</string>
     <string name="path_cable_only">اشتراک‌گذاری فقط از راه کابل USB است. روی رایانه «اتصال با کابل USB» را بزنید.</string>
-    <string name="path_cable_missing">در انتظار کابل USB. گوشی را به رایانه وصل کنید و USB debugging را در Developer options روشن کنید.</string>
+    <string name="path_cable_missing">گوشی را به رایانه وصل کنید. «اشکال‌زدایی USB» (USB debugging) باید در گزینه‌های برنامه‌نویسان اندروید روشن باشد.</string>
     <string name="approve_from_cable">کابل USB، یا برنامه‌ای روی همین گوشی</string>
     <string name="helper_ask_title">رایانه از سد VPN رد شود؟</string>
     <string name="helper_ask_a_pc">یک رایانه</string>
-    <string name="helper_ask_body">به نظر می‌رسد VPN جلوی %1$s را گرفته است. رایانه می‌تواند از راه همین کابل USB، دستیار رله را روی گوشی روشن کند. دستیار فقط اتصال رایانه را جابه‌جا می‌کند. وقتی روشن شد می‌توانید کابل را جدا کنید. رله این را فقط یک بار می‌پرسد و می‌توانید پاسختان را در بخش «پیشرفته» عوض کنید.</string>
-    <string name="own_helper_toggle">رایانه دستیار رله را با کابل USB روشن کند</string>
-    <string name="own_helper_hint">برای وقتی که VPN جلوی رایانه را می‌گیرد. بعد از هر بار روشن‌شدن گوشی، یک بار آن را با USB debugging روشن به رایانه وصل کنید و اتصال را بزنید. بعد می‌توانید کابل را جدا کنید. اگر با جداکردن کابل اتصال قطع شد، حالت USB گوشی را روی «No data transfer» (بدون انتقال داده) بگذارید و یک بار دیگر وصلش کنید.</string>
-    <string name="own_helper_active">در حال استفاده: دستیار رله اتصال رایانهٔ شما را جابه‌جا می‌کند. می‌توانید کابل را جدا کنید.</string>
-    <string name="phone_start_title">دستیار رله</string>
-    <string name="phone_start_button">روی همین گوشی روشن کن</string>
-    <string name="phone_start_hint">بدون کابل هم می‌شود: دستیار را از خود گوشی روشن کنید. این راه هنگام روشن‌شدن به یک شبکهٔ وای‌فای نیاز دارد، ولی راه کابل USB به وای‌فای نیاز ندارد. بعد از هر بار روشن‌شدن گوشی، دوباره همین دکمه را بزنید و «اشکال‌زدایی بی‌سیم» (Wireless debugging) را روشن کنید. اندروید معمولاً دوباره کد نمی‌خواهد.</string>
+    <string name="helper_ask_body">به نظر می‌رسد VPN جلوی %1$s را گرفته است. اگر اجازه دهید، رایانه از راه کابل دستیار رله را روی این گوشی روشن می‌کند. دستیار فقط اتصال رایانه را از VPN رد می‌کند. می‌توانید پاسختان را در تنظیمات، بخش «رفع مشکل VPN» عوض کنید.</string>
+    <string name="own_helper_toggle">رایانه بتواند دستیار رله را روشن کند</string>
+    <string name="own_helper_hint">دستیار بخش کوچکی از رله است که کنار VPN کار می‌کند و فقط اتصال رایانه را از VPN رد می‌کند. اگر با جداکردن کابل اتصال قطع شد، USB گوشی را روی «No data transfer» (بدون انتقال داده) بگذارید و یک بار دیگر وصلش کنید.</string>
+    <string name="own_helper_active">رایانهٔ شما از راه دستیار رله وصل است.</string>
+    <string name="phone_start_button">روشن‌کردن روی همین گوشی</string>
+    <string name="phone_start_hint">رله قدم‌به‌قدم راهنمایی می‌کند. هنگام روشن‌شدن به وای‌فای نیاز دارد، ولی راه کابل نیاز ندارد. هر بار که گوشی خاموش و دوباره روشن شد، دوباره همین را بزنید و «اشکال‌زدایی بی‌سیم» (Wireless debugging) را روشن کنید. اندروید معمولاً دوباره کد نمی‌خواهد.</string>
     <string name="phone_start_open_settings">بازکردن تنظیمات اندروید</string>
-    <string name="phone_start_forget">فراموش‌کردن جفت‌شدن با این گوشی</string>
-    <string name="phone_start_notifications">اعلان‌های رله را مجاز کنید و بعد شروع کنید. کد اندروید را در اعلان می‌نویسید.</string>
+    <string name="phone_start_forget">پاک‌کردن کلید اشکال‌زدایی بی‌سیم</string>
+    <string name="phone_start_notifications">اول اعلان‌های رله را مجاز کنید. کد اندروید را در اعلان می‌نویسید.</string>
     <string name="phone_start_developer">گزینه‌های برنامه‌نویسان (Developer options) را روشن کنید: در «دربارهٔ تلفن» هفت بار روی «شمارهٔ ساخت» (Build number) بزنید.</string>
-    <string name="phone_start_wifi">گوشی را به یک شبکهٔ وای‌فای وصل کنید. اندروید برای «اشکال‌زدایی بی‌سیم» (Wireless debugging) به آن نیاز دارد و هات‌اسپات خود گوشی حساب نیست. اگر وای‌فای ندارید، از کابل USB استفاده کنید.</string>
+    <string name="phone_start_wifi">گوشی را به یک شبکهٔ وای‌فای وصل کنید. هات‌اسپات خود گوشی حساب نیست. وای‌فای ندارید؟ از کابل USB استفاده کنید.</string>
     <string name="phone_start_switches">در گزینه‌های برنامه‌نویسان، اول «اشکال‌زدایی USB» (USB debugging) و بعد «اشکال‌زدایی بی‌سیم» (Wireless debugging) را روشن کنید. اگر هر دو روشن است، «اشکال‌زدایی بی‌سیم» (Wireless debugging) را خاموش و دوباره روشن کنید.</string>
     <string name="phone_start_pair">وارد «اشکال‌زدایی بی‌سیم» (Wireless debugging) شوید و «جفت کردن دستگاه با کد» (Pair device with pairing code) را بزنید. بگذارید کد روی صفحه بماند و آن را در اعلان رله بنویسید.</string>
     <string name="phone_start_code">کد شش‌رقمی را همین‌جا بنویسید. صفحه‌ای را که کد در آن است نبندید.</string>
@@ -248,33 +242,145 @@
     <string name="phone_start_type_code">نوشتن کد</string>
     <string name="phone_start_code_label">کد شش‌رقمی</string>
     <string name="phone_start_cancel">لغو</string>
-    <string name="lan_helper_toggle">استفاده از Shizuku وقتی VPN جلوی رایانه را می‌گیرد</string>
-    <string name="lan_helper_hint">بعضی VPNها بسته‌های رایانه را پیش از رسیدن به رله دور می‌ریزند. اگر Shizuku (یا Shevery) روشن باشد، بخش کوچکی از رله می‌تواند آن‌ها را به‌جایش بگیرد. این بخش فقط اتصال رایانه را جابه‌جا می‌کند و VPN شما را تغییر نمی‌دهد.</string>
-    <string name="lan_helper_not_running">Shizuku (یا Shevery) روشن نیست. آن را روشن کنید و اشتراک‌گذاری را دوباره شروع کنید.</string>
-    <string name="lan_helper_root">Shizuku با دسترسی root اجرا شده است. رله فقط وقتی از آن استفاده می‌کند که با adb یا اشکال‌زدایی بی‌سیم روشن شده باشد.</string>
+    <string name="lan_helper_toggle">استفاده از Shizuku</string>
+    <string name="lan_helper_hint">برای کسانی که از قبل Shizuku یا Shevery دارند. همان کار دستیار رله را می‌کند و VPN شما را تغییر نمی‌دهد.</string>
+    <string name="lan_helper_not_running">برنامهٔ Shizuku (یا Shevery) روشن نیست. آن را روشن کنید و اشتراک‌گذاری را دوباره شروع کنید.</string>
+    <string name="lan_helper_root">برنامهٔ Shizuku با دسترسی root روشن شده و رله از آن استفاده نمی‌کند. آن را با adb یا اشکال‌زدایی بی‌سیم روشن کنید.</string>
     <string name="lan_helper_needs_permission">رله هنوز اجازه ندارد. در Shizuku به آن اجازه دهید، یا این گزینه را خاموش و روشن کنید تا دوباره پرسیده شود.</string>
     <string name="lan_helper_ready">آماده است. رله از شروع بعدی اشتراک‌گذاری از آن استفاده می‌کند.</string>
-    <string name="lan_helper_active">در حال استفاده: Shizuku اتصال رایانهٔ شما را جابه‌جا می‌کند.</string>
-    <string name="wifi_direct_credentials">Wi-Fi Direct: %1$s · گذرواژه: %2$s · نشانی: %3$s</string>
-    <string name="advanced_section_power">کنترل‌های حرفه‌ای</string>
-    <string name="power_dns_label">سرور DNS داخل تونل</string>
-    <string name="power_doh_label">DNS از روی HTTPS (DoH)</string>
+    <string name="lan_helper_active">رایانهٔ شما از راه Shizuku وصل است.</string>
+    <string name="wifi_direct_credentials">روی رایانه به این وای‌فای وصل شوید: %1$s · گذرواژه: %2$s · نشانی: %3$s</string>
+    <string name="power_dns_label">سرور پیداکردن نشانی سایت‌ها</string>
+    <string name="power_doh_label">رمزکردن درخواست نشانی سایت‌ها</string>
     <string name="power_doh_off">خاموش</string>
     <string name="power_doh_cloudflare">کلودفلر</string>
     <string name="power_doh_google">گوگل</string>
     <string name="power_doh_quad9">Quad9</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
-    <string name="power_icmp_relay">رلهٔ ICMP بدون دسترسی ریشه (ping/traceroute)</string>
-    <string name="power_up_limit">محدودیت ارسال کیلوبایت/ثانیه (۰ = نامحدود)</string>
-    <string name="power_down_limit">محدودیت دریافت کیلوبایت/ثانیه (۰ = نامحدود)</string>
-    <string name="power_quota_mb">سهمیه جلسه مگابایت (۰ = نامحدود)</string>
-    <string name="power_forwards_label">انتقال پورت ورودی از LAN به رایانه</string>
-    <string name="power_forwards_hint">قالب: tcp:8080-&gt;10.13.37.3:8080. اولین رایانه‌ای که با کد وصل شود 10.13.37.3 است و بعدی 10.13.37.4. رایانه‌ای که QR را اسکن کرده یا رلهٔ 2.12 یا قدیمی‌تر دارد 10.13.37.2 است. پورت فقط روی همان نشانی‌ای باز می‌شود که رله روی آن به اشتراک گذاشته است.</string>
+    <string name="power_icmp_relay">رایانه بتواند ping کند</string>
+    <string name="power_up_limit">سرعت ارسال</string>
+    <string name="power_down_limit">سرعت دریافت</string>
+    <string name="power_quota_mb">سقف مصرف در هر بار اشتراک‌گذاری</string>
+    <string name="power_forwards_label">بازکردن پورت به رایانه</string>
+    <string name="power_forwards_hint">به دستگاه‌های دیگر شبکه اجازه می‌دهد به برنامه‌ای روی رایانه برسند، مثل سرور بازی. این‌طور بنویسید: ⁦tcp:8080-&gt;10.13.37.3:8080⁩. اولین رایانه‌ای که با کد وصل شود 10.13.37.3 است و بعدی 10.13.37.4؛ رایانه‌ای که کد QR را اسکن کرده یا رلهٔ 2.12 یا قدیمی‌تر دارد 10.13.37.2 است.</string>
     <string name="power_forwards_add">افزودن</string>
-    <string name="power_forwards_invalid">قالب درست: proto:port-&gt;10.13.37.x:port با پورت گوشی ۱۰۲۴ یا بالاتر (مثل tcp:8080-&gt;10.13.37.3:8080)</string>
-    <string name="preflight_outside_vpn_title">رایانه از VPN رد نمی‌شود</string>
+    <string name="power_forwards_invalid">این‌طور بنویسید: ⁦tcp:8080-&gt;10.13.37.3:8080⁩. پورت اول باید 1024 یا بالاتر باشد.</string>
+    <string name="preflight_outside_vpn_title">رایانه از VPN استفاده نمی‌کند</string>
     <string name="monitor_peer_pending">هنوز وصل نشده</string>
-    <string name="wifi_direct_denied">Wi-Fi Direct به این مجوز نیاز دارد. می‌توانید آن را در تنظیمات اندروید برای رله بدهید.</string>
-    <string name="power_dns_invalid">باید یک نشانی مثل 1.1.1.1 باشد. تا آن موقع رله از 1.1.1.1 استفاده می‌کند.</string>
-    <string name="power_doh_invalid">باید یک نشانی کامل https:// باشد. تا آن موقع DNS رمز نمی‌شود.</string>
+    <string name="wifi_direct_denied">برای Wi‑Fi Direct این اجازه لازم است. می‌توانید آن را در تنظیمات اندروید به رله بدهید.</string>
+    <string name="power_dns_invalid">نشانی‌ای مثل 1.1.1.1 بنویسید. تا آن موقع رله از 1.1.1.1 استفاده می‌کند.</string>
+    <string name="power_doh_invalid">یک نشانی کامل ⁦https://⁩ بنویسید. تا آن موقع این درخواست‌ها رمز نمی‌شوند.</string>
+
+    <!-- Cards on the home screen -->
+    <string name="vpn_help_open">دیدن راه‌حل</string>
+
+    <!-- Sharing -->
+    <string name="connected_quota_action">تغییر سقف</string>
+
+    <!-- Errors -->
+    <string name="error_other_ways">راه‌های دیگر اشتراک‌گذاری</string>
+
+    <!-- Notifications, tile, widget -->
+    <string name="notification_vpn_blocks">‏VPN جلوی رایانه را گرفته است. برای درست‌کردن بزنید.</string>
+
+    <!-- Settings: shared parts -->
+    <string name="settings">تنظیمات</string>
+    <string name="settings_back">برگشت</string>
+    <string name="settings_general">عمومی</string>
+    <string name="settings_general_hint">زبان، ظاهر، کار در پس‌زمینه</string>
+    <string name="settings_connection">اتصال</string>
+    <string name="settings_connection_hint">کابل USB و Wi‑Fi Direct</string>
+    <string name="settings_vpn">رفع مشکل VPN</string>
+    <string name="settings_vpn_hint">وقتی VPN گوشی جلوی رایانه را می‌گیرد</string>
+    <string name="settings_privacy">حریم خصوصی و محافظت</string>
+    <string name="settings_privacy_hint">رایانه‌های مورد اعتماد و رمزکردن نشانی سایت‌ها</string>
+    <string name="settings_limits">محدودیت‌ها</string>
+    <string name="settings_limits_hint">سرعت و حجمی که رایانه می‌تواند مصرف کند</string>
+    <string name="settings_expert">حرفه‌ای</string>
+    <string name="settings_expert_hint">بیشتر افراد هیچ‌وقت به این‌ها نیاز ندارند</string>
+    <string name="settings_help">راهنما و گزارش</string>
+    <string name="settings_help_hint">نسخه، گزارش فعالیت، گزارش مشکل</string>
+    <string name="setting_on">روشن</string>
+    <string name="setting_off">خاموش</string>
+    <string name="setting_no_limit">بدون محدودیت</string>
+    <string name="setting_default">پیش‌فرض: %1$s</string>
+    <string name="setting_reset">بازنشانی</string>
+    <string name="setting_reset_named">بازگرداندن «%1$s» به پیش‌فرض</string>
+    <string name="setting_reset_page">بازنشانی این صفحه</string>
+    <string name="setting_reset_page_ask">همهٔ گزینه‌های این صفحه به پیش‌فرض برگردند؟</string>
+
+    <!-- Settings: General -->
+    <string name="language_title">زبان</string>
+    <string name="language_hint">همان لحظه عوض می‌شود و اشتراک‌گذاری قطع نمی‌شود.</string>
+    <string name="language_system">مثل گوشی</string>
+    <string name="language_english">English</string>
+    <string name="language_persian">فارسی</string>
+    <string name="theme_hint">روشن، تیره، یا مثل گوشی.</string>
+    <string name="background_title">کار با صفحهٔ خاموش</string>
+    <string name="background_hint">نمی‌گذارد اندروید برای صرفه‌جویی در باتری رله را ببندد. هر کس بیش از چند دقیقه اشتراک می‌گذارد به آن نیاز دارد.</string>
+    <string name="background_allowed">مجاز است</string>
+    <string name="setup_title">راه‌اندازی و میان‌بُرها</string>
+    <string name="setup_hint">اجازه‌ها، کاشی تنظیمات سریع و ویجت صفحهٔ اصلی.</string>
+
+    <!-- Settings: Connection -->
+    <string name="transport_adb_hint">برای وقتی که گوشی وای‌فای یا هات‌اسپات ندارد.</string>
+    <string name="transport_wifi_direct_hint">گوشی یک شبکهٔ وای‌فای کوچک فقط برای رایانهٔ شما می‌سازد. برای وقتی که نه وای‌فای هست و نه هات‌اسپات.</string>
+    <string name="transport_stop_first">اول اشتراک‌گذاری را متوقف کنید.</string>
+
+    <!-- Settings: VPN help -->
+    <string name="vpn_state_none">الان هیچ VPNی روشن نیست و به این صفحه نیاز ندارید.</string>
+    <string name="vpn_state_idle">برنامهٔ VPN روشن است. اشتراک‌گذاری را شروع کنید تا این صفحه بگوید سر راه است یا نه.</string>
+    <string name="vpn_state_ok">برنامهٔ VPN روشن است و رله مانعی برای رایانه نمی‌بیند. حالا از رایانه وصل شوید.</string>
+    <string name="vpn_state_connected">حل شد: رایانهٔ شما وصل است.</string>
+    <string name="vpn_state_no_reply">رایانه‌ای خواست وصل شود و جوابی نگرفت. اگر VPN روشن است، به‌احتمال زیاد علت همان است. اولین مرحله‌ای را که برایتان ممکن است انجام دهید و دوباره از رایانه وصل شوید.</string>
+    <string name="vpn_state_may_block">برنامهٔ VPN روشن است و شاید جلوی رایانه را بگیرد. از رایانه وصل شوید. اگر نشد، اولین مرحله‌ای را که برایتان ممکن است انجام دهید و دوباره تلاش کنید.</string>
+    <string name="vpn_state_blocks">برنامهٔ VPN جلوی رایانه را گرفته است. اولین مرحله‌ای را که برایتان ممکن است انجام دهید. رایانه همچنان از VPN استفاده می‌کند.</string>
+    <string name="vpn_state_helper">دستیار رله آماده است رایانه را از VPN رد کند. حالا از رایانه وصل شوید.</string>
+    <string name="vpn_state_shizuku">برنامهٔ Shizuku آماده است رایانه را از VPN رد کند. حالا از رایانه وصل شوید.</string>
+    <string name="vpn_state_cable">برنامهٔ VPN جلوی وای‌فای را گرفته، ولی کابل USB آماده است. روی رایانه «اتصال با کابل USB» را بزنید.</string>
+    <string name="vpn_state_outside">برنامهٔ VPN روشن است، ولی نه برای رله؛ پس رایانه هم از آن استفاده نمی‌کند. در برنامهٔ VPN، فهرست برنامه‌ها را پیدا کنید و رله را به آن اضافه کنید.</string>
+    <string name="vpn_step_lan_title">در برنامهٔ VPN شبکهٔ محلی را مجاز کنید</string>
+    <string name="vpn_step_lan_body">در تنظیمات خود برنامهٔ VPN دنبال «LAN access»، «Allow LAN» یا «شبکهٔ محلی» بگردید. همهٔ برنامه‌های VPN آن را ندارند.</string>
+    <string name="vpn_step_lockdown_body">اگر «Block connections without VPN» در اندروید روشن است، آن را هم خاموش کنید.</string>
+    <string name="vpn_step_lockdown_on">گزینهٔ «Block connections without VPN» روشن است. تنظیمات VPN را باز کنید، چرخ‌دندهٔ کنار نام VPN را بزنید و آن را خاموش کنید.</string>
+    <string name="vpn_step_cable_title">یا گوشی را یک بار به رایانه وصل کنید</string>
+    <string name="vpn_step_cable_keep_title">یا رایانه را با کابل USB وصل کنید</string>
+    <string name="vpn_step_cable_body">اشتراک‌گذاری را شروع کنید، گوشی را وصل کنید و روی رایانه «اتصال با کابل USB» را بزنید. رله دستیارش را روشن می‌کند. اگر رایانه روی هات‌اسپات گوشی یا همان وای‌فای هم باشد، بعد می‌توانید کابل را جدا کنید. اگر نه، کابل وصل بماند. هر بار که گوشی خاموش و دوباره روشن شد، تکرارش کنید.</string>
+    <string name="vpn_step_cable_keep_body">اشتراک‌گذاری را شروع کنید، گوشی را وصل کنید، روی رایانه «اتصال با کابل USB» را بزنید و کابل را وصل نگه دارید.</string>
+    <string name="vpn_step_cable_needs">اول «اشکال‌زدایی USB» (USB debugging) را روشن کنید: در «دربارهٔ تلفن» هفت بار روی «شمارهٔ ساخت» (Build number) بزنید و بعد آن را در «گزینه‌های برنامه‌نویسان» (Developer options) روشن کنید. رایانه هم به adb نیاز دارد؛ ابزار رایگان گوگل. نصب آن یک بار اینترنت می‌خواهد.</string>
+    <string name="vpn_step_phone_title">یا دستیار رله را بدون کابل روی همین گوشی روشن کنید</string>
+    <string name="vpn_step_shizuku_title">یا اگر Shizuku دارید از آن استفاده کنید</string>
+    <string name="own_helper_default">بار اول از من پرسیده شود</string>
+    <string name="own_helper_unplug">می‌توانید کابل را جدا کنید.</string>
+    <string name="phone_start_forget_hint">رله با این کلید دستیارش را اینجا روشن می‌کند. بدون آن، اندروید دفعهٔ بعد کد می‌خواهد.</string>
+
+    <!-- Settings: Privacy and protection -->
+    <string name="trusted_title">رایانه‌های مورد اعتماد</string>
+    <string name="power_doh_term">‏DNS روی HTTPS ‏(DoH)</string>
+    <string name="power_doh_hint">درخواست‌هایی را که رایانه برای پیداکردن نشانی سایت‌ها می‌فرستد رمز می‌کند تا شبکه‌های سر راه آن‌ها را نخوانند. سرویسی که انتخاب می‌کنید همچنان می‌بیند. اگر آن سرویس در دسترس نباشد، سایت‌ها باز نمی‌شوند.</string>
+    <string name="power_doh_own">نشانی دلخواه</string>
+
+    <!-- Settings: Limits -->
+    <string name="limits_hint">برای بستهٔ اینترنت کم‌حجم، یا وقتی می‌خواهید کمی سرعت برای گوشی بماند. همهٔ رایانه‌ها با هم حساب می‌شوند.</string>
+    <string name="power_speed_unit">کیلوبایت در ثانیه</string>
+    <string name="power_quota_unit">مگابایت</string>
+    <string name="power_quota_hint">وقتی تمام شود، رایانه آفلاین می‌شود تا سقف را بالا ببرید یا دوباره اشتراک‌گذاری را شروع کنید.</string>
+    <string name="limits_invalid">یک عدد کامل بنویسید، یا برای بدون محدودیت خالی بگذارید.</string>
+
+    <!-- Settings: Expert -->
+    <string name="advanced_upstream_term">مسیر خروجی</string>
+    <string name="advanced_upstream_manual_term">پروکسی SOCKS5</string>
+    <string name="power_dns_term">سرور DNS</string>
+    <string name="power_dns_hint">نشانی سایت‌ها را برای رایانه پیدا می‌کند. وقتی رمزکردن درخواست‌ها روشن است، فقط نشانی خود آن سرویس از آن پرسیده می‌شود. فقط اگر سایت‌ها باز نمی‌شوند عوضش کنید.</string>
+    <string name="power_icmp_term">ICMP echo</string>
+    <string name="power_icmp_hint">برای آزمایش اتصال است. وب، تماس و بازی به آن نیاز ندارند. از راه پروکسی VPN کار نمی‌کند و بعضی گوشی‌ها اجازه‌اش را نمی‌دهند.</string>
+    <string name="power_forwards_term">هدایت پورت (Port forwarding)</string>
+    <string name="power_forwards_none">هیچ</string>
+
+    <!-- Settings: Help and report -->
+    <string name="advanced_logs_hint">تا وقتی خودتان نفرستید، روی همین گوشی می‌ماند.</string>
+    <string name="report_hint">برای وقتی که چیزی کار نمی‌کند. خودتان انتخاب می‌کنید کجا برود.</string>
+    <string name="monitor_hint">رایانه‌های وصل و مقصد اتصال‌هایشان، به‌صورت زنده. فقط روی همین گوشی دیده می‌شود.</string>
+    <string name="licences_title">مجوزها</string>
+    <string name="licences_hint">رله با مجوز GPL-3.0 است. قلم فارسی استعداد با مجوز SIL Open Font License است.</string>
 </resources>

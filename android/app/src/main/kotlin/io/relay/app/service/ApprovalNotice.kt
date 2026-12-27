@@ -42,21 +42,22 @@ object ApprovalNotice {
         runCatching {
             if (!createChannel(context)) return
 
-            val from = if (ClientGate.isLoopback(address)) context.getString(R.string.approve_from_cable) else address
+            val words = AppLanguage.words(context)
+            val from = if (ClientGate.isLoopback(address)) words.getString(R.string.approve_from_cable) else address
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_shortcut_start)
-                .setContentTitle(context.getString(R.string.approval_title))
+                .setContentTitle(words.getString(R.string.approval_title))
                 .setContentText(
                     // Names the computer when it gave a name, as the dialog does;
                     // both runs isolated so neither can reorder the sentence.
                     if (name != null) {
-                        context.getString(
+                        words.getString(
                             R.string.approve_body_named,
                             BidiFormatter.getInstance().unicodeWrap(name),
                             BidiFormatter.getInstance().unicodeWrap(from),
                         )
                     } else {
-                        context.getString(R.string.approval_body, from)
+                        words.getString(R.string.approval_body, from)
                     },
                 )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -67,12 +68,12 @@ object ApprovalNotice {
                 .setAutoCancel(false)
                 .addAction(
                     0,
-                    context.getString(R.string.approval_deny),
+                    words.getString(R.string.approval_deny),
                     answer(context, SharingService.ACTION_DENY_CLIENT, address, id, 1),
                 )
                 .addAction(
                     0,
-                    context.getString(R.string.approval_allow),
+                    words.getString(R.string.approval_allow),
                     answer(context, SharingService.ACTION_ALLOW_CLIENT, address, id, 2),
                 )
                 .build()
@@ -85,9 +86,10 @@ object ApprovalNotice {
     fun showHelper(context: Context, pc: String?) {
         runCatching {
             if (!createChannel(context)) return
-            val body = context.getString(
+            val words = AppLanguage.words(context)
+            val body = words.getString(
                 R.string.helper_ask_body,
-                pc?.let { BidiFormatter.getInstance().unicodeWrap(it) } ?: context.getString(R.string.helper_ask_a_pc),
+                pc?.let { BidiFormatter.getInstance().unicodeWrap(it) } ?: words.getString(R.string.helper_ask_a_pc),
             )
             val answer = { action: String, code: Int ->
                 PendingIntent.getService(
@@ -99,13 +101,13 @@ object ApprovalNotice {
                 HELPER_NOTIFICATION_ID,
                 NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_shortcut_start)
-                    .setContentTitle(context.getString(R.string.helper_ask_title))
+                    .setContentTitle(words.getString(R.string.helper_ask_title))
                     .setContentText(body)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setOngoing(true)
-                    .addAction(0, context.getString(R.string.approval_deny), answer(SharingService.ACTION_DENY_HELPER, 3))
-                    .addAction(0, context.getString(R.string.approval_allow), answer(SharingService.ACTION_ALLOW_HELPER, 4))
+                    .addAction(0, words.getString(R.string.approval_deny), answer(SharingService.ACTION_DENY_HELPER, 3))
+                    .addAction(0, words.getString(R.string.approval_allow), answer(SharingService.ACTION_ALLOW_HELPER, 4))
                     .build(),
             )
         }
@@ -121,7 +123,7 @@ object ApprovalNotice {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    context.getString(R.string.approval_channel),
+                    AppLanguage.words(context).getString(R.string.approval_channel),
                     NotificationManager.IMPORTANCE_HIGH,
                 ),
             )

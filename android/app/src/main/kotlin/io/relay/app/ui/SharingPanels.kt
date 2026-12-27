@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -41,7 +42,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.os.SystemClock
@@ -65,9 +65,10 @@ import io.relay.app.ui.theme.glassPanel
 internal fun rememberQrText(payload: QrPayload): String =
     remember(payload) { QrPayloadCodec.encodeForQr(payload) }
 
-/** The line under the code, or null when there is nothing to add. [PcPath.NONE] has the banner. */
+/** The line under the code, or null when there is nothing to add. */
 private fun pathText(path: PcPath): Int? = when (path) {
-    PcPath.NETWORK, PcPath.NONE -> null
+    PcPath.NETWORK -> null
+    PcPath.NONE -> R.string.preflight_vpn_blocks_title
     PcPath.HELPER -> R.string.path_helper
     PcPath.NETWORK_OR_CABLE -> R.string.path_network_or_cable
     PcPath.VPN_MAY_BLOCK -> R.string.path_vpn_may_block
@@ -76,12 +77,13 @@ private fun pathText(path: PcPath): Int? = when (path) {
     PcPath.CABLE_MISSING -> R.string.path_cable_missing
 }
 
+/** The lines that a VPN is the reason for, which VPN help can do something about. */
+private val aboutVpn = setOf(PcPath.NONE, PcPath.NETWORK_OR_CABLE, PcPath.VPN_MAY_BLOCK, PcPath.CABLE)
+
 @Composable
 internal fun IdlePanel(
     fullModeAvailable: Boolean,
     onStart: () -> Unit,
-    onStartAdbBridge: () -> Unit = {},
-    onStartWifiDirect: () -> Unit = {},
 ) {
     val glass = LocalGlass.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -105,13 +107,6 @@ internal fun IdlePanel(
             onClick = onStart,
             enabled = fullModeAvailable,
         )
-        if (fullModeAvailable) {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuietAction(stringResource(R.string.transport_adb_button), onClick = onStartAdbBridge)
-                QuietAction(stringResource(R.string.transport_wifi_direct_button), onClick = onStartWifiDirect)
-            }
-        }
     }
 }
 
@@ -252,6 +247,10 @@ internal fun PairingPanel(
     telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
     /** False when shown under the connected screen, which has its own Stop. */
     showStop: Boolean = true,
+    /** Draws "Show me how", for a line that a VPN is the reason for. */
+    vpnHelp: @Composable () -> Unit = {},
+    /** Whether a card above already says that the VPN blocks the PC. */
+    blockSaid: Boolean = false,
 ) {
     val glass = LocalGlass.current
     Column(
@@ -397,7 +396,7 @@ internal fun PairingPanel(
                 textAlign = TextAlign.Center,
             )
         }
-        pathText(telemetry.path)?.let { line ->
+        pathText(telemetry.path)?.takeUnless { blockSaid && telemetry.path == PcPath.NONE }?.let { line ->
             Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(line),
@@ -406,6 +405,7 @@ internal fun PairingPanel(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
+            if (telemetry.path in aboutVpn) vpnHelp()
         }
 
         if (shortCode == null && showStop) {
@@ -432,12 +432,13 @@ internal fun ConnectedPanel(
     showCode: Boolean,
     onToggleCode: () -> Unit,
     onStop: () -> Unit,
+    /** Draws the way to the data limit, once it is reached. */
+    changeLimit: @Composable () -> Unit = {},
 ) {
     val glass = LocalGlass.current
     var previous by remember { mutableStateOf<Triple<Long, Long, Long>?>(null) }
     var upRate by remember { mutableStateOf<Long?>(null) }
     var downRate by remember { mutableStateOf<Long?>(null) }
-    var showMonitor by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.bytesUp, state.bytesDown) {
         val now = SystemClock.elapsedRealtime()
         previous?.let { (up, down, at) ->
@@ -485,6 +486,7 @@ internal fun ConnectedPanel(
                 color = glass.error,
                 textAlign = TextAlign.Center,
             )
+            changeLimit()
         } else if (telemetry.quotaLimitBytes > 0) {
             Spacer(Modifier.height(6.dp))
             Text(
@@ -519,67 +521,11 @@ internal fun ConnectedPanel(
         Spacer(Modifier.height(20.dp))
         SubtleButton(text = stringResource(R.string.action_stop), onClick = onStop)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietAction(
-                "${disclosure(showCode)}  " + stringResource(
-                    if (showCode) R.string.connected_hide_code else R.string.connected_show_code,
-                ),
-                onClick = onToggleCode,
-            )
-            QuietAction(
-                "${disclosure(showMonitor)}  " + stringResource(
-                    if (showMonitor) R.string.monitor_toggle_hide else R.string.monitor_toggle_show,
-                ),
-                onClick = { showMonitor = !showMonitor },
-            )
-        }
-        if (showMonitor) {
-            Spacer(Modifier.height(12.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassPanel(radius = 12.dp)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    stringResource(R.string.monitor_peers_heading),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = glass.textSecondary,
-                )
-                val pending = stringResource(R.string.monitor_peer_pending)
-                telemetry.peers.forEach { peer ->
-                    Text(
-                        text = "${peer.publicKey.take(10)}… (${peer.endpoint.ifEmpty { pending }}) · ↓${formatBytes(peer.txBytes)} ↑${formatBytes(peer.rxBytes)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = glass.textTertiary,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.monitor_flows_heading, telemetry.flows.size),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = glass.textSecondary,
-                )
-                if (telemetry.flows.isEmpty()) {
-                    Text(
-                        stringResource(R.string.monitor_empty),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = glass.textTertiary,
-                    )
-                } else {
-                    telemetry.flows.take(12).forEach { flow ->
-                        Text(
-                            text = "${flow.proto} ${flow.client} -> ${flow.target} (↑${formatBytes(flow.txBytes)} ↓${formatBytes(flow.rxBytes)})",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = glass.textTertiary,
-                        )
-                    }
-                }
-            }
-        }
+        QuietAction(
+            stringResource(if (showCode) R.string.connected_hide_code else R.string.connected_show_code),
+            expanded = showCode,
+            onClick = onToggleCode,
+        )
     }
 }
 
@@ -617,6 +563,8 @@ internal fun ErrorPanel(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
     onOpenNetworkSettings: () -> Unit,
+    /** Draws "Other ways to share", for when there is no network to share on. */
+    otherWays: @Composable () -> Unit = {},
 ) {
     val glass = LocalGlass.current
     val (title, body) = when (code) {
@@ -681,29 +629,25 @@ internal fun ErrorPanel(
             PrimaryButton(text = stringResource(R.string.action_retry), onClick = onRetry)
         }
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (needsSettings || code == ErrorCode.LINK_NEGOTIATING || code == ErrorCode.HOTSPOT_LOST) otherWays()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             QuietAction(stringResource(R.string.action_dismiss), onClick = onDismiss)
-            QuietAction(
-                "${disclosure(details)}  " + stringResource(R.string.error_details),
-                onClick = { details = !details },
-            )
+            QuietAction(stringResource(R.string.error_details), expanded = details) { details = !details }
         }
         // The code and the last few log lines, for the person who will paste
         // them into an issue. Collapsed, because they are not the next step.
         AnimatedVisibility(visible = details) {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text(
-                    stringResource(R.string.error_details_code, code.name),
+                    stringResource(R.string.error_details_code, isolate(code.name)),
                     style = MaterialTheme.typography.labelSmall,
                     color = glass.textSecondary,
-                    fontFamily = FontFamily.Monospace,
                 )
                 logs.takeLast(4).forEach { entry ->
                     Text(
                         entry.renderCompact(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = technical(MaterialTheme.typography.labelSmall),
                         color = glass.textTertiary,
-                        fontFamily = FontFamily.Monospace,
                     )
                 }
             }

@@ -50,13 +50,13 @@ internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
         Text(
             stringResource(step?.let(HelperSetupService::textOf) ?: R.string.phone_start_hint),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (step == Step.FAILED) glass.error else glass.textTertiary,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (step == Step.FAILED) glass.error else glass.textSecondary,
         )
         if (!mayNotify && step != Step.READY) {
             Text(
                 stringResource(R.string.phone_start_notifications),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = glass.textSecondary,
             )
             SubtleButton(stringResource(R.string.phone_start_open_settings)) {
@@ -76,7 +76,12 @@ internal fun HelperOnThisPhone(allowed: Boolean, onStart: () -> Unit) {
             SubtleButton(stringResource(R.string.phone_start_button), onClick = onStart)
         }
         if (paired) {
-            SubtleButton(stringResource(R.string.phone_start_forget)) {
+            Text(
+                stringResource(R.string.phone_start_forget_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = glass.textSecondary,
+            )
+            QuietAction(stringResource(R.string.phone_start_forget)) {
                 adb.forget()
                 paired = false
             }

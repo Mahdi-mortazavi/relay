@@ -6,7 +6,7 @@ import io.relay.app.net.lan.OwnHelper
 import java.net.URI
 
 /**
- * Small persisted preferences for Advanced & Power-User controls.
+ * What the person chose, kept on this phone. The screens are in ui/SettingsPages.kt.
  */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("relay", Context.MODE_PRIVATE)
@@ -15,6 +15,11 @@ class Settings(context: Context) {
     var themeMode: String
         get() = prefs.getString(KEY_THEME, "system") ?: "system"
         set(value) = prefs.edit().putString(KEY_THEME, value).apply()
+
+    /** "" for the phone's own, or a language tag. Before Android 13 only: see [AppLanguage]. */
+    var language: String
+        get() = prefs.getString(KEY_LANGUAGE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LANGUAGE, value).apply()
 
     var onboarded: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDED, false)
@@ -34,7 +39,7 @@ class Settings(context: Context) {
 
     /** Custom upstream DNS server IP for tunnel DNS forwarding (default "1.1.1.1"). */
     var customDns: String
-        get() = prefs.getString(KEY_CUSTOM_DNS, "1.1.1.1")?.trim()?.ifEmpty { "1.1.1.1" } ?: "1.1.1.1"
+        get() = prefs.getString(KEY_CUSTOM_DNS, DNS)?.trim()?.ifEmpty { DNS } ?: DNS
         set(value) = prefs.edit().putString(KEY_CUSTOM_DNS, value.trim()).apply()
 
     /**
@@ -42,7 +47,7 @@ class Settings(context: Context) {
      * can hold half an address: handing that to the PC makes it refuse the pairing.
      * The screen says so under the field.
      */
-    val usableDns: String get() = customDns.takeIf { isValidDns(it) } ?: "1.1.1.1"
+    val usableDns: String get() = customDns.takeIf { isValidDns(it) } ?: DNS
     val usableDohUrl: String get() = dohUrl.takeIf { isValidDohUrl(it) }.orEmpty()
 
     /** Optional DNS-over-HTTPS resolver URL inside the tunnel (empty = disabled). */
@@ -103,6 +108,7 @@ class Settings(context: Context) {
         private const val KEY_TRUSTED = "trusted_devices"
         private const val KEY_AUTOMATIC_ROUTE = "automatic_route"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_LANGUAGE = "language"
         private const val KEY_ONBOARDED = "onboarded"
         private const val KEY_UPSTREAM = "upstream_proxy"
         private const val KEY_CUSTOM_DNS = "custom_dns"
@@ -114,9 +120,16 @@ class Settings(context: Context) {
         private const val KEY_INBOUND_FORWARDS = "inbound_forwards"
         private const val KEY_ADB_BRIDGE = "adb_bridge_enabled"
 
+        /** The lookup server when none is chosen, and the ones a tap can choose. */
+        const val DNS = "1.1.1.1"
+        val KNOWN_DNS = listOf(DNS, "9.9.9.9", "8.8.8.8")
+
         const val DOH_CLOUDFLARE = "https://cloudflare-dns.com/dns-query"
         const val DOH_GOOGLE = "https://dns.google/dns-query"
         const val DOH_QUAD9 = "https://dns.quad9.net/dns-query"
+
+        /** Whether [url] was typed, rather than picked from the providers above. */
+        fun isOwnDoh(url: String): Boolean = url.isNotEmpty() && url !in listOf(DOH_CLOUDFLARE, DOH_GOOGLE, DOH_QUAD9)
 
         fun isUsableProxy(value: String): Boolean {
             val text = value.trim()

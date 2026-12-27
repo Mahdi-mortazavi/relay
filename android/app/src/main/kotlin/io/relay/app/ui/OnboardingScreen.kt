@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -64,7 +68,7 @@ data class OnboardingStep(
  *
  * Shown once. Skippable from the first frame: someone who knows what they are
  * doing should never have to read it, and everything here is reachable from
- * Advanced afterwards.
+ * Settings afterwards.
  */
 @Composable
 fun OnboardingScreen(
@@ -83,6 +87,7 @@ fun OnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp),
     ) {
         Column(
@@ -122,34 +127,14 @@ fun OnboardingScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            val (needed, optional) = steps.partition { it.essential }
-            var number = 0
-            for ((label, group) in listOf(
-                R.string.onboarding_section_needed to needed,
-                R.string.onboarding_section_optional to optional,
-            )) {
-                if (group.isEmpty()) continue
-                Text(
-                    text = stringResource(label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = glass.textSecondary,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(8.dp))
-                group.forEach { step ->
-                    number += 1
-                    StepRow(number, step)
-                    Spacer(Modifier.height(12.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
+            OnboardingSteps(steps)
 
             Spacer(Modifier.height(16.dp))
         }
 
         Button(
             onClick = onDone,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = glass.accent,
                 contentColor = glass.onAccent,
@@ -161,6 +146,35 @@ fun OnboardingScreen(
             )
         }
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** The steps themselves, which Settings shows again later. */
+@Composable
+internal fun OnboardingSteps(steps: List<OnboardingStep>) {
+    val glass = LocalGlass.current
+    Column {
+        val (needed, optional) = steps.partition { it.essential }
+        var number = 0
+        for ((label, group) in listOf(
+            R.string.onboarding_section_needed to needed,
+            R.string.onboarding_section_optional to optional,
+        )) {
+            if (group.isEmpty()) continue
+            Text(
+                text = stringResource(label),
+                style = MaterialTheme.typography.labelSmall,
+                color = glass.textSecondary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(8.dp))
+            group.forEach { step ->
+                number += 1
+                StepRow(number, step)
+                Spacer(Modifier.height(12.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }
 

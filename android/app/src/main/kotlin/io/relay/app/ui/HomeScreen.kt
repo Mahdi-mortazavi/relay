@@ -7,6 +7,7 @@ import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -46,111 +48,41 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
-import io.relay.app.core.PcPath
-import io.relay.app.core.WarningCode
-import io.relay.app.net.ProxyScan
-import io.relay.app.core.RouteChoice
 import io.relay.app.net.UsbLink
-import io.relay.app.net.VpnPreFlight
-import io.relay.app.net.lan.OwnHelper
-import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.LocalLog
-import io.relay.app.service.TrustedDevice
 import io.relay.app.ui.theme.LocalGlass
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-fun HomeScreen(
+internal fun HomeScreen(
     state: ConnectionState,
-    batteryExempt: Boolean,
-    warnings: Set<WarningCode>,
-    themeMode: String,
+    /** The next step, or null when there is none. See [HomeCard]. */
+    card: HomeCard?,
+    onCard: (HomeCard) -> Unit,
+    onCloseCard: (HomeCard) -> Unit,
+    update: String?,
+    updating: Boolean,
     fullModeAvailable: Boolean,
     logs: List<LocalLog.Entry>,
+    cable: UsbLink.Cable,
+    telemetry: ConnectionRepository.LiveTelemetry,
+    pages: Pages,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onRetry: () -> Unit,
     onDismissError: () -> Unit,
-    onAllowBattery: () -> Unit,
-    onDismissWarning: (WarningCode) -> Unit,
-    onSetTheme: (String) -> Unit,
-    onClearLogs: () -> Unit,
-    onShareLogs: () -> Unit = {},
-    /** Version string of a newer release, or null when this build is current. */
-    updateAvailable: String? = null,
-    onGetUpdate: () -> Unit = {},
-    /** The computer waiting on an answer, or null. /shared/pairing-beacon.md. */
-    pendingClient: String? = null,
-    /** The name that computer gave, already sanitised, or null. */
-    pendingClientName: String? = null,
-    /** Opens the system's network settings, for the errors only a setting can fix. */
-    onOpenNetworkSettings: () -> Unit = {},
-    onApproveClient: (Boolean) -> Unit = {},
-    /**
-     * Whether the waiting computer proved a key, which is what lets the prompt
-     * offer "Always allow" (ADR-0012). False for a computer that sent none, or
-     * could not prove the one it sent.
-     */
-    pendingClientCanTrust: Boolean = false,
-    /** A PC on the cable that asks to start Relay's own helper, or null (ADR-0017). */
-    helperQuestion: OwnHelper.Question? = null,
-    ownHelper: Boolean = false,
-    onSetOwnHelper: (Boolean) -> Unit = {},
-    onApproveClientAlways: () -> Unit = {},
-    /** The computers the person chose "Always allow" for, most recent first. */
-    trustedDevices: List<TrustedDevice> = emptyList(),
-    onRemoveTrusted: (String) -> Unit = {},
-    onClearTrusted: () -> Unit = {},
-    /** What the USB cable is doing. See [UsbLink.Cable]. */
-    cable: UsbLink.Cable = UsbLink.Cable.Absent,
-    onTurnOnUsb: () -> Unit = {},
-    onDismissUsbOffer: () -> Unit = {},
-    /** Opens Android's VPN screen, for the one warning that can name a setting. */
-    onOpenVpnSettings: () -> Unit = {},
-    /** SOCKS5 `host:port` the PC's traffic is forwarded through, or empty. */
-    upstreamProxy: String = "",
-    onSetUpstreamProxy: (String) -> Unit = {},
-    /** Where the search for a local proxy got to. See [ProxyScan]. */
-    proxyScan: ProxyScan.State = ProxyScan.State.Idle,
-    onScanForProxy: () -> Unit = {},
-    onUseFoundProxy: () -> Unit = {},
-    /** Whether Relay picks the PC's route itself. See [RouteChoice]. */
-    automaticRoute: Boolean = true,
-    onSetAutomaticRoute: (Boolean) -> Unit = {},
-    /** The route in force while sharing, or null. */
-    currentRoute: RouteChoice.Route? = null,
-    telemetry: ConnectionRepository.LiveTelemetry = ConnectionRepository.LiveTelemetry(),
-    preFlight: VpnPreFlight.Report? = null,
-    customDns: String = "1.1.1.1",
-    onSetCustomDns: (String) -> Unit = {},
-    dohUrl: String = "",
-    onSetDohUrl: (String) -> Unit = {},
-    icmpRelay: Boolean = false,
-    onSetIcmpRelay: (Boolean) -> Unit = {},
-    uploadLimitKbps: Int = 0,
-    onSetUploadLimitKbps: (Int) -> Unit = {},
-    downloadLimitKbps: Int = 0,
-    onSetDownloadLimitKbps: (Int) -> Unit = {},
-    quotaMb: Int = 0,
-    onSetQuotaMb: (Int) -> Unit = {},
-    inboundForwardsSpec: String = "",
-    onAddInboundForward: (String) -> Boolean = { false },
-    onRemoveInboundForward: (String, Int) -> Unit = { _, _ -> },
-    adbBridgeEnabled: Boolean = true,
-    onSetAdbBridgeEnabled: (Boolean) -> Unit = {},
-    lanHelper: Boolean = false,
-    onSetLanHelper: (Boolean) -> Unit = {},
-    onStartHelperHere: () -> Unit = {},
-    shizuku: ShizukuLink.State = ShizukuLink.State.NOT_RUNNING,
-    onStartAdbBridge: () -> Unit = {},
-    onStartWifiDirect: () -> Unit = {},
+    onOpenNetworkSettings: () -> Unit,
 ) {
     // Survives the crossfade between Connected and Reconnecting, and resets
     // whenever sharing stops: a new session starts with the code hidden.
     var showCode by rememberSaveable { mutableStateOf(false) }
     val connected = state is ConnectionState.Connected
     LaunchedEffect(connected) { if (!connected) showCode = false }
+    val vpnHelp = @Composable {
+        QuietAction(stringResource(R.string.vpn_help_open), Modifier.opens(pages, Page.VPN)) { pages.open(Page.VPN) }
+    }
+    val blockSaid = card == HomeCard.LOCKDOWN || card == HomeCard.VPN_BLOCKS
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -159,29 +91,32 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 // enableEdgeToEdge() draws behind the system bars, so the content
                 // has to inset itself: without this the header sits under the
-                // status bar and the Advanced panel under the navigation bar.
+                // status bar.
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Header(state)
-            Spacer(Modifier.height(24.dp))
+            Header(state, pages)
+            Spacer(Modifier.height(16.dp))
 
-            // The battery request has its own banner with a button below, so
-            // the warning of the same name would only say it twice.
-            WarningBanners(warnings - WarningCode.BATTERY_UNRESTRICTED_DENIED, onDismissWarning, onOpenVpnSettings)
-
-            if (telemetry.path == PcPath.NONE || preFlight?.finding == VpnPreFlight.Finding.RELAY_OUTSIDE_VPN) {
-                PreFlightBanner(vpnBlocksPc = telemetry.path == PcPath.NONE, onOpenVpnSettings = onOpenVpnSettings)
+            if (card != null) {
+                NextStep(
+                    card,
+                    version = update.orEmpty(),
+                    enabled = card != HomeCard.UPDATE || !updating,
+                    onAction = { onCard(card) },
+                    onClose = { onCloseCard(card) },
+                    actionModifier = if (card.aboutVpn) Modifier.opens(pages, Page.VPN) else Modifier,
+                )
+                Spacer(Modifier.height(16.dp))
             }
 
             updateTransition(targetState = state, label = "state").Crossfade(
-                animationSpec = tween(320),
+                animationSpec = if (reducedMotion()) snap() else tween(320),
                 contentKey = { it.stateName },
             ) { current ->
                 when (current) {
-                    is ConnectionState.Idle ->
-                        IdlePanel(fullModeAvailable, onStart, onStartAdbBridge, onStartWifiDirect)
+                    is ConnectionState.Idle -> IdlePanel(fullModeAvailable, onStart)
                     is ConnectionState.Preparing -> PreparingPanel()
                     is ConnectionState.Advertising ->
                         PairingPanel(
@@ -194,6 +129,8 @@ fun HomeScreen(
                             traffic = null, onStop = onStop,
                             overUsb = cable == UsbLink.Cable.Carrying,
                             telemetry = telemetry,
+                            vpnHelp = vpnHelp,
+                            blockSaid = blockSaid,
                         )
                     is ConnectionState.Connected -> Column {
                         ConnectedPanel(
@@ -203,6 +140,12 @@ fun HomeScreen(
                             showCode = showCode,
                             onToggleCode = { showCode = !showCode },
                             onStop = onStop,
+                            changeLimit = {
+                                QuietAction(
+                                    stringResource(R.string.connected_quota_action),
+                                    Modifier.opens(pages, Page.LIMITS),
+                                ) { pages.open(Page.LIMITS) }
+                            },
                         )
                         if (showCode) {
                             Spacer(Modifier.height(16.dp))
@@ -213,96 +156,66 @@ fun HomeScreen(
                                 traffic = null, onStop = onStop,
                                 telemetry = telemetry,
                                 showStop = false,
+                                vpnHelp = vpnHelp,
+                                blockSaid = blockSaid,
                             )
                         }
                     }
                     is ConnectionState.Error ->
-                        ErrorPanel(current.code, logs, onRetry, onDismissError, onOpenNetworkSettings)
+                        ErrorPanel(current.code, logs, onRetry, onDismissError, onOpenNetworkSettings) {
+                            QuietAction(
+                                stringResource(R.string.error_other_ways),
+                                Modifier.opens(pages, Page.CONNECTION),
+                            ) { pages.open(Page.CONNECTION) }
+                        }
                 }
             }
-
-            Spacer(Modifier.height(20.dp))
-            // Only while sharing. On the idle screen the cable is a fact about
-            // the phone; the moment Start is pressed it becomes the answer to
-            // "how does the PC reach me", which is the question on screen.
-            val sharing = state is ConnectionState.Advertising || state is ConnectionState.Connected
-            if (sharing && cable == UsbLink.Cable.Offered) {
-                UsbOffer(onTurnOn = onTurnOnUsb, onDismiss = onDismissUsbOffer)
-                Spacer(Modifier.height(12.dp))
-            }
-            if (updateAvailable != null) {
-                UpdateBanner(updateAvailable, onGetUpdate)
-                Spacer(Modifier.height(12.dp))
-            }
-            if (!batteryExempt) {
-                BatteryBanner(onAllowBattery)
-                Spacer(Modifier.height(12.dp))
-            }
-            AdvancedSection(
-                state, themeMode, logs, onSetTheme, onClearLogs, onShareLogs,
-                upstreamProxy, onSetUpstreamProxy,
-                proxyScan, onScanForProxy, onUseFoundProxy,
-                automaticRoute, onSetAutomaticRoute, currentRoute,
-                trustedDevices, onRemoveTrusted, onClearTrusted,
-                customDns, onSetCustomDns,
-                dohUrl, onSetDohUrl,
-                icmpRelay, onSetIcmpRelay,
-                uploadLimitKbps, onSetUploadLimitKbps,
-                downloadLimitKbps, onSetDownloadLimitKbps,
-                quotaMb, onSetQuotaMb,
-                inboundForwardsSpec, onAddInboundForward, onRemoveInboundForward,
-                adbBridgeEnabled, onSetAdbBridgeEnabled,
-                ownHelper, onSetOwnHelper,
-                lanHelper, onSetLanHelper, onStartHelperHere, shizuku,
-                telemetry,
-            )
-        }
-
-        // Inside the Box and after the scrolling Column, so it sits above the
-        // whole screen rather than scrolling away with the content.
-        if (pendingClient != null) {
-            ApprovalDialog(
-                address = pendingClient,
-                name = pendingClientName,
-                canTrust = pendingClientCanTrust,
-                onAnswer = onApproveClient,
-                onAlways = onApproveClientAlways,
-            )
-        } else if (helperQuestion != null) {
-            HelperDialog(helperQuestion.pc) { OwnHelper.answer(helperQuestion, it) }
         }
     }
 }
 
 @Composable
-private fun Header(state: ConnectionState) {
+private fun Header(state: ConnectionState, pages: Pages) {
     val glass = LocalGlass.current
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleLarge,
-            color = glass.textPrimary,
-            modifier = Modifier.semantics { heading() },
-        )
-        Spacer(Modifier.weight(1f))
-        // A dot alone made colour the only carrier of state on this platform,
-        // while the Windows chip has said the word since 2.6. The row is a
-        // polite live region, so TalkBack announces each change of state
-        // without anyone having to go looking for it (docs/ux-audit.md P-24/P-25).
-        Row(
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
-            },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatusDot(state)
+    val moves = narrow()
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = stringResource(statusWord(state)),
-                style = MaterialTheme.typography.labelSmall,
-                color = glass.textSecondary,
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                color = glass.textPrimary,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
+            if (!moves) StateWord(state)
+            IconAction(
+                R.drawable.ic_settings,
+                stringResource(R.string.settings),
+                // The picture inside the 48dp lines up with the edge of the content.
+                Modifier.offset(x = 12.dp).opens(pages, Page.SETTINGS),
+            ) { pages.open(Page.SETTINGS) }
         }
+        if (moves) StateWord(state)
+    }
+}
+
+/**
+ * The state in one word, on every page. The row is a polite live region, so TalkBack announces
+ * each change without anyone having to go looking for it, and colour is not the only thing that
+ * says it (docs/ux-audit.md P-24/P-25).
+ */
+@Composable
+internal fun StateWord(state: ConnectionState) {
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        StatusDot(state)
+        Text(
+            text = stringResource(statusWord(state)),
+            style = MaterialTheme.typography.labelSmall,
+            color = LocalGlass.current.textSecondary,
+        )
     }
 }
 
