@@ -469,7 +469,7 @@ internal fun FactRow(name: String, value: String) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Name(name, Modifier.widthIn(max = 24.dp))
+        Name(name, Modifier.padding(end = 12.dp))
         Text(value, style = technical(MaterialTheme.typography.bodyMedium), color = LocalGlass.current.textSecondary)
     }
 }
