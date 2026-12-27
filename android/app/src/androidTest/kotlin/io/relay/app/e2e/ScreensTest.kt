@@ -325,7 +325,7 @@ class ScreensTest(private val look: Look) {
         shoot("settings-vpn-outside", Page.VPN)
         back()
         // A paired phone is one that has the key. Nothing reads what is in it here.
-        val key = java.io.File(compose.activity.noBackupFilesDir, "local-adb.key").apply { writeText("a key") }
+        val key = java.io.File(activity.noBackupFilesDir, "local-adb.key").apply { writeText("a key") }
         try {
             compose.runOnUiThread { model.setOwnHelper(io.relay.app.net.lan.OwnHelper.Consent.ALLOWED) }
             page(Page.VPN, "settings-vpn-paired")
