@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
@@ -80,7 +81,7 @@ internal fun HomeScreen(
     val connected = state is ConnectionState.Connected
     LaunchedEffect(connected) { if (!connected) showCode = false }
     val vpnHelp = @Composable {
-        QuietAction(stringResource(R.string.vpn_help_open), Modifier.opens(pages, Page.VPN)) { pages.open(Page.VPN) }
+        QuietAction(stringResource(R.string.vpn_help_open), Modifier.opens(pages, Page.VPN), align = TextAlign.Center) { pages.open(Page.VPN) }
     }
     val blockSaid = card == HomeCard.LOCKDOWN || card == HomeCard.VPN_BLOCKS
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -88,11 +89,10 @@ internal fun HomeScreen(
             modifier = Modifier
                 .widthIn(max = 440.dp)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                // enableEdgeToEdge() draws behind the system bars, so the content
-                // has to inset itself: without this the header sits under the
-                // status bar.
+                // enableEdgeToEdge() draws behind the system bars, so the content has to
+                // inset itself. Before the scroll, or it runs through the clock.
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -144,6 +144,7 @@ internal fun HomeScreen(
                                 QuietAction(
                                     stringResource(R.string.connected_quota_action),
                                     Modifier.opens(pages, Page.LIMITS),
+                                    align = TextAlign.Center,
                                 ) { pages.open(Page.LIMITS) }
                             },
                         )
@@ -166,6 +167,7 @@ internal fun HomeScreen(
                             QuietAction(
                                 stringResource(R.string.error_other_ways),
                                 Modifier.opens(pages, Page.CONNECTION),
+                                align = TextAlign.Center,
                             ) { pages.open(Page.CONNECTION) }
                         }
                 }

@@ -79,6 +79,8 @@ class LanguageTest {
             assertEquals("the session a PC is connected to", session, ConnectionRepository.state.value)
             DeviceEvidence.note("The language changed while sharing; the notice says: ${notice()}")
 
+            // Android drops a notice's updates above about five a second, which only a test reaches.
+            Thread.sleep(2_000)
             press("English")
             compose.waitUntil(20_000) { shown("Language") }
             compose.waitUntil(10_000) { "Sharing is on" in notice() }

@@ -1,5 +1,6 @@
 package io.relay.app.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.RepeatMode
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,9 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,14 +46,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import android.os.SystemClock
 import io.relay.app.R
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.ErrorCode
+import io.relay.app.core.PcPath
 import io.relay.app.core.QrPayload
 import io.relay.app.core.QrPayloadCodec
 import io.relay.app.core.TypedCode
-import io.relay.app.core.PcPath
 import io.relay.app.net.ClientGate
 import io.relay.app.net.WifiDirectLink
 import io.relay.app.service.ConnectionRepository
@@ -157,6 +158,7 @@ internal fun HelperDialog(pc: String?, onAnswer: (Boolean) -> Unit) {
     val glass = LocalGlass.current
     AlertDialog(
         onDismissRequest = { },
+        modifier = Modifier.offTheEdges(),
         containerColor = glass.backgroundGradientTop,
         titleContentColor = glass.textPrimary,
         textContentColor = glass.textSecondary,
@@ -195,6 +197,7 @@ internal fun ApprovalDialog(
     }
     AlertDialog(
         onDismissRequest = { },
+        modifier = Modifier.offTheEdges(),
         containerColor = glass.backgroundGradientTop,
         titleContentColor = glass.textPrimary,
         textContentColor = glass.textSecondary,
@@ -213,7 +216,7 @@ internal fun ApprovalDialog(
                         color = glass.textTertiary,
                     )
                     Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = onAlways) {
+                    TextButton(onClick = onAlways, contentPadding = PaddingValues(0.dp)) {
                         Text(stringResource(R.string.approve_always), color = glass.textSecondary)
                     }
                 }
@@ -630,7 +633,7 @@ internal fun ErrorPanel(
         }
         Spacer(Modifier.height(4.dp))
         if (needsSettings || code == ErrorCode.LINK_NEGOTIATING || code == ErrorCode.HOTSPOT_LOST) otherWays()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
             QuietAction(stringResource(R.string.action_dismiss), onClick = onDismiss)
             QuietAction(stringResource(R.string.error_details), expanded = details) { details = !details }
         }

@@ -569,16 +569,18 @@ private fun Details(model: MainViewModel) {
     val pending = stringResource(R.string.monitor_peer_pending)
     Note(R.string.monitor_hint)
     Panel {
-        Facts(stringResource(R.string.monitor_peers_heading)) {
-            telemetry.peers.forEach { peer ->
-                Fact(
-                    "${peer.publicKey.take(10)}… ${peer.endpoint}",
-                    "↓ ${formatBytes(peer.txBytes)}  ↑ ${formatBytes(peer.rxBytes)}" +
-                        if (peer.endpoint.isEmpty()) "  $pending" else "",
-                )
+        if (telemetry.peers.isNotEmpty()) {
+            Facts(stringResource(R.string.monitor_peers_heading)) {
+                telemetry.peers.forEach { peer ->
+                    Fact(
+                        "${peer.publicKey.take(10)}… ${peer.endpoint}",
+                        "↓ ${formatBytes(peer.txBytes)}  ↑ ${formatBytes(peer.rxBytes)}" +
+                            if (peer.endpoint.isEmpty()) "  $pending" else "",
+                    )
+                }
             }
+            Line()
         }
-        Line()
         Facts(stringResource(R.string.monitor_flows_heading, telemetry.flows.size)) {
             if (telemetry.flows.isEmpty()) {
                 Text(

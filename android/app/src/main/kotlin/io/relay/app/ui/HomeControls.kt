@@ -2,16 +2,17 @@ package io.relay.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -27,7 +29,6 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
@@ -73,6 +74,8 @@ internal fun QuietAction(
     expanded: Boolean? = null,
     /** What a tap does, for a text that is not the name of an action. */
     clickLabel: String? = null,
+    /** Only shows once the text needs two lines. */
+    align: TextAlign = TextAlign.Start,
     onClick: () -> Unit,
 ) {
     val glass = LocalGlass.current
@@ -81,12 +84,13 @@ internal fun QuietAction(
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
             .then(if (expanded == null) Modifier else Modifier.folds(expanded, onClick))
-            .heightIn(min = 48.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .alpha(if (enabled) 1f else 0.5f)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary)
+        Text(text, style = MaterialTheme.typography.bodySmall, color = glass.textSecondary, textAlign = align)
         if (expanded != null) FoldMark(expanded)
     }
 }

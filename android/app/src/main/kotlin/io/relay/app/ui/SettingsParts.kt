@@ -80,6 +80,10 @@ import io.relay.app.ui.theme.glassPanel
 internal fun narrow(): Boolean =
     LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale <= 320f
 
+/** Keeps a dialog off the sides of a small screen, which Android's own width does not. */
+@Composable
+internal fun Modifier.offTheEdges(): Modifier = widthIn(max = (LocalConfiguration.current.screenWidthDp - 32).dp)
+
 /** An address, a port, a rule or a log line: read from the left in every language. */
 @Composable
 internal fun technical(style: TextStyle = MaterialTheme.typography.bodySmall): TextStyle =
@@ -479,6 +483,7 @@ internal fun ResetPage(onReset: () -> Unit) {
     if (!asking) return
     AlertDialog(
         onDismissRequest = { asking = false },
+        modifier = Modifier.offTheEdges(),
         containerColor = glass.backgroundGradientTop,
         titleContentColor = glass.textPrimary,
         textContentColor = glass.textSecondary,

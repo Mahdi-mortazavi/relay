@@ -198,6 +198,8 @@ class ScreensTest(private val look: Look) {
 
     private fun questions() {
         val gate = ConnectionRepository.clientGate
+        // The last look's answers: they are kept a moment after its questions are gone.
+        gate.reset()
         for (key in listOf(null, ByteArray(65) { 4 })) {
             val address = if (key == null) "192.168.43.20" else "192.168.43.21"
             asking.launch { gate.authorize(address, "LAPTOP-7Q2", key) }
@@ -206,7 +208,6 @@ class ScreensTest(private val look: Look) {
             gate.resolve(address, allowed = false)
             compose.waitUntil(5_000) { gate.pending.value == null }
         }
-        gate.reset()
 
         OwnHelper.sharing = object : OwnHelper.Sharing {
             override fun wantsHelper() = true
@@ -361,6 +362,8 @@ class ScreensTest(private val look: Look) {
             compose.waitForIdle()
             compose.runOnUiThread { model.closeCard(HomeCard.NO_VPN) }
         }
+        // A build of the tests always finds a newer release. It has its picture before sharing starts.
+        compose.runOnUiThread { model.closeCard(HomeCard.UPDATE) }
         compose.waitForIdle()
         if (compose.onAllNodesWithContentDescription(text(R.string.settings_back)).fetchSemanticsNodes().isEmpty()) waitForCode()
     }
@@ -391,15 +394,23 @@ class ScreensTest(private val look: Look) {
         // From the top: a page that changed under the test is where it was scrolled to.
         scroller()?.let { scroll(it, -it.config[SemanticsProperties.VerticalScrollAxisRange].value()) }
         inspect(name, page)
-        DeviceEvidence.shot("$look-%02d-$name".format(Locale.ROOT, ++shots))
         var part = 1
+        shots++
+        photograph("$name-$part")
         while (part < 9) {
             val node = scroller() ?: break
             val range = node.config[SemanticsProperties.VerticalScrollAxisRange]
             if (range.value() >= range.maxValue() - 1f) break
             scroll(node, node.size.height * 0.85f)
-            DeviceEvidence.shot("$look-%02d-$name-${++part}".format(Locale.ROOT, shots))
+            photograph("$name-${++part}")
         }
+    }
+
+    private fun photograph(name: String) {
+        // Compose is done before the phone has drawn it, and the picture is of what is drawn.
+        runCatching { instrumentation.uiAutomation.waitForIdle(100, 3_000) }
+        Thread.sleep(100)
+        DeviceEvidence.shot("$look-%02d-$name".format(Locale.ROOT, shots))
     }
 
     /** What the page scrolls in: the tallest, because the activity log scrolls inside a page. */
@@ -455,8 +466,12 @@ class ScreensTest(private val look: Look) {
         val left = node.positionInRoot.x
         val broken = (0 until result.lineCount - 1).map { result.getLineEnd(it) }
             .firstOrNull { text[it - 1].isLetter() && text[it].isLetter() }
+        // Not hasVisualOverflow: asked for this way, Compose sets it for text that is whole.
+        val lines = 0 until result.lineCount
+        val cut = result.multiParagraph.height > node.size.height + 1f || result.multiParagraph.didExceedMaxLines ||
+            lines.any { result.isLineEllipsized(it) || result.getLineRight(it) - result.getLineLeft(it) > node.size.width + 1f }
         return when {
-            result.hasVisualOverflow -> "\"$text\" is cut off"
+            cut -> "\"$text\" is cut off"
             left < -1f || left + node.size.width > screen + 1f -> "\"$text\" runs off the side"
             // Addresses and rules have no spaces to break at.
             broken != null && result.layoutInput.style.fontFamily != FontFamily.Monospace -> "\"$text\" breaks inside a word"
