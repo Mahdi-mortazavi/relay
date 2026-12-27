@@ -283,7 +283,7 @@ private fun Limits(model: MainViewModel) {
 
 /** What a typed limit means: 0 for none, null for something that is not a limit. Persian digits count. */
 internal fun limitOf(text: String): Int? =
-    if (text.isBlank()) 0 else text.trim().toIntOrNull()?.takeIf { it in 0..9_999_999 }
+    if (text.isBlank()) 0 else text.trim().toIntOrNull()?.takeIf { it <= 9_999_999 }
 
 @Composable
 private fun NumberOption(@StringRes name: Int, @StringRes hint: Int?, @StringRes unit: Int, stored: Int, onSet: (Int) -> Unit) {

@@ -46,7 +46,7 @@ enum class HomeCard(
     VPN_BLOCKS(
         R.string.preflight_vpn_blocks_title, R.string.preflight_vpn_blocks_body, R.string.vpn_help_open, R.string.action_dismiss,
     ),
-    NO_REPLY(R.string.warning_no_reply_title, R.string.warning_no_reply_body, R.string.vpn_help_open, R.string.action_dismiss),
+    NO_REPLY(R.string.warning_no_reply_title, R.string.warning_no_reply_body, R.string.update_get, R.string.action_dismiss),
     OUTSIDE_VPN(
         R.string.preflight_outside_vpn_title, R.string.preflight_outside_vpn_body, R.string.vpn_help_open, R.string.action_dismiss,
     ),
@@ -62,7 +62,7 @@ enum class HomeCard(
     val aboutVpn: Boolean get() = action == R.string.vpn_help_open
 
     /** The first two are one problem, so closing either closes both. */
-    val closes: Set<HomeCard> get() = if (this == LOCKDOWN || this == VPN_BLOCKS) setOf(LOCKDOWN, VPN_BLOCKS) else setOf(this)
+    val closes: Set<HomeCard> get() = setOf(this)
 
     companion object {
         fun choose(
@@ -77,7 +77,7 @@ enum class HomeCard(
             closed: Set<HomeCard>,
         ): HomeCard? {
             // A PC that is connected got past whatever this would name.
-            val blocked = sharing && !connected && path == PcPath.NONE
+            val blocked = sharing && path == PcPath.NONE
             val lockdown = vpn?.lockdown == VpnLockdown.State.ON
             return entries.firstOrNull { card ->
                 card !in closed && when (card) {
@@ -89,7 +89,7 @@ enum class HomeCard(
                     USB -> sharing && cableOffered
                     BATTERY -> !batteryExempt
                     UPDATE -> update
-                    NO_VPN -> sharing && WarningCode.NO_VPN_ACTIVE in warnings
+                    NO_VPN -> WarningCode.NO_VPN_ACTIVE in warnings
                 }
             }
         }
