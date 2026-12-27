@@ -80,7 +80,7 @@ internal enum class VpnState(@StringRes val line: Int, val steps: Steps = Steps.
             sharing && path == PcPath.HELPER -> if (ownHelper) HELPER else SHIZUKU
             sharing && path == PcPath.CABLE -> CABLE
             // Before "no VPN": with this setting on, Android blocks while the VPN is off too.
-            sharing && path == PcPath.NONE -> BLOCKS
+            sharing && path == PcPath.NONE || vpn.lockdown == VpnLockdown.State.ON -> BLOCKS
             noReply -> NO_REPLY
             sharing && (path == PcPath.VPN_MAY_BLOCK || path == PcPath.NETWORK_OR_CABLE) -> MAY_BLOCK
             !vpn.vpnActive -> NO_VPN
@@ -273,7 +273,6 @@ private fun Step(
     option()
 }
 
-// Text("Ping me") Switch(
 @Composable
 private fun StepText(@StringRes text: Int) {
     Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = LocalGlass.current.textSecondary)

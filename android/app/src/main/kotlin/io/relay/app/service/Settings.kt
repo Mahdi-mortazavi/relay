@@ -137,7 +137,7 @@ class Settings(context: Context) {
 
         /** As strict as `newUpstream` in wg/upstream.go: what that refuses keeps sharing from starting. */
         fun isUsableProxy(value: String): Boolean {
-            val text = value.trim()
+            val text = latinDigits(value).trim()
             if (text.isEmpty()) return true
             val colon = text.lastIndexOf(':')
             if (colon < 0) return false
@@ -145,7 +145,7 @@ class Settings(context: Context) {
             if (port !in 1..65535) return false
             val host = text.substring(0, colon)
             if (host.any { it.isWhitespace() || it == '/' }) return false
-            return if (host.startsWith('[')) host.endsWith(']') else true
+            return if (host.startsWith('[')) host.endsWith(']') else ':' !in host
         }
 
         fun isValidDohUrl(value: String): Boolean {
@@ -155,7 +155,7 @@ class Settings(context: Context) {
             return uri.scheme == "https" && !uri.host.isNullOrEmpty()
         }
 
-        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(value.trim())
+        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(latinDigits(value).trim())
 
         data class InboundForwardRule(
             val proto: String,
