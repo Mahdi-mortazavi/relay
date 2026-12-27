@@ -23,9 +23,9 @@ Everything else on every physical or virtual non-tunnel interface—including IP
 
 ---
 
-## 2. Optional User Exclusion List (`Advanced` UI or `exclusions.json`)
+## 2. Optional User Exclusion List (Settings or `exclusions.json`)
 
-You can configure exclusions directly from Relay's Windows **Advanced** panel (**Block local network**, **Allow phone discovery (roaming)**, **Keep kill switch across crashes** and **Bypassed IPs / subnets (CIDR)**) — changes are validated and saved automatically to:
+You can configure exclusions in Relay's Settings on Windows: **Follow the phone to a new address** under Connection, **Block the local network too** and **Keep blocking if Relay crashes** under Privacy and protection, and **Addresses that skip the phone** under Expert. Changes are validated and saved to:
 
 ```text
 %LOCALAPPDATA%\Relay\exclusions.json

@@ -1,18 +1,16 @@
 # Design
 
 Relay's look is decided in [`DESIGN.md`](../../DESIGN.md): a solid ground, hairlines, and the Span, the
-icon's arc drawn live between phone and PC. **Android is built to it.** Windows still draws the
-earlier look, "Liquid Glass", from the files below until phase U3.
+icon's arc drawn live between phone and PC. Both apps are built to it.
 
 - **Cross-platform tokens:** [`/shared/design-tokens.json`](../../shared/design-tokens.json)
-- **Windows implementation:** [`Styles/Tokens.xaml`](../../windows/Relay.App/Styles/Tokens.xaml) — the
-  live source of truth for the Windows app, with [`Services/Motion.cs`](../../windows/Relay.App/Services/Motion.cs)
+- **Windows implementation:** [`Styles/Tokens.xaml`](../../windows/Relay.App/Styles/Tokens.xaml) — held to
+  the shared tokens by a test, with [`Services/Motion.cs`](../../windows/Relay.App/Services/Motion.cs)
   for its motion vocabulary.
-- **Windows redesign changelog:** [`windows-redesign.md`](windows-redesign.md) — what changed in the
-  popover and why, with before → after reasoning, plus what is and is not verified.
+- **Windows redesign changelog:** [`windows-redesign.md`](windows-redesign.md) — the
+  popover before 2.14, kept for its reasoning.
 - **2.14, structure and wording:** [`2.14.md`](2.14.md) — one next step on the main screen, a
-  Settings place on both apps, and every string in English and Persian. Built on Android, not yet
-  on Windows.
+  Settings place on both apps, and every string in English and Persian. Built on both.
 - **Mocks & screenshots:** added here from Phase 1 as the real UI lands.
 
 ## Principles

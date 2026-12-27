@@ -82,7 +82,7 @@ is the interesting one:
 ## What you cannot read, and what to use instead
 
 Both apps keep their log **in memory only** — a ring buffer behind
-*Settings → Help and report* on the phone and *Advanced → Logs* on Windows, not a file. There is nothing on disk for a script to tail.
+*Settings → Help and report* on both apps, not a file. There is nothing on disk for a script to tail.
 So instrument from outside:
 
 | Want to know | Read |

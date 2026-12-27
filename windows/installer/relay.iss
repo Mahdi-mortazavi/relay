@@ -50,7 +50,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; A tray app is worth having at login: it is the thing you want already running
 ; when a laptop turns out to have no internet. Off by default -- deciding that
 ; for someone is exactly the behaviour that makes people distrust installers --
-; and the same switch lives in Advanced, reading the same registry value.
+; and the same switch lives in Settings, General, reading the same registry value.
 Name: "startup"; Description: "Start Relay when I sign in"; GroupDescription: "Additional options"; Flags: unchecked
 
 [Files]
@@ -65,7 +65,7 @@ Name: "{autodesktop}\Relay"; Filename: "{app}\Relay.App.exe"; IconFilename: "{ap
 
 [Registry]
 ; The same value StartupRegistration.cs reads and writes, including the --tray
-; argument, so the installer checkbox and the switch in Advanced are one setting
+; argument, so the installer checkbox and the switch in Settings are one setting
 ; rather than two that can disagree. uninsdeletevalue so uninstalling does not
 ; leave Windows trying to start something that is gone.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Relay"; ValueData: """{app}\Relay.App.exe"" --tray"; Flags: uninsdeletevalue; Tasks: startup

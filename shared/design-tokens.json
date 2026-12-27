@@ -1,5 +1,5 @@
 {
-  "$comment": "The one source of the values both apps draw with. DESIGN.md says what each is for. Compose is held to this file by DesignTokensTest. Windows copies it in phase U3 and until then draws its earlier look from windows/Relay.App/Styles/Tokens.xaml. Every colour is opaque. Do not fork a value per platform: change it here first.",
+  "$comment": "The one source of the values both apps draw with. DESIGN.md says what each is for. Compose is held to this file by DesignTokensTest, and windows/Relay.App/Styles/Tokens.xaml by DesignTokensTests. Every colour is opaque. Do not fork a value per platform: change it here first.",
   "$contrast": "Text clears 4.5:1 and shapes 3:1 on every ground they stand on. The pairs are in DESIGN.md, Contrast, and DesignTokensTest computes them from this file.",
   "color": {
     "dark": {

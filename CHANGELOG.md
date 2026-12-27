@@ -11,22 +11,27 @@ Artifacts for every version are on the
 
 ### Added
 
-- **Android: a Settings place, behind the gear.** It replaces the Advanced list. Every option
+- **A Settings place, behind the gear, on both apps.** It replaces the Advanced list. Every option
   has a plain name, says what it is for and what its default is, and can be put back.
   Settings from an older version are kept.
-- **Android: VPN help.** It says how things stand between the PC and the phone's VPN now, and
-  gives the ways out as numbered steps. The home screen and the notification lead to it.
-- **Android: Relay's language can be chosen**, Persian or English, apart from the phone's.
-  From Android 13 it is also in the system's own app settings. A running session goes on.
-- **Android: Relay brings its own typeface for Persian**, Estedad (SIL Open Font License 1.1).
+- **VPN help, on both apps.** It gives the ways past the phone's VPN as numbered steps, and the
+  errors a VPN causes lead there. On the phone it also says how things stand now, and the home
+  screen and the notification lead to it.
+- **Relay's language can be chosen**, Persian or English, apart from the system's. A running
+  session goes on. From Android 13 it is also in the system's own app settings.
+- **Relay brings its own typeface for Persian**, Estedad (SIL Open Font License 1.1).
 - **Android: the setup checklist and the connection details** can be opened again from Settings.
 
 ### Changed
 
-- **Android: a new look.** The icon's arc stands on the main screen, between phone and PC, and
+- **A new look, on both apps.** The icon's arc stands on the main screen, between phone and PC, and
   is drawn in the state the connection is really in. Solid grounds and lines take the place of
-  the glass cards, and Start Sharing and Stop stay at the bottom, under the thumb.
-- **Android: in Persian, speeds and totals have Persian digits.** The code stays as it was.
+  the glass cards. On Android, Start Sharing and Stop stay at the bottom, under the thumb.
+- **In Persian, speeds and totals have Persian digits.** The code stays as it was. The PC also takes
+  a code typed with a Persian keyboard.
+- **Windows: an option that works only with another one is disabled until that one is on.** It could
+  be switched on and silently did nothing. Its value is kept.
+- **Windows: the phone's address moved** from the connected screen to Settings, Help and report.
 - **Android: the home screen shows one card at a time**, the one that matters most, instead
   of up to six.
 
@@ -39,6 +44,8 @@ Artifacts for every version are on the
 
 - **Android: a PC that went quiet kept its last speed on the screen.** It now falls to zero.
 - **Android: a reached data limit said "online"** above the sentence that said the opposite.
+- **Windows: a setting that Windows refused to save said so only in the log.** It now says so under
+  the option.
 - **Windows: the first connection after a tunnel that had died could fail** with
   `ERR_WG_START_FAILED`, when Windows took more than fifteen seconds to replace the
   adapter. It is now tried once more.

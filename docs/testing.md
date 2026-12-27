@@ -89,6 +89,15 @@ protocol's own tests, in which Google's `adb` pairs with this code.
 Every run uploads an artifact with a screenshot of each state, the exact
 pairing payload the app issued, a journal of what the test did, and `logcat`.
 
+`windows-screens` photographs the Windows app the same way: every screen in English and Persian,
+at 100, 150 and 200% text size, the middle one with animation effects off. It runs a copy built with
+`RelayScreens=true` that puts its own window into each state (`MainWindow.Screens.cs`), so it says how
+the screens look and nothing about connecting. `report.txt` beside the pictures fails the job for cut
+text, a control with no name, a target under 44, a screen that scrolls while the window could be taller,
+Estedad not loaded, a page that does not take the focus, a language change that touches the connection,
+and an option that does not come back as it was stored. **Whether it looks right is still for a
+person to say, from the pictures.**
+
 Two notes on how the lab is wired, both of which cost a debugging round:
 
 - The APK is built with `-PrelayTestAbis=true`, which adds an **x86_64** split.
@@ -310,7 +319,7 @@ Run each row from an installable CI artifact; **pass = the app shows a correct s
 | M6 | Deny camera, then Scan QR | `ERR_CAMERA_DENIED` pointing to manual entry; no crash |
 | M7 | Windows Firewall blocks the port | `ERR_FIREWALL_BLOCKED`; proxy rolled back |
 | M8 | Toggle dark/light OS theme while the popup / app is open | Both apps re-theme; text stays legible over glass/acrylic |
-| M9 | Open Settings (Android) and Advanced (Windows); change theme and language (Android), view logs | Settings persist; logs are local-only and clearable |
+| M9 | Open Settings on both; change the language on both and the theme on Android, view logs | Settings persist; logs are local-only and clearable |
 | M10 | Kill either app mid-session | Android: service stops cleanly; Windows: proxy restored on next launch |
 
 ### Full Mode, phone → PC over real Wi-Fi — proved on hardware (2026-08-15)
@@ -464,8 +473,8 @@ What only a person with the devices can say, and has not yet been checked:
    the right order in Persian.
 3. Android at 200% font size on a 360dp phone: banners, the connected rates and
    the error buttons wrap rather than clip.
-4. Windows at 200% *Text size*: buttons grow instead of clipping; Advanced
-   labels wrap.
+4. Windows at 200% *Text size*: buttons grow instead of clipping, and the
+   switches in Settings stand under their names.
 5. Windows: Tab to Dismiss on an error and press Enter — it dismisses.
 6. Windows: an error after a code pairing, then Try Again — it re-pairs the
    same phone without retyping.

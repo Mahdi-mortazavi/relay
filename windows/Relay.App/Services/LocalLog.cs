@@ -4,7 +4,7 @@ namespace Relay.App.Services;
 
 /// <summary>
 /// In-memory, local-only diagnostic log (zero telemetry: never persisted, never
-/// leaves the device). A bounded ring buffer surfaced in Advanced settings.
+/// leaves the device). A bounded ring buffer shown in Settings, Help and report.
 /// </summary>
 public static class LocalLog
 {

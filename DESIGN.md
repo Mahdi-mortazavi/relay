@@ -70,9 +70,8 @@ spacing:
 
 # Design System: Relay
 
-**Status, 2026-12-27: built on Android, not on Windows.** Android draws it from
-`shared/design-tokens.json`. Windows still draws the earlier look, "Liquid Glass", from its own
-`Styles/Tokens.xaml`, until phase U3. The section *Moving the tokens* says what changed. The
+**Status, 2026-12-27: built on both apps.** Both draw it from `shared/design-tokens.json`, and a
+test on each side holds them to it. The section *Moving the tokens* says what changed. The
 structure and the wording of every screen are in [`docs/design/2.14.md`](docs/design/2.14.md).
 
 ## Overview
@@ -189,8 +188,8 @@ carries the 3:1.
 ## Typography
 
 English uses each platform's own face: the system face on Android, Segoe UI Variable on
-Windows. Persian uses **Estedad 8.5** (OFL-1.1, variable), which Android ships since 2.14 as
-`assets/fonts/Estedad[wght].ttf`. **Windows does not ship it yet**; it comes with U3. The font
+Windows. Persian uses **Estedad 8.5** (OFL-1.1, variable), which both apps ship since 2.14 from the one
+copy in the repository, Android's `assets/fonts/Estedad[wght].ttf`. The font
 travels only with its `OFL.txt`, unchanged and beside it, and CI fails if one is there without
 the other. Notifications, the tile and the widget are drawn by the system, in its own face.
 
@@ -199,8 +198,7 @@ the other. Notifications, the tile and the widget are drawn by the system, in it
 - Speeds and clocks use tabular figures in English, so they do not jump. In Persian they use the
   proportional ones: Estedad's tabular digits stand so far apart that a number falls into pieces.
 - In Persian a measured value has Persian digits and `٫`. The pairing code, addresses, ports and
-  versions stay Latin, because people compare or type them. Android does this;
-  Windows formats in Latin until U3.
+  versions stay Latin, because people compare or type them.
 - A figure is large and its unit stands under it in body size. In Persian the unit is a phrase
   («مگابایت در ثانیه»), so it never shares the figure's line.
 - Titles are sentence case and start-aligned. Only what stands inside the arc is centred.
@@ -270,7 +268,7 @@ shadow, no blur, no gradient, no glow.
 State, never decoration, and nothing on opening a screen.
 
 - When the state changes, the Span draws the difference from where it is now, 420 ms, decelerating.
-  In Compose that is `PathMeasure`, in WinUI a composition path with `TrimStart` and `TrimEnd`.
+  In Compose that is `PathMeasure`; on Windows `SpanArc` cuts the piece out of the curve.
 - *Working* is the only loop: the piece crosses in 1.6 s and starts again at the phone.
 - Pages slide as `docs/design/2.14.md` says. Buttons dip when pressed.
 - With reduced motion every change is instant, and *Working* stands still at the crown.
@@ -278,7 +276,8 @@ State, never decoration, and nothing on opening a screen.
 ## Moving the tokens
 
 `shared/design-tokens.json` stays the one source. D2 changed the file, `Theme.kt` and
-`DesignTokensTest`, which holds the one to the other, in one commit. Windows copies the same values in U3, and adds the test it lacks today.
+`DesignTokensTest`, which holds the one to the other, in one commit. Windows followed in U3:
+`Styles/Tokens.xaml` has the same values, and `DesignTokensTests` there holds it to the file.
 
 | New name | Replaces |
 |---|---|
