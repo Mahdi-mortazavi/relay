@@ -238,7 +238,7 @@ internal fun ApprovalDialog(
         },
         dismissButton = {
             TextButton(onClick = { onAnswer(false) }) {
-                Text(stringResource(R.string.approve_deny))
+                Text(stringResource(R.string.approve_deny), color = glass.textSecondary)
             }
         },
     )
@@ -666,6 +666,7 @@ internal fun ErrorPanel(
                 logs.takeLast(4).forEach { entry ->
                     Text(
                         entry.renderCompact(),
+                        Modifier.fillMaxWidth(),
                         style = technical(MaterialTheme.typography.labelSmall),
                         color = glass.textTertiary,
                     )

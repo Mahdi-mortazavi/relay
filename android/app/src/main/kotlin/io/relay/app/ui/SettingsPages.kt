@@ -549,6 +549,8 @@ private fun ActivityLog(logs: List<LocalLog.Entry>, onClear: () -> Unit) {
             logs.asReversed().forEach { entry ->
                 Text(
                     entry.renderCompact(),
+                    // All from the left edge: a short line sat at the right of a Persian page.
+                    Modifier.fillMaxWidth(),
                     style = technical(MaterialTheme.typography.labelSmall),
                     // The level as colour, so a failure is found without reading every line.
                     color = when (entry.level) {
