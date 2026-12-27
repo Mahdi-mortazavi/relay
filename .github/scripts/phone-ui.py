@@ -51,6 +51,8 @@ def main():
             if x2 <= x1 or y2 <= y1:
                 continue
             x, y = (x1 + x2) // 2, (y1 + y2) // 2
+            if action == "tap" and scroll and y >= height * 95 // 100:
+                continue  # Its edge shows under the gesture bar, which would take the tap.
             if action == "tap":
                 adb("shell", "input", "tap", str(x), str(y))
             elif action == "pull":
