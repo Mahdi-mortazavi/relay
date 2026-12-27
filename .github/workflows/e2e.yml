@@ -269,9 +269,13 @@ jobs:
           - api: 30
             target: default
             suite: screens
+            # Android makes a screen at most twice its real size.
+            profile: pixel_5
           - api: 34
             target: google_apis
             suite: screens
+            # Android makes a screen at most twice its real size.
+            profile: pixel_5
     steps:
       - uses: actions/checkout@v7
 
@@ -334,6 +338,7 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
+          profile: ${{ matrix.profile }}
           arch: x86_64
           force-avd-creation: false
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
