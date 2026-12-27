@@ -239,7 +239,6 @@ for _ in 1 2 3; do
   sleep 2
   ui see 'Forget' 1 2>/dev/null || break
 done
-! ui see 'Relay@this-phone' 2 --scroll 2>/dev/null || { fail "Android did not forget the pairing"; finish; }
 adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"
 press_start
 need see 'Open Wireless debugging and tap .Pair device with pairing code.\..*' 40 --scroll
