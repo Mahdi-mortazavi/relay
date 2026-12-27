@@ -504,6 +504,9 @@ Rules:
 | `10.13.37.2`, `fd13:37::2` | the QR's peer, and any PC that did not send `addr` |
 | `10.13.37.3`–`.253`, `fd13:37::3`–`::fd` | one per computer that paired by code |
 
+A computer that asks again within a minute gets another address and key, and the one it
+was given before goes on working for a while. The first request may be one it gave up on.
+
 The phone drops a packet whose source is not the address of the peer that sent
 it. So a PC using a different address from the one its key was issued for has a
 tunnel that handshakes and then carries nothing. PCs up to 2.12 do not read

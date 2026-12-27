@@ -49,6 +49,8 @@ Artifacts for every version are on the
 - **Some sites failed after a VPN was turned on under a connected PC**, often with
   `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`. Windows and the browser kept the addresses they had been
   given without the VPN. The PC now looks names up again when the phone's network changes.
+- **A connection could come up and carry nothing**, or not come up at all, right after an attempt
+  that had failed. The failed attempt's request arrived late and took the new connection's key.
 - **Stopping on one side left the other one "connected"** for up to three minutes. Each side now
   tells the other, and the PC says that the phone stopped sharing.
 - **Android: turning a VPN on while a PC was connected cut the PC off** until sharing was stopped
