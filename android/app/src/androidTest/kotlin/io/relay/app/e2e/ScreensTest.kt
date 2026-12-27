@@ -11,8 +11,10 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
@@ -413,10 +415,12 @@ class ScreensTest(private val look: Look) {
         DeviceEvidence.shot("$look-%02d-$name".format(Locale.ROOT, shots))
     }
 
-    /** What the page scrolls in: the tallest, because the activity log scrolls inside a page. */
-    private fun scroller(): SemanticsNode? =
-        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
-            .fetchSemanticsNodes(atLeastOneRootRequired = false).maxByOrNull { it.size.height }
+    /** What scrolls: a question's own text, or else the tallest, because the activity log scrolls inside a page. */
+    private fun scroller(): SemanticsNode? {
+        val scrolls = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        return compose.onAllNodes(scrolls and hasAnyAncestor(isDialog())).fetchSemanticsNodes(atLeastOneRootRequired = false).firstOrNull()
+            ?: compose.onAllNodes(scrolls).fetchSemanticsNodes(atLeastOneRootRequired = false).maxByOrNull { it.size.height }
+    }
 
     private fun scroll(node: SemanticsNode, by: Float) {
         compose.runOnUiThread { node.config[SemanticsActions.ScrollBy].action!!.invoke(0f, by) }

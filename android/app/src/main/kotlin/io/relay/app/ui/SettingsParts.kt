@@ -488,7 +488,7 @@ internal fun ResetPage(onReset: () -> Unit) {
         titleContentColor = glass.textPrimary,
         textContentColor = glass.textSecondary,
         title = { Text(stringResource(R.string.setting_reset_page)) },
-        text = { Text(stringResource(R.string.setting_reset_page_ask), Modifier.verticalScroll(rememberScrollState())) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringResource(R.string.setting_reset_page_ask)) } },
         confirmButton = {
             TextButton(onClick = { asking = false; onReset() }) {
                 Text(stringResource(R.string.setting_reset), color = glass.accent)

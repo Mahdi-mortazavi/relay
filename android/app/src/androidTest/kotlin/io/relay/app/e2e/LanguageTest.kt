@@ -70,6 +70,7 @@ class LanguageTest {
 
             compose.onNodeWithContentDescription("Settings").performScrollTo().performClick()
             press("General")
+            settle()
             press("فارسی")
 
             // The same page, now in Persian, and the notice with it.
@@ -79,8 +80,7 @@ class LanguageTest {
             assertEquals("the session a PC is connected to", session, ConnectionRepository.state.value)
             DeviceEvidence.note("The language changed while sharing; the notice says: ${notice()}")
 
-            // Android drops a notice's updates above about five a second, which only a test reaches.
-            Thread.sleep(2_000)
+            settle()
             press("English")
             compose.waitUntil(20_000) { shown("Language") }
             compose.waitUntil(10_000) { "Sharing is on" in notice() }
@@ -140,6 +140,12 @@ class LanguageTest {
         assertEquals("127.0.0.1:10808", settings.upstreamProxy)
         assertEquals("8.8.8.8", settings.usableDns)
     }
+
+    /**
+     * Android drops a notice's updates above about five a second, which only a test reaches: the
+     * tests before this one count too, and the drop is logged only once in five seconds.
+     */
+    private fun settle() = Thread.sleep(2_000)
 
     private fun press(text: String) {
         val button = hasText(text) and hasClickAction()

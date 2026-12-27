@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -167,10 +168,9 @@ internal fun HelperDialog(pc: String?, onAnswer: (Boolean) -> Unit) {
         textContentColor = glass.textSecondary,
         title = { Text(stringResource(R.string.helper_ask_title)) },
         text = {
-            Text(
-                stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc)),
-                Modifier.verticalScroll(rememberScrollState()),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc)))
+            }
         },
         confirmButton = {
             TextButton(onClick = { onAnswer(true) }) {
@@ -225,7 +225,7 @@ internal fun ApprovalDialog(
                         color = glass.textTertiary,
                     )
                     Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = onAlways, contentPadding = PaddingValues(0.dp)) {
+                    TextButton(onClick = onAlways, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) {
                         Text(stringResource(R.string.approve_always), color = glass.textSecondary)
                     }
                 }
