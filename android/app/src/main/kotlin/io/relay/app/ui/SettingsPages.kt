@@ -633,7 +633,7 @@ private fun PartTitle(@StringRes text: Int) {
 internal fun Note(@StringRes text: Int, color: Color = LocalGlass.current.textSecondary) {
     Text(
         stringResource(text),
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).heightIn(max = 10.dp),
         color,
         style = MaterialTheme.typography.bodySmall,
     )
