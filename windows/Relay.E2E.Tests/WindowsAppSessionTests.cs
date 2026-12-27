@@ -456,13 +456,14 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         async Task<string> Site() => (await Dns.GetHostAddressesAsync("site.example.com", AddressFamily.InterNetwork)
             .WaitAsync(TimeSpan.FromSeconds(20))).Single().ToString();
         await Connect();
-        Assert.Equal(EveryNameIs, await Site());
-        Assert.Contains("site.example.com", Run("ipconfig", "/displaydns")); // kept, for ten minutes
+        // The adapter coming up empties the cache too, a moment later.
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        await Eventually("Windows keeps the name, for ten minutes", 20, async () =>
+            await Site() == EveryNameIs && Run("ipconfig", "/displaydns").Contains("site.example.com"));
 
         // What Chrome and Edge listen to before they let go of their own.
         var heard = new TaskCompletionSource();
         NetworkAddressChangedEventHandler note = (_, _) => heard.TrySetResult();
-        await Task.Delay(TimeSpan.FromSeconds(5)); // the adapter's own coming up
         NetworkChange.NetworkAddressChanged += note;
         try
         {
