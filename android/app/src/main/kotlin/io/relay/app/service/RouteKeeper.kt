@@ -81,24 +81,13 @@ class RouteKeeper(
     fun start(forwarder: WgForwarder) {
         watcher?.cancel()
         watcher = scope.launch {
-            var network = ownNetwork()
+            launch { watchNetwork(forwarder) }
             while (isActive) {
                 delay(RouteChoice.POLL_MS)
                 val state = ConnectionRepository.state.value
                 if (state !is ConnectionState.Advertising && state !is ConnectionState.Connected) continue
                 val before = switcher.current ?: continue
                 beforeLook(forwarder)
-                val now = ownNetwork()
-                if (now != null && now != network) {
-                    if (network != null) {
-                        LocalLog.info(
-                            LocalLog.Area.TUNNEL, "This phone's own network changed",
-                            "internet" to VpnStatus.describeInternet(context),
-                        )
-                        forwarder.networkChanged()
-                    }
-                    network = now
-                }
                 val next = lookForRoute()
                 if (next == null) {
                     // Same path; the reason may still have changed.
@@ -118,6 +107,28 @@ class RouteKeeper(
         }
     }
 
+    /**
+     * Tells the endpoint when a VPN comes up or goes, or Wi-Fi becomes mobile data. Quicker
+     * than [RouteChoice.POLL_MS]: until the PC hears of it, it goes on using the addresses
+     * the last network gave for a name, and those can be a provider's block page.
+     */
+    private suspend fun watchNetwork(forwarder: WgForwarder) {
+        var network = ownNetwork()
+        while (true) {
+            delay(NETWORK_POLL_MS)
+            val now = ownNetwork() ?: continue
+            if (now == network) continue
+            if (network != null) {
+                LocalLog.info(
+                    LocalLog.Area.TUNNEL, "This phone's own network changed",
+                    "internet" to VpnStatus.describeInternet(context),
+                )
+                forwarder.networkChanged()
+            }
+            network = now
+        }
+    }
+
     /** The network a plain socket of Relay's takes: the VPN, when Relay is inside one. */
     private fun ownNetwork(): Network? =
         context.getSystemService(ConnectivityManager::class.java)?.activeNetwork
@@ -126,5 +137,9 @@ class RouteKeeper(
         watcher?.cancel()
         watcher = null
         ConnectionRepository.setRoute(null)
+    }
+
+    private companion object {
+        const val NETWORK_POLL_MS = 1_000L
     }
 }

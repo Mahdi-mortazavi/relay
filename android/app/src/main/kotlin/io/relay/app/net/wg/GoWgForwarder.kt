@@ -14,6 +14,7 @@ class GoWgForwarder : WgForwarder {
     private val stopEndpoint: Method
     private val setEndpointUpstream: Method?
     private val endpointNetworkChanged: Method?
+    private val endpointSayGoodbye: Method?
     private val isRunning: Method
     private val lastHandshakeUnix: Method
     private val bytesReceived: Method
@@ -49,6 +50,7 @@ class GoWgForwarder : WgForwarder {
         stopEndpoint = relaywg.getMethod("stopEndpoint")
         setEndpointUpstream = opt(relaywg, "setEndpointUpstream", String::class.java)
         endpointNetworkChanged = opt(relaywg, "endpointNetworkChanged")
+        endpointSayGoodbye = opt(relaywg, "endpointSayGoodbye")
         isRunning = relaywg.getMethod("isRunning")
         lastHandshakeUnix = relaywg.getMethod("lastHandshakeUnix")
         bytesReceived = relaywg.getMethod("bytesReceived")
@@ -121,6 +123,10 @@ class GoWgForwarder : WgForwarder {
 
     override fun networkChanged() {
         runCatching { endpointNetworkChanged?.invoke(null) }
+    }
+
+    override fun sayGoodbye() {
+        runCatching { endpointSayGoodbye?.invoke(null) }
     }
 
     fun running(): Boolean = runCatching { isRunning.invoke(null) as Boolean }.getOrDefault(false)

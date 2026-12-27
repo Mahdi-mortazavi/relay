@@ -552,6 +552,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                     : "The phone is answering again");
                 SetReconnecting(lost);
             };
+            _tunnel.NetworkChanged += () =>
+                LocalLog.Add("The phone's internet takes another way now; names are looked up again");
         }
         StopSupervisor();
         var watch = new CancellationTokenSource();
@@ -568,6 +570,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
                         if (Volatile.Read(ref _cableLink) is { } link && _cable.Restore(link))
                             LocalLog.Add("The USB cable is back; its port is open again");
                         continue;
+                    }
+                    if (_tunnel.PhoneStopped)
+                    {
+                        LocalLog.Add("The tunnel stopped — the phone stopped sharing");
+                        Fail("ERR_PHONE_STOPPED");
+                        return;
                     }
                     LocalLog.Add("The tunnel stopped — the phone is no longer answering");
                     Fail("ERR_CONNECTION_LOST");
@@ -643,7 +651,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     private int _peerEventsWired;
 
     /// <summary>How often the tunnel is checked for having gone.</summary>
-    private static readonly TimeSpan TunnelWatchInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TunnelWatchInterval = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// Points a live tunnel at the phone's new address

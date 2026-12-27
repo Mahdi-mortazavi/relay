@@ -193,6 +193,19 @@ func (e *Endpoint) NetworkChanged() {
 	e.tun.networkChanged()
 }
 
+// SayGoodbye tells every connected PC that sharing is stopping. Stop does the same, but
+// by then what carries the PC's packets under a VPN may have gone.
+func (e *Endpoint) SayGoodbye() {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.closed && e.tun != nil {
+		e.tun.line.Goodbye()
+	}
+}
+
 // Stop tears the endpoint down. Idempotent by design — see the type comment.
 func (e *Endpoint) Stop() {
 	if e == nil {
@@ -204,6 +217,9 @@ func (e *Endpoint) Stop() {
 		return
 	}
 	e.closed = true
+	if e.tun != nil {
+		e.tun.line.Goodbye()
+	}
 	if e.dev != nil {
 		// Closing the device closes the tun it was given, which stops the
 		// forwarders and every socket they opened.
@@ -250,6 +266,10 @@ type PeerStats struct {
 	LastHandshake int64  `json:"lastHandshake"`
 	RxBytes       int64  `json:"rxBytes"`
 	TxBytes       int64  `json:"txBytes"`
+	// Left is set once the PC has said goodbye, and until it is back.
+	Left bool `json:"left"`
+
+	addresses []string
 }
 
 func (e *Endpoint) peersStats() []PeerStats {
@@ -257,7 +277,7 @@ func (e *Endpoint) peersStats() []PeerStats {
 		return nil
 	}
 	e.mu.Lock()
-	dev := e.dev
+	dev, tun := e.dev, e.tun
 	e.mu.Unlock()
 	if dev == nil {
 		return nil
@@ -266,7 +286,13 @@ func (e *Endpoint) peersStats() []PeerStats {
 	if err != nil {
 		return nil
 	}
-	return parsePeersIpc(status)
+	peers := parsePeersIpc(status)
+	for i := range peers {
+		for _, address := range peers[i].addresses {
+			peers[i].Left = peers[i].Left || tun != nil && tun.line.HasLeft(address, peers[i].LastHandshake)
+		}
+	}
+	return peers
 }
 
 func parsePeersIpc(status string) []PeerStats {
@@ -284,6 +310,10 @@ func parsePeersIpc(status string) []PeerStats {
 		case "endpoint":
 			if cur != nil {
 				cur.Endpoint = value
+			}
+		case "allowed_ip":
+			if address, bits, _ := strings.Cut(value, "/"); cur != nil && bits == "32" {
+				cur.addresses = append(cur.addresses, address)
 			}
 		case "last_handshake_time_sec":
 			if cur != nil {

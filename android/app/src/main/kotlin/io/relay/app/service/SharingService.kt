@@ -1118,6 +1118,8 @@ class SharingService : Service() {
     private fun teardown() {
         hotspotWatcher?.cancel()
         hotspotWatcher = null
+        // First, and inside the tunnel: the helper that carries it under a VPN goes below.
+        wgForwarder?.sayGoodbye()
         // Announce the stop so a PC drops this phone at once rather than waiting
         // out the staleness window, then forget who was approved: those answers
         // were about this network, and the next session may be a different one.

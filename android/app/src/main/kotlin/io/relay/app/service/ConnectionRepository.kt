@@ -78,6 +78,8 @@ object ConnectionRepository {
         val lastHandshake: Long,
         val rxBytes: Long,
         val txBytes: Long,
+        /** The PC said that it disconnected (ADR-0019). */
+        val left: Boolean = false,
     )
 
     data class FlowSummary(

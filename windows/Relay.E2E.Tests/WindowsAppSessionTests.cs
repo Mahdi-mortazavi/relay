@@ -417,16 +417,63 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await Eventually("the same session carries traffic again", 60, () => Reaches("198.51.100.7", 80));
         Assert.Equal("Connected", (string)Controller.StateName);
 
+        // The person presses Stop on the phone.
         await Tell("unshare");
+        await Eventually("the app says that the phone stopped sharing", 15,
+            () => Task.FromResult((string)Controller.StateName == "Error"));
+        Assert.Equal("ERR_PHONE_STOPPED", (string)Controller.ErrorCode);
+        await NothingIsLeft();
+        await Tell("share");
+        Controller.DismissError();
+        await Connect();
+
+        // Its battery runs out, and it says nothing.
+        await Tell("mute");
         // The client calls a peer gone three minutes after its last handshake.
         await Eventually("the app says that the phone is gone", 230,
             () => Task.FromResult((string)Controller.StateName == "Error"));
         Assert.Equal("ERR_CONNECTION_LOST", (string)Controller.ErrorCode);
         await NothingIsLeft();
 
+        await Tell("unmute");
         await Tell("share"); // with new keys
         Controller.DismissError();
         await Connect();
+        await Carries("198.51.100.7", 80, 1 << 16);
+        await Disconnect();
+        await NothingIsLeft();
+    }
+
+    /// <summary>
+    /// A VPN comes up on the phone while this PC is connected. Without it a provider can give
+    /// a site the address of its block page, and what Windows and the browsers have kept of
+    /// that is wrong from then on.
+    /// </summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task ANameIsLookedUpAgainWhenThePhoneChangesNetwork()
+    {
+        async Task<string> Site() => (await Dns.GetHostAddressesAsync("site.example.com", AddressFamily.InterNetwork)
+            .WaitAsync(TimeSpan.FromSeconds(20))).Single().ToString();
+        await Connect();
+        Assert.Equal(EveryNameIs, await Site());
+        Assert.Contains("site.example.com", Run("ipconfig", "/displaydns")); // kept, for ten minutes
+
+        // What Chrome and Edge listen to before they let go of their own.
+        var heard = new TaskCompletionSource();
+        NetworkAddressChangedEventHandler note = (_, _) => heard.TrySetResult();
+        await Task.Delay(TimeSpan.FromSeconds(5)); // the adapter's own coming up
+        NetworkChange.NetworkAddressChanged += note;
+        try
+        {
+            await Tell("network");
+            await Eventually("the name has its new address", 25, async () => await Site() == "203.0.113.81");
+            await heard.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            NetworkChange.NetworkAddressChanged -= note;
+        }
         await Carries("198.51.100.7", 80, 1 << 16);
         await Disconnect();
         await NothingIsLeft();

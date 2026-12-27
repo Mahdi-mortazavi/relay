@@ -103,6 +103,7 @@ public sealed partial class MainWindow
         await Shot("error-seen", () => _localError = "ERR_PHONE_SEEN_NOT_REACHED");
         await Shot("error-not-found", () => _localError = "ERR_CODE_NOT_FOUND");
         await Shot("error-lost", () => Set("ErrorCode", "ERR_CONNECTION_LOST"), state: "Error");
+        await Shot("error-stopped", () => Set("ErrorCode", "ERR_PHONE_STOPPED"), state: "Error");
         await Shot("error-windows", () => Set("ErrorCode", "ERR_WG_ELEVATION_DECLINED"), state: "Error");
         await Shot("error-other", () => Set("ErrorCode", "ERR_SOMETHING_ELSE"), state: "Error");
     }

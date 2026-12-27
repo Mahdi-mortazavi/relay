@@ -51,7 +51,12 @@ const (
 	wifiMTU      = 1500
 	// Every name resolves to this. WindowsAppTests.cs knows it too.
 	everyName = "203.0.113.80"
+	// And to this once the phone is on its other network.
+	everyNameThere = "203.0.113.81"
 )
+
+// elsewhere is whether the phone is on its other network.
+var elsewhere atomic.Bool
 
 type phone struct {
 	internet string       // the SOCKS5 address of the internet made here
@@ -107,6 +112,9 @@ func main() {
 			p.answer = nil
 			p.mu.Unlock()
 			relaywg.StopEndpoint()
+		case "network": // a VPN comes up on the phone, say
+			elsewhere.Store(true)
+			relaywg.EndpointNetworkChanged()
 		case "mute": // still sharing, and out of reach
 			p.mute.Store(true)
 		case "unmute":
@@ -340,7 +348,8 @@ func internet(conn net.Conn) {
 	_, _ = io.Copy(io.Discard, conn) // the association lasts as long as this does
 }
 
-// resolve answers an A question with [everyName] and any other with nothing.
+// resolve answers an A question with one address for every name, to be kept for ten
+// minutes, and any other with nothing.
 func resolve(query []byte) []byte {
 	if len(query) < 12 {
 		return nil
@@ -359,6 +368,10 @@ func resolve(query []byte) []byte {
 		return answer
 	}
 	answer[7] = 1
-	answer = append(answer, 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 1, 0, 4)
-	return append(answer, netip.MustParseAddr(everyName).AsSlice()...)
+	answer = append(answer, 0xc0, 12, 0, 1, 0, 1, 0, 0, 2, 0x58, 0, 4)
+	name := everyName
+	if elsewhere.Load() {
+		name = everyNameThere
+	}
+	return append(answer, netip.MustParseAddr(name).AsSlice()...)
 }

@@ -15,6 +15,8 @@ import (
 	"golang.org/x/crypto/curve25519"
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun/netstack"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/phoneline"
 )
 
 // The ADR says only hardware can prove the live tunnel. That is true of a real
@@ -204,6 +206,68 @@ func TestAUdpFlowIsOpenedAnewWhenTheNetworkChanges(t *testing.T) {
 	endpoint.Stop()
 	endpoint.NetworkChanged() // The phone may change network at any moment.
 	(*Endpoint)(nil).NetworkChanged()
+}
+
+// Kasra's report: Stop on either side left the other one "connected" for minutes.
+func TestEachEndHearsThatTheOtherOneLeft(t *testing.T) {
+	serverPrivate, serverPublic := keyPair(t)
+	clientPrivate, clientPublic := keyPair(t)
+	port := freeUDPPort(t)
+	endpoint, err := Start(fmt.Sprintf(
+		"private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\n",
+		serverPrivate, port, clientPublic))
+	if err != nil {
+		t.Fatalf("endpoint did not start: %v", err)
+	}
+	defer endpoint.Stop()
+	client, clientNet := wireguardClient(t, clientPrivate, serverPublic, port)
+	defer client.Close()
+
+	changes := make(chan struct{}, 8)
+	open := func() *phoneline.PC {
+		return phoneline.Open(func() (net.Conn, error) {
+			return clientNet.Dial("udp", fmt.Sprintf("10.13.37.1:%d", phoneline.Port))
+		}, func() { changes <- struct{}{} })
+	}
+	until := func(what string, is func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+			if is() {
+				return
+			}
+		}
+		t.Fatalf("not in time: %s", what)
+	}
+	left := func() bool { p := endpoint.peersStats(); return len(p) == 1 && p[0].Left }
+
+	pc := open()
+	until("the PC is there", func() bool { return endpoint.LastHandshakeUnix() > 0 })
+	time.Sleep(4 * time.Second) // The first hello can be ahead of the handshake.
+	if left() {
+		t.Fatal("a PC that is connected was taken for one that left")
+	}
+	endpoint.NetworkChanged()
+	select {
+	case <-changes:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the PC did not hear that the phone's network changed")
+	}
+
+	pc.Leave()
+	until("the phone knows that the PC left", left)
+	if !strings.Contains(endpoint.PeersStatsJSON(), `"left":true`) {
+		t.Fatalf("the app is not told: %s", endpoint.PeersStatsJSON())
+	}
+
+	pc = open()
+	defer pc.Leave()
+	until("the phone knows that it is back", func() bool { return !left() })
+	endpoint.Stop()
+	select {
+	case <-pc.Stopped():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the PC was not told that sharing stopped")
+	}
 }
 
 func udpEchoServer(t *testing.T) string {

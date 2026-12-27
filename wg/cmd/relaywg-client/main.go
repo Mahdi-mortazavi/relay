@@ -41,6 +41,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -100,6 +101,11 @@ const (
 	// answers. See [watchPeer].
 	peerLostLine = "PEER-LOST"
 	peerBackLine = "PEER-BACK"
+
+	// Printed when the phone says that it has stopped sharing, and when its internet
+	// takes another way.
+	peerStoppedLine    = "PEER-STOPPED"
+	networkChangedLine = "NETWORK-CHANGED"
 )
 
 type runConfig struct {
@@ -452,9 +458,23 @@ func run(cfg runConfig) (failure error) {
 
 	peerKey := peerPublicKey(config)
 
+	phone := openPhoneLine(prefix.Addr(), func() {
+		if err := forgetNames(luid); err != nil {
+			fmt.Fprintf(os.Stderr, "browsers were not told that the network changed: %v\n", err)
+		}
+		io.WriteString(channel, networkChangedLine+"\n")
+	})
+	// Before the device closes, and only heard while the phone is still there.
+	defer phone.Leave()
+	var stoppedAt atomic.Int64
+	go func() {
+		<-phone.Stopped()
+		stoppedAt.Store(time.Now().Unix())
+	}()
+
 	var gone <-chan struct{}
 	if cfg.holdOnLoss {
-		go watchPeer(dev, handshakeStale, func(lost bool) {
+		go watchPeer(dev, handshakeStale, &stoppedAt, func(lost bool) {
 			line := peerBackLine
 			if lost {
 				line = peerLostLine
@@ -463,7 +483,7 @@ func run(cfg runConfig) (failure error) {
 			io.WriteString(channel, line+"\n")
 		})
 	} else {
-		gone = peerLost(dev)
+		gone = peerLost(dev, phone.Stopped(), func() { io.WriteString(channel, peerStoppedLine+"\n") })
 	}
 
 	stopBg := make(chan struct{})
@@ -483,6 +503,7 @@ func run(cfg runConfig) (failure error) {
 			fmt.Fprintf(os.Stderr, "could not follow the peer to %q: %v\n", endpoint, err)
 			return
 		}
+		phone.Speak()
 		fmt.Fprintf(os.Stderr, "the peer moved to %s\n", endpoint)
 	})
 
@@ -561,13 +582,19 @@ func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan 
 	}
 }
 
-// peerLost closes when the peer stops handshaking.
-func peerLost(dev *device.Device) <-chan struct{} {
+// peerLost closes when the peer stops handshaking, or at once when it says goodbye.
+func peerLost(dev *device.Device, stopped <-chan struct{}, onStopped func()) <-chan struct{} {
 	lost := make(chan struct{})
 	go func() {
 		defer close(lost)
 		for {
-			time.Sleep(time.Second)
+			select {
+			case <-stopped:
+				fmt.Fprintln(os.Stderr, "the peer stopped sharing; tearing down")
+				onStopped()
+				return
+			case <-time.After(time.Second):
+			}
 			if peerIsStale(lastHandshakeUnix(dev), time.Now(), handshakeStale) {
 				fmt.Fprintln(os.Stderr, "the peer stopped handshaking; tearing down")
 				return
@@ -578,11 +605,13 @@ func peerLost(dev *device.Device) <-chan struct{} {
 }
 
 // watchPeer reports the peer going quiet and coming back, for the kill switch.
-func watchPeer(dev *device.Device, stale time.Duration, report func(lost bool)) {
+// stoppedAt is when the peer said goodbye, or 0.
+func watchPeer(dev *device.Device, stale time.Duration, stoppedAt *atomic.Int64, report func(lost bool)) {
 	lost := false
 	for {
 		time.Sleep(time.Second)
-		if nowLost := peerIsStale(lastHandshakeUnix(dev), time.Now(), stale); nowLost != lost {
+		last, stopped := lastHandshakeUnix(dev), stoppedAt.Load()
+		if nowLost := peerIsStale(last, time.Now(), stale) || (stopped != 0 && last <= stopped); nowLost != lost {
 			lost = nowLost
 			report(lost)
 		}

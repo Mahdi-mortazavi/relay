@@ -88,6 +88,13 @@ func EndpointNetworkChanged() {
 	active.NetworkChanged()
 }
 
+// EndpointSayGoodbye is Endpoint.SayGoodbye for the running endpoint, if any.
+func EndpointSayGoodbye() {
+	activeMu.Lock()
+	defer activeMu.Unlock()
+	active.SayGoodbye()
+}
+
 // StopEndpoint tears down whatever is running. Safe to call when nothing is:
 // teardown is called from paths that are already unwinding from a failure.
 func StopEndpoint() {

@@ -16,6 +16,14 @@ class EndpointStatsTest {
     }
 
     @Test
+    fun `a PC that said goodbye is not there, however fresh its handshake`() {
+        val raw = """[{"publicKey":"k","endpoint":"","lastHandshake":1000,"rxBytes":10,"txBytes":20,"left":true}]"""
+        val pc = EndpointStats.peers(raw).single()
+        assertEquals(emptyList<PeerSummary>(), EndpointStats.alive(listOf(pc), nowSec = 1001))
+        assertEquals(1, EndpointStats.alive(listOf(pc.copy(left = false)), nowSec = 1001).size)
+    }
+
+    @Test
     fun `a flow is read by the names the endpoint writes`() {
         val raw = """[{"id":7,"proto":"tcp","client":"10.13.37.2:5","destination":"1.1.1.1:443","bytesUp":3,"bytesDown":4}]"""
         assertEquals(listOf(FlowSummary(7, "tcp", "10.13.37.2:5", "1.1.1.1:443", txBytes = 3, rxBytes = 4)), EndpointStats.flows(raw))

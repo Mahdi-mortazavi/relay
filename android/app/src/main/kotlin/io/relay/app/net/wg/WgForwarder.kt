@@ -16,6 +16,9 @@ interface WgForwarder {
     /** This phone's own traffic takes another network now, such as a VPN that came up. */
     fun networkChanged() = Unit
 
+    /** Tells the PCs that sharing is stopping, while there is still a way to reach them. */
+    fun sayGoodbye() = Unit
+
     fun lastHandshakeUnix(): Long
 
     fun bytesReceived(): Long

@@ -44,7 +44,7 @@ public class SpanTests
         Assert.Equal(
         [
             "ERR_CAMERA_DENIED", "ERR_CODE_AMBIGUOUS", "ERR_CODE_INVALID", "ERR_CODE_NOT_FOUND", "ERR_CONNECTION_LOST",
-            "ERR_HOST_UNREACHABLE", "ERR_QR_INVALID", "ERR_QR_NEWER_VERSION", "ERR_USB_MANY_PHONES", "ERR_USB_NO_ADB",
+            "ERR_HOST_UNREACHABLE", "ERR_PHONE_STOPPED", "ERR_QR_INVALID", "ERR_QR_NEWER_VERSION", "ERR_USB_MANY_PHONES", "ERR_USB_NO_ADB",
             "ERR_USB_NO_PHONE", "ERR_USB_OTHER_PHONE", "ERR_WG_NO_HANDSHAKE", "ERR_WRONG_NETWORK",
         ], broken);
         Assert.All(codes.Except(broken), code => Assert.Same(SpanState.Failed, Of("Error", code)));

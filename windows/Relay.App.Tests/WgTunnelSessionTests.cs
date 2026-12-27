@@ -482,6 +482,21 @@ public class WgTunnelSessionTests
     }
 
     [Fact]
+    public void WhatThePhoneSaysAboutTheSessionIsHeard()
+    {
+        var process = ReadyProcess();
+        process.Output.Enqueue(WgTunnelSession.NetworkChangedLine);
+        process.Output.Enqueue(WgTunnelSession.PeerStoppedLine);
+        var session = new WgTunnelSession(new StubHost(process));
+        using var changed = new ManualResetEventSlim();
+        session.NetworkChanged += changed.Set;
+
+        Assert.True(session.Connect(Params(), "192.168.1.13", emitStats: true).Ok);
+        Assert.True(changed.Wait(TimeSpan.FromSeconds(5)), "the change of network was never reported");
+        Assert.True(SpinWait.SpinUntil(() => session.PhoneStopped, TimeSpan.FromSeconds(5)), "the goodbye was not heard");
+    }
+
+    [Fact]
     public void ExclusionsAreForwardedOnlyWhenEnabled()
     {
         var host = new StubHost(ReadyProcess());

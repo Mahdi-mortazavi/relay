@@ -25,6 +25,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/phoneline"
 )
 
 // The stack is built here rather than taken from wireguard-go's tun/netstack
@@ -103,6 +105,9 @@ type netTun struct {
 	// The sockets of open UDP flows, for networkChanged.
 	udpOut sync.Map
 
+	// What this phone and its PCs tell each other (ADR-0019).
+	line phoneline.Phone
+
 	flows    *flowTracker
 	limiter  *trafficLimiter
 	dns      *tunnelDNS
@@ -151,6 +156,7 @@ func (d *netTun) setUpstream(out upstream) {
 	d.out.Store(&upstreamRef{out})
 	d.refreshICMP()
 	d.dns.reroute()
+	d.line.NetworkChanged()
 }
 
 // networkChanged lets go of what still leaves by the network the phone was on. A UDP
@@ -160,6 +166,7 @@ func (d *netTun) setUpstream(out upstream) {
 // can is somebody's download.
 func (d *netTun) networkChanged() {
 	d.dns.reroute()
+	d.line.NetworkChanged()
 	d.udpOut.Range(func(conn, _ any) bool {
 		_ = conn.(net.Conn).Close()
 		return true
@@ -569,6 +576,16 @@ func (d *netTun) installForwarders() {
 
 	udpForwarder := udp.NewForwarder(d.stack, func(req *udp.ForwarderRequest) {
 		id := req.ID()
+		if id.LocalPort == phoneline.Port && isTunnelHostAddr(id.LocalAddress) {
+			var wq waiter.Queue
+			ep, udpErr := req.CreateEndpoint(&wq)
+			if udpErr != nil {
+				return
+			}
+			// WireGuard let it in from this address only with that PC's key.
+			go d.line.Serve(addrToString(id.RemoteAddress), gonet.NewUDPConn(d.stack, &wq, ep))
+			return
+		}
 		if d.limiter.checkQuota() != nil || isPhoneItself(id.LocalAddress) {
 			return
 		}

@@ -181,6 +181,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// <summary>Printed by a holding client when the phone answers again. Must match the client.</summary>
     public const string PeerBackLine = "PEER-BACK";
 
+    /// <summary>Printed when the phone says that it has stopped sharing, just before the client ends.</summary>
+    public const string PeerStoppedLine = "PEER-STOPPED";
+
+    /// <summary>Printed when the phone's internet takes another way, and names have been forgotten for it.</summary>
+    public const string NetworkChangedLine = "NETWORK-CHANGED";
+
     /// <summary>Optional dual-stack IPv6 tunnel address (e.g. fd13:37::2/128).</summary>
     public const string Address6Argument = "-address6";
 
@@ -218,6 +224,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 
     /// <summary>True while a holding tunnel's phone is not answering.</summary>
     public bool PeerLost { get; private set; }
+
+    /// <summary>True when the last tunnel ended because the phone stopped sharing.</summary>
+    public bool PhoneStopped { get; private set; }
+
+    /// <summary>The phone's internet takes another way. Raised on a worker thread.</summary>
+    public event Action? NetworkChanged;
 
     /// <summary>True when the last connection came up without leak protection.</summary>
     public bool LeakProtectionUnavailable { get; private set; }
@@ -261,6 +273,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     {
         if (IsRunning) return Result.Fail("ERR_WG_ALREADY_RUNNING");
         HelperDied = false;
+        PhoneStopped = false;
         _lockdownUnchecked = false;
         if (cancel.IsCancellationRequested) return Result.Fail("ERR_WG_START_FAILED"); // no prompt for nothing
 
@@ -365,6 +378,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                     {
                         PeerLost = false;
                         PeerLostChanged?.Invoke(false);
+                    }
+                    else if (trimmed == PeerStoppedLine)
+                    {
+                        PhoneStopped = true;
+                    }
+                    else if (trimmed == NetworkChangedLine)
+                    {
+                        NetworkChanged?.Invoke();
                     }
                     else if (TryParseStats(trimmed, out var snapshot))
                     {

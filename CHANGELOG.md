@@ -46,6 +46,11 @@ Artifacts for every version are on the
 
 ### Fixed
 
+- **Some sites failed after a VPN was turned on under a connected PC**, often with
+  `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`. Windows and the browser kept the addresses they had been
+  given without the VPN. The PC now looks names up again when the phone's network changes.
+- **Stopping on one side left the other one "connected"** for up to three minutes. Each side now
+  tells the other, and the PC says that the phone stopped sharing.
 - **Android: turning a VPN on while a PC was connected cut the PC off** until sharing was stopped
   and started. The helper, or Shizuku, is now called in the middle of a session too, and the PC
   follows. Connections of the PC that were open on the old network are opened again on the new one.
