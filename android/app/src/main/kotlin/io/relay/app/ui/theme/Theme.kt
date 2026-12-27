@@ -1,6 +1,7 @@
 package io.relay.app.ui.theme
 
 import android.app.Activity
+import android.view.View
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -9,14 +10,24 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import io.relay.app.service.AppLanguage
 
 /**
  * Liquid Glass tokens, mirrored from /shared/design-tokens.json (single source
@@ -120,6 +131,48 @@ private val glassTypography = Typography(
     ),
 )
 
+/** The typeface for Persian, which many phones have no good one for. Its licence lies beside it. */
+internal const val PERSIAN_FONT = "fonts/Estedad[wght].ttf"
+
+@Composable
+private fun persianFamily(): FontFamily {
+    val assets = LocalContext.current.assets
+    return remember(assets) {
+        // One file with every weight in it; these are the ones the styles above use.
+        FontFamily(
+            listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map { weight ->
+                Font(PERSIAN_FONT, assets, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+            },
+        )
+    }
+}
+
+/**
+ * The same sizes for each language. The direction is said outright: left to itself, Compose takes it
+ * from a line's first letter, and a Persian sentence that starts with a PC's name runs backwards.
+ */
+private fun typographyFor(rtl: Boolean, family: FontFamily?): Typography = with(glassTypography) {
+    val direction = if (rtl) TextDirection.Rtl else TextDirection.Ltr
+    fun TextStyle.set() = copy(textDirection = direction, fontFamily = family ?: fontFamily)
+    Typography(
+        displayLarge = displayLarge.set(),
+        displayMedium = displayMedium.set(),
+        displaySmall = displaySmall.set(),
+        headlineLarge = headlineLarge.set(),
+        headlineMedium = headlineMedium.set(),
+        headlineSmall = headlineSmall.set(),
+        titleLarge = titleLarge.set(),
+        titleMedium = titleMedium.set(),
+        titleSmall = titleSmall.set(),
+        bodyLarge = bodyLarge.set(),
+        bodyMedium = bodyMedium.set(),
+        bodySmall = bodySmall.set(),
+        labelLarge = labelLarge.set(),
+        labelMedium = labelMedium.set(),
+        labelSmall = labelSmall.set(),
+    )
+}
+
 /** [themeMode] is "system" | "dark" | "light" (persisted in Settings). */
 @Composable
 fun RelayTheme(themeMode: String = "system", content: @Composable () -> Unit) {
@@ -166,7 +219,15 @@ fun RelayTheme(themeMode: String = "system", content: @Composable () -> Unit) {
             error = glass.error,
         )
     }
-    CompositionLocalProvider(LocalGlass provides glass) {
-        MaterialTheme(colorScheme = colorScheme, typography = glassTypography, content = content)
+    val configuration = LocalConfiguration.current
+    val rtl = configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    val family = if (configuration.locales[0].language == AppLanguage.PERSIAN) persianFamily() else null
+    val typography = remember(rtl, family) { typographyFor(rtl, family) }
+    CompositionLocalProvider(
+        LocalGlass provides glass,
+        // Before Android 13 Relay's language is not the window's, so the window cannot say it.
+        LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+    ) {
+        MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
     }
 }

@@ -364,23 +364,14 @@ and positive on the smallest text so captions do not clot.
 
 ### Persian typeface
 
-**Incumbent (what ships today).** `shared/design-tokens.json` declares
-`typography.family.persian: "Vazirmatn"` — but **no font file is bundled and no
-code path loads it**. There is no `res/font` directory on Android, no font asset
-in the Windows app, and no `FontFamily` in either codebase referencing it.
-Persian therefore renders in each platform's own system face today: Segoe UI
-Variable on Windows, the Android system default on Android. The Persian text in
-the README cover art (`docs/assets/cover.svg`) is likewise drawn in the SVG's
-generic stack, not in Vazirmatn.
+**Estedad 8.5** (`aminabedi68/Estedad`, OFL-1.1, variable, Arabic + Latin) is the Persian
+typeface, declared in `shared/design-tokens.json` as `typography.family.persian`. English keeps
+each platform's system face.
 
-**>>> DECIDED TARGET — NOT YET IMPLEMENTED <<<**
-**Estedad** (`aminabedi68/Estedad`, OFL-1.1, variable, Arabic + Latin) is the
-decided target Persian typeface for Relay. It is a decision, not a shipped fact:
-until a font file is bundled and a family is wired into both themes, every
-Persian string on screen is still the system face. Do not describe Estedad as
-the current font, and do not treat the `Vazirmatn` string in the token file as
-the target — that string is the stale incumbent declaration and should be
-replaced when Estedad lands.
+- **Android ships it** (2.14): `assets/fonts/Estedad[wght].ttf`, loaded in `Theme.kt` for Persian
+  only. Notifications, the tile and the widget are drawn by the system, in its own face.
+- **Windows does not yet.** Persian there is still in Segoe UI Variable until its 2.14 work lands.
+- The README art (`docs/assets/*.svg`) is drawn in the SVG's generic stack.
 
 **The condition (2.14).** The font ships only together with its licence. `OFL.txt`
 travels unchanged beside the font file in both packages, and CI fails if one is there
