@@ -146,7 +146,14 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	// A remote host: this machine's own addresses are loopback to WFP and pass
 	// whatever the exclusion says, so they cannot tell the two cases apart.
 	const excluded = "9.9.9.9"
-	if err := dialTCP(excluded + ":443"); err != nil {
+	err := dialTCP(excluded + ":443")
+	// The test before this one killed its client, and Windows takes a dead client's filters
+	// away a moment after it. Only a filter gives this error; one that stays still fails.
+	for end := time.Now().Add(10 * time.Second); errors.Is(err, windows.WSAEACCES) && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond)
+		err = dialTCP(excluded + ":443")
+	}
+	if err != nil {
 		t.Skipf("%s:443 unreachable at baseline: %v", excluded, err)
 	}
 	// Without these the DNS assertions below would pass on a dead network.
