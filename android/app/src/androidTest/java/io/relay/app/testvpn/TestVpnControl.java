@@ -22,6 +22,8 @@ import java.net.Socket;
  *
  * UP ({@code --es shape full|halves|bypass|open-ipv6|without-lan|exclude-lan}) and DOWN run the tunnel, SEEN lists what entered it, CLEAR forgets that,
  * LOCKDOWN and UNLOCK set "Block connections without VPN" (device owner only).
+ * DISOWN gives the device owner up, for a script whose emulator goes on to other tests. It is
+ * apart from UNLOCK because API 34 has hung in it for more than a minute, and took us with it.
  */
 public final class TestVpnControl extends BroadcastReceiver {
 
@@ -50,8 +52,11 @@ public final class TestVpnControl extends BroadcastReceiver {
                     break;
                 case "UNLOCK":
                     lockdown(context, false);
-                    policy(context).clearDeviceOwnerApp(context.getPackageName());
                     setResultData("unlocked");
+                    break;
+                case "DISOWN":
+                    policy(context).clearDeviceOwnerApp(context.getPackageName());
+                    setResultData("disowned");
                     break;
                 case "ASK_HELPER":
                     setResultData(askRelay(context));

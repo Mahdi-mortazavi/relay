@@ -197,6 +197,7 @@ must lockdown LOCKDOWN; sleep 3
 round lockdown "$port"
 must down DOWN
 must unlocked UNLOCK
+must disowned DISOWN
 
 # Leave the device as the tests after this one expect it.
 adb shell svc wifi enable

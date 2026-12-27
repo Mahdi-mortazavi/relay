@@ -134,6 +134,7 @@ echo "::endgroup::"
 adb logcat -d -s RelayLanHelper RelayShizuku ShizukuServer ShizukuServiceStarter UserServiceManager > "${OUT}/shizuku-logcat.txt" 2>/dev/null
 must down DOWN
 must unlocked UNLOCK
+must disowned DISOWN
 adb shell pkill -f shevery_server; adb shell pkill -f shizuku_server
 adb uninstall com.hamondev.shevery >/dev/null; adb uninstall moe.shizuku.privileged.api >/dev/null
 close_the_link
