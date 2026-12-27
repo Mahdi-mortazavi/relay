@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -46,11 +49,9 @@ import io.relay.app.ui.theme.LocalColors
 
 /**
  * What the Span says (DESIGN.md, "The Span"): the launcher icon's arc, between the phone and the
- * PC. [from] and [to] are the lit piece, [again] is where a second one starts, and the way itself
- * is missing between [gap] and its mirror. All are parts of the arc's length.
+ * PC. It is lit up to [to], and once more from [again], and the way itself is missing between [gap] and its mirror. All are parts of the arc's length.
  */
 internal enum class SpanState(
-    val from: Float = 0f,
     val to: Float = 0f,
     val again: Float = 1f,
     val gap: Float = 0.5f,
@@ -119,7 +120,6 @@ private fun Arc(
     @Composable
     fun moved(target: Float) =
         animateFloatAsState(target, if (still) snap() else tween(CHANGE_MS, easing = decelerate), label = "span")
-    val from by moved(state.from)
     val to by moved(if (state.wall) gap else state.to)
     val again by moved(state.again)
     val near by moved(gap)
@@ -133,18 +133,21 @@ private fun Arc(
         if (still) snap() else tween(CHANGE_MS, easing = decelerate),
         label = "spanColor",
     )
-    val stands = if (state == SpanState.FAILED) colors.bad else colors.warn
-    // The one loop, and only while Relay is at work.
+    // The wall keeps its colour while it leaves.
+    var lastWall by remember { mutableStateOf(state) }
+    if (state.wall && lastWall != state) lastWall = state
+    val stands = if (lastWall == SpanState.FAILED) colors.bad else colors.warn
+    // The one loop, and only while Relay is at work. Read while drawing, so a frame recomposes nothing.
     val crossing = when {
         state != SpanState.WORKING -> null
         // Standing still at the crown.
-        still -> 0.625f
+        still -> remember { mutableFloatStateOf(0.625f) }
         else -> rememberInfiniteTransition(label = "working").animateFloat(
             initialValue = 0f,
             targetValue = 1.25f,
             animationSpec = infiniteRepeatable(tween(CROSSING_MS, easing = LinearEasing)),
             label = "crossing",
-        ).value
+        )
     }
     val measure = remember {
         PathMeasure().apply {
@@ -170,7 +173,7 @@ private fun Arc(
                 piece(start, end, colors.edge)
                 piece(start, end, colors.ground, band - 2 * line)
             }
-            if (to - from < 1f) {
+            if (to < 1f) {
                 if (near > 0.499f) {
                     empty(0f, 1f)
                 } else {
@@ -178,9 +181,9 @@ private fun Arc(
                     empty(1f - near, 1f)
                 }
             }
-            piece(from, to, lit)
+            piece(0f, to, lit)
             piece(again, 1f, lit)
-            crossing?.let { piece((it - 0.25f).coerceAtLeast(0f), it.coerceAtMost(1f), colors.accent) }
+            crossing?.value?.let { piece((it - 0.25f).coerceAtLeast(0f), it.coerceAtMost(1f), colors.accent) }
             if (height > 0f) {
                 drawLine(stands, Offset(160f, 2f), Offset(160f, 2f + 50f * height), wall, StrokeCap.Round)
             }

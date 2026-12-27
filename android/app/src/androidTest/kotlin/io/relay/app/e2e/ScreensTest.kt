@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -73,9 +74,9 @@ import java.util.Locale
 @RunWith(Parameterized::class)
 class ScreensTest(private val look: Look) {
 
-    data class Look(val language: String, val theme: String, val large: Boolean, val text: Float = 1f) {
+    data class Look(val language: String, val theme: String, val large: Boolean, val text: Float = 1f, val onItsSide: Boolean = false) {
         override fun toString() =
-            "$language-$theme-" + (if (large) "large" else "small") + if (text > 1f) "-text${(text * 100).toInt()}" else ""
+            "$language-$theme-" + (if (onItsSide) "side" else if (large) "large" else "small") + if (text > 1f) "-text${(text * 100).toInt()}" else ""
     }
 
     companion object {
@@ -87,7 +88,7 @@ class ScreensTest(private val look: Look) {
             if (Build.VERSION.SDK_INT < 33) return listOf(Look("fa", "dark", false), Look("en", "light", true)) + huge.take(3)
             return listOf("en", "fa").flatMap { l ->
                 listOf("light", "dark").flatMap { t -> listOf(false, true).map { Look(l, t, it) } }
-            } + huge
+            } + huge + listOf(Look("en", "dark", true, 2f, onItsSide = true), Look("fa", "light", true, onItsSide = true))
         }
     }
 
@@ -108,7 +109,7 @@ class ScreensTest(private val look: Look) {
         idle()
         context.getSharedPreferences("relay", 0).edit().clear().commit()
         ConnectionRepository.trustedDevices.clear()
-        shell("wm size " + if (look.large) "1080x2280" else "720x1280")
+        shell("wm size " + if (look.onItsSide) "2280x1080" else if (look.large) "1080x2280" else "720x1280")
         shell("wm density " + if (look.large) "420" else "360")
         shell("settings put system font_scale ${look.text}")
         Settings(context).themeMode = look.theme
@@ -133,8 +134,11 @@ class ScreensTest(private val look: Look) {
     fun everyScreen() {
         firstRun()
         home()
-        questions()
-        settings()
+        // The other screens are one column that scrolls, however high the phone is.
+        if (!look.onItsSide) {
+            questions()
+            settings()
+        }
         assertEquals("What is wrong on the screens of $look", "", problems.joinToString("\n"))
     }
 
@@ -306,6 +310,8 @@ class ScreensTest(private val look: Look) {
             R.string.vpn_step_cable_title to "cable", R.string.vpn_step_phone_title to "phone", R.string.vpn_step_shizuku_title to "shizuku",
         )) {
             press(title)
+            // The step that closed stood above it, and must not take it off the screen.
+            if (runCatching { compose.onAllNodes(hasText(text(title)) and hasClickAction()).onFirst().assertIsDisplayed() }.isFailure) problems += "settings-vpn-step-$name: its title is not on the screen"
             shoot("settings-vpn-step-$name", Page.VPN)
             val lan = compose.onAllNodes(hasText(text(R.string.vpn_step_lan_body))).fetchSemanticsNodes()
             if (lan.isNotEmpty()) problems += "settings-vpn-step-$name: two steps are open"
@@ -325,18 +331,20 @@ class ScreensTest(private val look: Look) {
         ConnectionRepository.setPreFlight(null)
         val now = ActivityScenario.launch(MainActivity::class.java)
         scenario = now
-        val width = if (look.large) 411 else 320
+        // On its side the phone may keep some of the width for its own bar.
+        val width = if (look.onItsSide) "wide" else if (look.large) "411dp" else "320dp"
         // The language and the size arrive one after the other, and each draws the screen again.
+        val wanted = "${look.language} $width x${look.text}"
         val deadline = System.currentTimeMillis() + 20_000
         var found: String
         do {
             Thread.sleep(200)
             now.onActivity { activity = it }
             val here = activity.resources.configuration
-            found = "${here.locales[0].language} ${here.screenWidthDp}dp x${here.fontScale}"
-            val right = here.locales[0].language == look.language && here.screenWidthDp == width && here.fontScale == look.text
-        } while (!right && System.currentTimeMillis() < deadline)
-        assertEquals("the phone this is meant to be", "${look.language} ${width}dp x${look.text}", found)
+            val wide = if (look.onItsSide && here.screenWidthDp > 700) "wide" else "${here.screenWidthDp}dp"
+            found = "${here.locales[0].language} $wide x${here.fontScale}"
+        } while (found != wanted && System.currentTimeMillis() < deadline)
+        assertEquals("the phone this is meant to be", wanted, found)
         model = ViewModelProvider(activity)[MainViewModel::class.java]
         // The watch over the VPN looks once and then only speaks of a change, so what is put
         // there after its first look stays.

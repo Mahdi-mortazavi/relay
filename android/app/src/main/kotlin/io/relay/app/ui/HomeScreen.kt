@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -47,6 +48,9 @@ import io.relay.app.ui.theme.LocalColors
  * (DESIGN.md, Layout). The Span is drawn here once for every state, so that a change of state is
  * seen as one and the same arc changing.
  */
+/** The main screen's column at its widest, in dp. */
+internal const val HomeWidth = 440
+
 @Composable
 internal fun HomeScreen(
     state: ConnectionState,
@@ -77,18 +81,20 @@ internal fun HomeScreen(
     val blockSaid = card == HomeCard.LOCKDOWN || card == HomeCard.VPN_BLOCKS
     val span = SpanState.of(state, telemetry)
     val moves = crowded()
+    // A phone on its side has no height to spare for the header. The action stays under the thumb.
+    val headerMoves = moves || LocalConfiguration.current.screenHeightDp < 480
     val action = @Composable { HomeAction(state, fullModeAvailable, onStart, onStop, onRetry, onOpenNetworkSettings) }
     Box(
         // enableEdgeToEdge() draws behind the system bars, so the content has to inset itself.
         modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 440.dp).fillMaxSize()) {
-            if (!moves) Header(state, span, pages)
+        Column(Modifier.widthIn(max = HomeWidth.dp).fillMaxSize()) {
+            if (!headerMoves) Header(state, span, pages)
             val scroll = rememberScrollState()
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight)) {
-                    if (moves) Header(state, span, pages)
+                    if (headerMoves) Header(state, span, pages)
                     if (card != null) {
                         NextStep(
                             card,

@@ -252,7 +252,8 @@ internal fun Connected(
 
     if (state.reconnecting) {
         Headline(stringResource(R.string.status_reconnecting), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-    } else if (telemetry.quotaExceeded) {
+    }
+    if (telemetry.quotaExceeded) {
         Text(
             stringResource(R.string.connected_quota_exceeded),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -319,6 +320,7 @@ internal fun Connected(
         Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Digits(it, low = false, stale = state.reconnecting)
         }
+        Lede(stringResource(R.string.short_code_hint))
     }
     WaysIn(state.payload, state.typedCode, state.shortCode, state.reconnecting, telemetry, vpnHelp, blockSaid = false)
 }

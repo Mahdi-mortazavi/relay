@@ -108,7 +108,7 @@ internal fun Modifier.press(
 
 /** The accent around what has the keyboard's focus, outside of it, so that it shows on a filled button too. */
 @Composable
-private fun Modifier.ring(touch: MutableInteractionSource, away: Dp = 3.dp): Modifier {
+internal fun Modifier.ring(touch: MutableInteractionSource, away: Dp = 3.dp, corner: Dp = Corner): Modifier {
     val focused by touch.collectIsFocusedAsState()
     if (!focused) return this
     val accent = LocalColors.current.accent
@@ -118,7 +118,7 @@ private fun Modifier.ring(touch: MutableInteractionSource, away: Dp = 3.dp): Mod
             accent,
             topLeft = Offset(-out, -out),
             size = Size(size.width + 2 * out, size.height + 2 * out),
-            cornerRadius = CornerRadius(Corner.toPx() + out),
+            cornerRadius = CornerRadius(corner.toPx() + out),
             style = Stroke(2.dp.toPx()),
         )
     }

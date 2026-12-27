@@ -53,7 +53,7 @@ class SpanTest {
     @Test
     fun `the states can be told apart without colour`() {
         val shapes = SpanState.entries.filter { it != SpanState.WORKING }
-            .groupBy { listOf(it.from, it.to, it.again, it.gap, it.wall) }.values.filter { it.size > 1 }
+            .groupBy { listOf(it.to, it.again, it.gap, it.wall) }.values.filter { it.size > 1 }
         assertEquals(listOf(listOf(SpanState.BLOCKED, SpanState.FAILED)), shapes)
     }
 

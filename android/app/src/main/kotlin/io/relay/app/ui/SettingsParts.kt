@@ -1,5 +1,6 @@
 package io.relay.app.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -77,11 +78,12 @@ import io.relay.app.ui.theme.LocalColors
 /**
  * Whether less than fifteen letters' heights fit across the content: large text, above all on a
  * small screen. Then what stands beside something goes under it, and nothing stays in place while
- * the rest scrolls, because it would cover a third of the screen.
+ * the rest scrolls, because it would cover a third of the screen. A wide screen gives no more room
+ * than the main screen's column takes of it.
  */
 @Composable
 internal fun crowded(): Boolean =
-    (LocalConfiguration.current.screenWidthDp - 48) / LocalDensity.current.fontScale < 15 * 16f
+    (minOf(LocalConfiguration.current.screenWidthDp, HomeWidth) - 48) / LocalDensity.current.fontScale < 15 * 16f
 
 /** Keeps a dialog off the sides of a small screen, which Android's own width does not. */
 @Composable
@@ -248,6 +250,7 @@ internal fun SwitchOption(
     status: String? = null,
 ) {
     val colors = LocalColors.current
+    val touch = remember { MutableInteractionSource() }
     val switch = @Composable {
         Switch(
             checked = checked,
@@ -264,8 +267,9 @@ internal fun SwitchOption(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .ring(touch, away = 0.dp)
             .clip(RoundedCornerShape(Corner))
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(checked, touch, LocalIndication.current, role = Role.Switch, onValueChange = onChange)
             .padding(start = Edge, end = Edge, top = 16.dp),
     ) {
         if (crowded()) {
@@ -353,12 +357,14 @@ private fun ChoiceBar(choices: @Composable () -> Unit) {
 private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(9.dp)
+    val touch = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
+            .ring(touch, away = 2.dp, corner = 9.dp)
             .clip(shape)
             .background(if (selected) colors.track else Color.Transparent)
             .border(1.5.dp, if (selected) colors.ink2 else Color.Transparent, shape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected, touch, LocalIndication.current, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,

@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.relay.app.R
 import io.relay.app.ui.theme.LocalColors
@@ -71,8 +72,6 @@ fun OnboardingScreen(
     steps: List<OnboardingStep>,
     onDone: () -> Unit,
 ) {
-    val colors = LocalColors.current
-
     // The steps scroll; the button does not.
     //
     // It was inside the scroller, and on a short screen it sat below the fold —
@@ -144,7 +143,7 @@ private fun StepRow(number: Int, step: OnboardingStep) {
         // The number, not a tick: these are things to do. A row that is already done has the tick.
         Box(Modifier.widthIn(min = 32.dp)) {
             if (step.action == StepAction.Done) {
-                // The row's own label says "Done"; drawn, because the Persian font has no tick.
+                // The title says "Done" to a screen reader; drawn, because the Persian font has no tick.
                 Icon(painterResource(R.drawable.ic_check), null, tint = colors.ink)
             } else {
                 Text(
@@ -156,7 +155,13 @@ private fun StepRow(number: Int, step: OnboardingStep) {
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(step.title, color = colors.ink, style = MaterialTheme.typography.titleSmall)
+            val done = stringResource(R.string.onboarding_done)
+            Text(
+                step.title,
+                Modifier.semantics { if (step.action == StepAction.Done) stateDescription = done },
+                colors.ink,
+                style = MaterialTheme.typography.titleSmall,
+            )
             Text(step.body, color = colors.ink2, style = MaterialTheme.typography.bodySmall)
             when (step.action) {
                 // Something to press: the platform will do the asking.

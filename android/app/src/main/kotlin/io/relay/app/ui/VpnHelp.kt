@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -251,8 +256,19 @@ private fun StepList.Step(
     val colors = LocalColors.current
     val expanded = open == number
     val fold = { toggle(number) }
+    // Opening one closes another, and when that stood above, this title would leave the screen.
+    val place = remember { BringIntoViewRequester() }
+    var was by remember { mutableStateOf(expanded) }
+    LaunchedEffect(expanded) {
+        if (expanded && !was) {
+            withFrameNanos {} // until it stands where it goes
+            place.bringIntoView()
+        }
+        was = expanded
+    }
     Row(
         modifier = Modifier
+            .bringIntoViewRequester(place)
             .fillMaxWidth()
             .press(onClick = fold)
             .folds(expanded, fold)
