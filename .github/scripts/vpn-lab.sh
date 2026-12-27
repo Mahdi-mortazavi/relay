@@ -9,7 +9,15 @@ FAILED=0
 mkdir -p "$OUT"
 exec > >(tee "${OUT}/${LOG}") 2>&1
 
-fail() { echo "::error::$*"; FAILED=1; }
+fail() {
+  echo "::error::$*"
+  # At the first fault: who holds each port, and where a test app hung. Neither is in the log.
+  if [ "$FAILED" = 0 ]; then
+    timeout 30 adb shell "su 0 ss -anutp || ss -anut" > "${OUT}/first-fault-sockets.txt" 2>&1
+    timeout 30 adb shell dumpsys dropbox --print data_app_anr > "${OUT}/first-fault-anr.txt" 2>&1
+  fi
+  FAILED=1
+}
 root() { adb shell su 0 "$@"; }
 vpn() { adb shell am broadcast -n "${VPN}/io.relay.app.testvpn.TestVpnControl" -a "$@" | tr -d '\r' | grep 'Broadcast completed'; }
 must() {
