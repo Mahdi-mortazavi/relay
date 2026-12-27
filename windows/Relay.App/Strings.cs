@@ -274,7 +274,7 @@ public static class Strings
         ["VpnStepLanTitle"] = "On the phone: allow the local network",
         ["VpnStepLanBody"] = "In the VPN app's own settings, turn on “LAN access”, “Allow LAN” or “local network”. If “Block connections without VPN” is on in Android's VPN settings, turn it off.",
         ["VpnStepCableTitle"] = "Or plug the phone in with a cable",
-        ["VpnStepCableBody"] = "Start sharing on the phone, turn on USB debugging there, plug it in and press the button. If the phone has Android 10 or later and this PC is on its hotspot or the same Wi-Fi, Relay starts its helper and you can then unplug. If not, leave the cable in. Do this again each time the phone has been turned off and on.",
+        ["VpnStepCableBody"] = "On the phone, start sharing in Relay and turn on USB debugging.\nThis PC needs adb, a free tool from Google. Installing it takes internet once.\nTo unplug later, first put this PC on the phone's hotspot or the same Wi-Fi.\nPlug the phone in and set USB to “No data transfer”. With “File transfer”, unplugging may end Relay's helper.\nPress the button below. If the phone asks, tap Allow.\nOnce connected, unplug only if the phone has Android 10 or later and this PC is on that hotspot or Wi-Fi. If not, leave the cable in.\nDo this again after each phone restart.",
         ["VpnStepPhoneTitle"] = "Or start it from the phone, without a cable",
         ["VpnStepPhoneBody"] = "On the phone, open Relay's Settings, VPN help. On Android 11 or later it can start the helper by itself, over Wi-Fi. It can also use Shizuku, if you have it.",
         // Settings: Privacy and protection
@@ -505,7 +505,7 @@ public static class Strings
         ["VpnStepLanTitle"] = "روی گوشی: شبکهٔ محلی را مجاز کنید",
         ["VpnStepLanBody"] = "در تنظیمات خود برنامهٔ VPN، گزینهٔ «LAN access»\u200F، «Allow LAN» یا «شبکهٔ محلی» را روشن کنید. اگر «Block connections without VPN» در تنظیمات VPN اندروید روشن است، خاموشش کنید.",
         ["VpnStepCableTitle"] = "یا گوشی را با کابل وصل کنید",
-        ["VpnStepCableBody"] = "روی گوشی اشتراک‌گذاری را شروع و «اشکال‌زدایی USB»\u200F (USB\u00A0debugging) را روشن کنید، کابل را بزنید و دکمه را فشار دهید. اگر گوشی اندروید ۱۰ به بالا دارد و این رایانه روی هات‌اسپات آن یا همان وای‌فای است، رله دستیارش را روشن می‌کند و بعد می‌توانید کابل را جدا کنید. اگر نه، کابل وصل بماند. هر بار که گوشی خاموش و دوباره روشن شد، تکرارش کنید.",
+        ["VpnStepCableBody"] = "روی گوشی، در رله اشتراک‌گذاری را شروع و «اشکال‌زدایی USB»\u200F (USB\u00A0debugging) را روشن کنید.\nاین رایانه به adb نیاز دارد؛ ابزار رایگان گوگل. نصب آن یک بار اینترنت می‌خواهد.\nاگر می‌خواهید بعداً کابل را جدا کنید، اول این رایانه را به هات‌اسپات گوشی یا همان وای‌فای وصل کنید.\nگوشی را با کابل وصل کنید و USB را روی «No data transfer» بگذارید. با «File transfer» شاید جدا کردن کابل، دستیار رله را ببندد.\nدکمهٔ زیر را بزنید. اگر گوشی پرسید، «اجازه دادن» را بزنید.\nبعد از اتصال، کابل را فقط وقتی جدا کنید که گوشی اندروید ۱۰ به بالا دارد و این رایانه روی همان هات‌اسپات یا وای‌فای است. وگرنه کابل وصل بماند.\nبا هر خاموش و روشن شدن گوشی تکرار کنید.",
         ["VpnStepPhoneTitle"] = "یا بدون کابل، از خود گوشی",
         ["VpnStepPhoneBody"] = "روی گوشی، تنظیمات رله و بخش «رفع مشکل VPN» را باز کنید. در اندروید ۱۱ به بالا می‌تواند با وای‌فای خودش دستیار را روشن کند. اگر Shizuku دارید، از آن هم می‌تواند استفاده کند.",
         // Settings: Privacy and protection

@@ -178,14 +178,14 @@ private fun CableStep(steps: StepList, number: Int, model: MainViewModel, state:
             if (helper) OwnHelperOption(model, state)
         },
     ) {
-        StepText(R.string.vpn_step_cable_needs)
+        StepLines(R.string.vpn_step_cable_needs)
         PrimaryButton(stringResource(R.string.phone_start_open_settings)) {
             // Hidden until the build number was tapped, and then the way there is the first step.
             val screen = if (developerOptionsOn(context)) HelperSetup.Step.SWITCHES else HelperSetup.Step.DEVELOPER
             // Some makers have no such screen of their own.
             runCatching { context.startActivity(HelperSetupService.settingsFor(screen)) }
         }
-        StepText(if (helper) R.string.vpn_step_cable_body else R.string.vpn_step_cable_keep_body)
+        StepLines(if (helper) R.string.vpn_step_cable_body else R.string.vpn_step_cable_keep_body, first = 2)
     }
 }
 
@@ -311,4 +311,23 @@ private val StepIndent = 32.dp
 @Composable
 private fun StepText(@StringRes text: Int) {
     Text(stringResource(text), style = MaterialTheme.typography.bodyMedium, color = LocalColors.current.ink2)
+}
+
+/** Things to do in order, one to a line of [text], counted from [first]. */
+@Composable
+private fun StepLines(@StringRes text: Int, first: Int = 1) {
+    val colors = LocalColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        stringResource(text).lines().forEachIndexed { i, line ->
+            Row(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(
+                    "%d".format(first + i),
+                    Modifier.widthIn(min = 24.dp).padding(end = 8.dp),
+                    colors.ink,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                )
+                Text(line, Modifier.weight(1f), colors.ink2, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }
