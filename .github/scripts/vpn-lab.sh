@@ -15,6 +15,8 @@ fail() {
   if [ "$FAILED" = 0 ]; then
     timeout 30 adb shell "su 0 ss -anutp || ss -anut" > "${OUT}/first-fault-sockets.txt" 2>&1
     timeout 30 adb shell dumpsys dropbox --print data_app_anr > "${OUT}/first-fault-anr.txt" 2>&1
+    # The log kept at the end has lost the first minutes by then.
+    timeout 60 adb logcat -d -t 6000 > "${OUT}/first-fault-logcat.txt" 2>&1
   fi
   FAILED=1
 }
@@ -124,6 +126,9 @@ open_the_link() {
   # These are inside the range the host hands out to any socket that asks, and a port
   # somebody holds is a redirect the emulator refuses. That read as "NO HANDSHAKE".
   sudo sysctl -qw net.ipv4.ip_local_reserved_ports=47654,47655,51820,51822
+  # The same on the phone. Relay passes over a tunnel port another app holds, but the
+  # redirects below are to these four and no others.
+  root sysctl -w net.ipv4.ip_local_reserved_ports=47654,47655,51820,51822 || true
   for forward in udp:47654 tcp:47655 udp:51820 udp:51822; do redirect "$forward"; done
   adb shell appops set "$VPN" ACTIVATE_VPN allow
 }
