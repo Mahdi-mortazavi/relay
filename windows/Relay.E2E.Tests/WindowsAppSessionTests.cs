@@ -471,7 +471,11 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         {
             await Tell("network");
             await Eventually("the name has its new address", 25, async () => await Site() == "203.0.113.81");
-            await heard.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await heard.Task.WaitAsync(TimeSpan.FromSeconds(25));
+            // And that it was this that Windows announced.
+            await Eventually("the app heard it from the phone", 5, () => Task.FromResult(
+                ((System.Collections.IEnumerable)Service("LocalLog").GetMethod("Snapshot")!.Invoke(null, null)!)
+                .Cast<object>().Any(entry => entry.ToString()!.Contains("takes another way now"))));
         }
         finally
         {
