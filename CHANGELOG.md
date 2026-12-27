@@ -23,6 +23,10 @@ Artifacts for every version are on the
 
 ### Changed
 
+- **Android: a new look.** The icon's arc stands on the main screen, between phone and PC, and
+  is drawn in the state the connection is really in. Solid grounds and lines take the place of
+  the glass cards, and Start Sharing and Stop stay at the bottom, under the thumb.
+- **Android: in Persian, speeds and totals have Persian digits.** The code stays as it was.
 - **Android: the home screen shows one card at a time**, the one that matters most, instead
   of up to six.
 
@@ -33,6 +37,8 @@ Artifacts for every version are on the
 
 ### Fixed
 
+- **Android: a PC that went quiet kept its last speed on the screen.** It now falls to zero.
+- **Android: a reached data limit said "online"** above the sentence that said the opposite.
 - **Windows: the first connection after a tunnel that had died could fail** with
   `ERR_WG_START_FAILED`, when Windows took more than fifteen seconds to replace the
   adapter. It is now tried once more.

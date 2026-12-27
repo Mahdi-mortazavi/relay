@@ -1,8 +1,8 @@
 # Design
 
 Relay's look is decided in [`DESIGN.md`](../../DESIGN.md): a solid ground, hairlines, and the Span, the
-icon's arc drawn live between phone and PC. **It is not built yet.** Both apps still draw the earlier
-look, "Liquid Glass", from the files below until phases D2 (Android) and U3 (Windows).
+icon's arc drawn live between phone and PC. **Android is built to it.** Windows still draws the
+earlier look, "Liquid Glass", from the files below until phase U3.
 
 - **Cross-platform tokens:** [`/shared/design-tokens.json`](../../shared/design-tokens.json)
 - **Windows implementation:** [`Styles/Tokens.xaml`](../../windows/Relay.App/Styles/Tokens.xaml) — the

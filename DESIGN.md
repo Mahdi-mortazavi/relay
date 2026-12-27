@@ -70,9 +70,9 @@ spacing:
 
 # Design System: Relay
 
-**Status, 2026-12-27: decided, not built.** Both apps still draw the earlier look, "Liquid
-Glass", from the values in `shared/design-tokens.json`. Phase D2 moves Android to this file
-and U3 moves Windows. The section *Moving the tokens* says what changes and when. The
+**Status, 2026-12-27: built on Android, not on Windows.** Android draws it from
+`shared/design-tokens.json`. Windows still draws the earlier look, "Liquid Glass", from its own
+`Styles/Tokens.xaml`, until phase U3. The section *Moving the tokens* says what changed. The
 structure and the wording of every screen are in [`docs/design/2.14.md`](docs/design/2.14.md).
 
 ## Overview
@@ -199,8 +199,8 @@ the other. Notifications, the tile and the widget are drawn by the system, in it
 - Speeds and clocks use tabular figures in English, so they do not jump. In Persian they use the
   proportional ones: Estedad's tabular digits stand so far apart that a number falls into pieces.
 - In Persian a measured value has Persian digits and `٫`. The pairing code, addresses, ports and
-  versions stay Latin, because people compare or type them. Both apps format in Latin today; D2 and
-  U3 change it.
+  versions stay Latin, because people compare or type them. Android does this;
+  Windows formats in Latin until U3.
 - A figure is large and its unit stands under it in body size. In Persian the unit is a phrase
   («مگابایت در ثانیه»), so it never shares the figure's line.
 - Titles are sentence case and start-aligned. Only what stands inside the arc is centred.
@@ -227,8 +227,9 @@ it, on both apps, so a long Persian name has the whole width.
 
 **Large text and narrow phones.** Below 15 text-heights of width what is inside the arc goes under
 it, the arc becomes 200 wide, and the two speeds stack. Below 19 the choices stack. A label is never
-cut and never broken inside a word. The small Span in the header goes when the header has no room,
-and on Windows the name goes too; the state word stays. On Android the action then scrolls with
+cut and never broken inside a word. When the header has no room, Android puts
+the state word and its small Span under the name; Windows drops the name and the small Span and
+keeps the state word. On Android the action then scrolls with
 the content, because a fixed one would cover a third of the screen.
 
 ## Shapes and depth
@@ -273,10 +274,8 @@ State, never decoration, and nothing on opening a screen.
 
 ## Moving the tokens
 
-`shared/design-tokens.json` stays the one source. It is **not** changed in D1: `DesignTokensTest`
-holds the Compose theme to it, so new values there would either break the build or half-restyle
-an app whose screens are not rebuilt. D2 changes the file, `Theme.kt` and the test in one
-commit. Windows copies the same values in U3, and adds the test it lacks today.
+`shared/design-tokens.json` stays the one source. D2 changed the file, `Theme.kt` and
+`DesignTokensTest`, which holds the one to the other, in one commit. Windows copies the same values in U3, and adds the test it lacks today.
 
 | New name | Replaces |
 |---|---|
@@ -289,7 +288,7 @@ commit. Windows copies the same values in U3, and adds the test it lacks today.
 | `warn`, `warnSoft`, `bad` | `warning`, `error`, `errorSubtle` |
 | removed | `accentPressed`, `accentSubtle`, `glassInnerGlow`, `blur` |
 
-The test keeps its rule and gets the pairs of the table above instead of one worst ground.
+The test keeps its rule and has the pairs of the table above instead of one worst ground.
 
 ## Do and don't
 

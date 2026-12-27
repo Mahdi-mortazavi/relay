@@ -7,7 +7,7 @@ Contracts both apps consume. **Never** duplicate these values into platform code
 | [`qr-payload.schema.json`](qr-payload.schema.json) | Versioned QR pairing payload (JSON Schema draft-07) | Both apps' payload validators |
 | [`test-vectors.json`](test-vectors.json) | Valid/invalid payloads + encoded forms | Both apps' unit tests (round-trip + rejection) |
 | [`connection-states.json`](connection-states.json) | Connection state machine: states, initial state, transitions | Both apps' state-machine tests |
-| [`design-tokens.json`](design-tokens.json) | Liquid Glass tokens: colors, radii, blur, spacing, motion, type | Both apps' theme layers |
+| [`design-tokens.json`](design-tokens.json) | Relay's look: colors, radii, spacing, motion, type | Android's theme, held to it by a test; Windows from U3 |
 | [`typed-code.md`](typed-code.md) | Typed-code fallback algorithm (base32 + CRC-5 check) | Both apps' typed-code codecs |
 | [`reconnect.md`](reconnect.md) | Bounded auto-reconnect schedule + recovery bound | Both apps' `ReconnectPolicy` |
 
