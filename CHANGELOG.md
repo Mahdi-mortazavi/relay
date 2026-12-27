@@ -46,6 +46,9 @@ Artifacts for every version are on the
 - **Android: a reached data limit said "online"** above the sentence that said the opposite.
 - **Windows: a setting that Windows refused to save said so only in the log.** It now says so under
   the option.
+- **Android: the helper that lets a PC past a strict VPN could not start** when another
+  app happened to hold UDP port 51822, for as long as that app ran. It now takes the
+  next free port.
 - **Windows: the first connection after a tunnel that had died could fail** with
   `ERR_WG_START_FAILED`, when Windows took more than fifteen seconds to replace the
   adapter. It is now tried once more.

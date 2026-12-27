@@ -5,8 +5,11 @@ interface ILanHelper {
     /** The transaction code is Shizuku's: its server calls it to end the process. */
     void destroy() = 16777114;
 
-    /** Where Relay's endpoint and pairing door are on loopback, and what the door wants to hear. */
-    void open(int endpointPort, int doorPort, in byte[] token) = 1;
+    /**
+     * Where Relay's endpoint and pairing door are on loopback, what the door wants to
+     * hear, and the port to take the tunnel on.
+     */
+    void open(int endpointPort, int doorPort, in byte[] token, int tunnelPort) = 1;
 
     /** Stands on exactly these addresses of the phone. Returns the ones it holds. */
     String[] listen(in String[] addresses) = 2;

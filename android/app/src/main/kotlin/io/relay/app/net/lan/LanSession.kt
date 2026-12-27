@@ -14,6 +14,8 @@ class LanSession internal constructor(
     private val gone: AtomicBoolean,
     /** Whether it is Relay's own, started without Shizuku (ADR-0017, ADR-0018). */
     val own: Boolean,
+    /** Where a PC finds the tunnel while this helper stands on the LAN. */
+    val tunnelPort: Int,
     private val release: () -> Unit,
 ) {
     /** False once the helper has died or lost the phone's best address, or [close] was called. */

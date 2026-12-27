@@ -75,6 +75,20 @@ class LanCarrierTest {
     }
 
     @Test
+    fun `a tunnel port another app holds is passed over`() {
+        val first = LanCarrier.freeTunnelPort()
+        assertEquals("free is free", first, LanCarrier.freeTunnelPort(first))
+        // On one address only, as a VPN or a call holds it, and on every address.
+        for (held in listOf(InetSocketAddress(home, first), InetSocketAddress(first))) {
+            DatagramSocket(held).use {
+                val next = LanCarrier.freeTunnelPort(first)
+                assertTrue("$held is held, and $next was chosen", next > first)
+                DatagramSocket(next).close()
+            }
+        }
+    }
+
+    @Test
     fun `a handshake reaches the endpoint and its answer reaches the same PC`() {
         carrier.listen(listOf("127.0.0.2"))
         DatagramSocket().use { pc ->

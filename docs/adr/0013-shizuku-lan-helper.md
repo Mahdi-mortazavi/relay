@@ -52,7 +52,7 @@ The helper cannot take a port Relay already holds on every address.
 | Port | Helper, on the LAN | Relay |
 |---|---|---|
 | Pairing, TCP 47655 | same port | moves to loopback |
-| Tunnel, UDP | 51822 | 51820, unchanged |
+| Tunnel, UDP | 51822, or the next free one | 51820, unchanged |
 | Discovery, UDP 47654 | same port | not opened |
 
 Pairing keeps its number because the PC dials it when it has only a code read off

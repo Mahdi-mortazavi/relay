@@ -160,11 +160,11 @@ object OwnHelper {
     }
 
     /** Tells the [helper] that came where Relay is. Null, and the helper ended, when that fails. */
-    fun open(helper: ILanHelper, endpointPort: Int, doorPort: Int, token: ByteArray): LanSession? = try {
+    fun open(helper: ILanHelper, endpointPort: Int, doorPort: Int, token: ByteArray, tunnelPort: Int): LanSession? = try {
         val gone = AtomicBoolean(false)
         helper.asBinder().linkToDeath({ gone.set(true) }, 0)
-        helper.open(endpointPort, doorPort, token)
-        LanSession(helper, gone, own = true) { helper.destroy() }
+        helper.open(endpointPort, doorPort, token, tunnelPort)
+        LanSession(helper, gone, own = true, tunnelPort) { helper.destroy() }
     } catch (e: RemoteException) {
         Log.w(TAG, "the helper did not start", e)
         null

@@ -64,7 +64,7 @@ object ShizukuLink {
     }
 
     /** Starts the helper and tells it where Relay is, or null when that cannot be done. */
-    suspend fun open(context: Context, endpointPort: Int, doorPort: Int, token: ByteArray): LanSession? {
+    suspend fun open(context: Context, endpointPort: Int, doorPort: Int, token: ByteArray, tunnelPort: Int): LanSession? {
         if (!awaitReady()) return null
         val gone = AtomicBoolean(false)
         val bound = CompletableDeferred<ILanHelper>()
@@ -87,8 +87,8 @@ object ShizukuLink {
         try {
             Shizuku.bindUserService(args, connection)
             val helper = withTimeoutOrNull(START_MS) { bound.await() } ?: return null
-            helper.open(endpointPort, doorPort, token)
-            session = LanSession(helper, gone, own = false, release)
+            helper.open(endpointPort, doorPort, token, tunnelPort)
+            session = LanSession(helper, gone, own = false, tunnelPort, release)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RemoteException) {

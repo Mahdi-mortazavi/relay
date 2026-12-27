@@ -31,11 +31,12 @@ class LanHelper(private val owner: Int) : ILanHelper.Stub() {
     private var carrier: LanCarrier? = null
 
     @Synchronized
-    override fun open(endpointPort: Int, doorPort: Int, token: ByteArray) {
+    override fun open(endpointPort: Int, doorPort: Int, token: ByteArray, tunnelPort: Int) {
         onlyRelay()
         require(token.size == LanCarrier.TOKEN_BYTES)
         carrier?.close()
-        carrier = LanCarrier(endpointPort, doorPort, token, linkOf = ::linkOf, pin = ::pin) { Log.w(TAG, it) }
+        val ports = LanCarrier.Ports(tunnel = tunnelPort)
+        carrier = LanCarrier(endpointPort, doorPort, token, ports, linkOf = ::linkOf, pin = ::pin) { Log.w(TAG, it) }
     }
 
     @Synchronized

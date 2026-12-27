@@ -304,6 +304,19 @@ class LanCarrier(
         const val TUNNEL_PORT = 51822
         const val TOKEN_BYTES = 32
 
+        /**
+         * [first], or the next port nobody holds. Android hands this range out to any socket
+         * that asks for "some port", so another app can sit on [TUNNEL_PORT] for as long as
+         * it runs, and a helper that insisted on it would never start. The port is asked for
+         * on every address, so one held on any of them counts.
+         */
+        fun freeTunnelPort(first: Int = TUNNEL_PORT): Int =
+            (first until first + PORT_TRIES).firstOrNull { port ->
+                runCatching { DatagramSocket(port).close() }.isSuccess
+            } ?: first
+
+        private const val PORT_TRIES = 20
+
         private val LOOPBACK = PairingServer.LOOPBACK
 
         private const val MAX_DATAGRAM = 65_535

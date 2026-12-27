@@ -547,7 +547,7 @@ class SharingService : Service() {
 
     /** The tunnel port a PC is told: the helper's while it stands on the LAN, else the endpoint's own. */
     private fun offeredPort(keys: WgConfig.KeySet): Int =
-        if (lan != null) LanCarrier.TUNNEL_PORT else keys.endpointPort
+        lan?.tunnelPort ?: keys.endpointPort
 
     /** What Relay's own helper is for. Whether this VPN also blocks the PC cannot always be known. */
     private fun vpnCapturesRelay(): Boolean =
@@ -585,10 +585,11 @@ class SharingService : Service() {
         } catch (_: IOException) {
             null
         }
+        val tunnelPort = LanCarrier.freeTunnelPort()
         val session = when {
             door == null -> null.also { came?.let(OwnHelper::end) }
-            else -> came?.let { OwnHelper.open(it, endpointPort, door, token) }
-                ?: if (settings.lanHelper) ShizukuLink.open(this, endpointPort, door, token) else null
+            else -> came?.let { OwnHelper.open(it, endpointPort, door, token, tunnelPort) }
+                ?: if (settings.lanHelper) ShizukuLink.open(this, endpointPort, door, token, tunnelPort) else null
         }
         var carrying = false
         try {
@@ -608,7 +609,8 @@ class SharingService : Service() {
         }
         LocalLog.info(
             LocalLog.Area.LINK, "LAN helper carries the PC's packets",
-            "host" to host, "started_by" to if (session?.own == true) "relay" else "shizuku",
+            "host" to host, "port" to tunnelPort.toString(),
+            "started_by" to if (session?.own == true) "relay" else "shizuku",
         )
         return true
     }
