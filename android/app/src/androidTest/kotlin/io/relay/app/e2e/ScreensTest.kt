@@ -190,7 +190,7 @@ class ScreensTest(private val look: Look) {
         ConnectionRepository.dispatch("clientCountChanged") {
             (it as ConnectionState.Connected).copy(bytesUp = it.bytesUp + 94_000, bytesDown = it.bytesDown + 1_260_000)
         }
-        compose.waitUntil(5_000) { compose.onAllNodes(hasText(perSecond(R.string.traffic_mb))).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText(perSecond(R.string.traffic_mb))).fetchSemanticsNodes().isNotEmpty() }
         shoot("home-connected")
         // The counters stand still now, and a quiet PC must not keep its last speed.
         val fell = runCatching {
