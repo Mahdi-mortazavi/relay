@@ -45,7 +45,7 @@ object ConnectionRepository {
 
     /**
      * The route the PC's traffic is taking right now, or null when not sharing
-     * (ADR-0011). Shown in Advanced, because the one setting that changes where
+     * (ADR-0011). Shown in Settings, because the one setting that changes where
      * packets go must say what it is doing.
      */
     private val _route = MutableStateFlow<io.relay.app.core.RouteChoice.Route?>(null)

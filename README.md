@@ -107,8 +107,8 @@ which one is ready:
 
 - **A USB cable** with USB debugging on, and `adb` on the PC: press **Connect by USB cable**. The PC tries it
   by itself when the phone it heard does not answer.
-- **Shizuku or Shevery** on the phone, started after each reboot: turn on **Use Shizuku when a VPN blocks
-  the PC** in Advanced.
+- **Shizuku or Shevery** on the phone, started after each reboot: turn on **Use Shizuku** in
+  **Settings → VPN help**.
 
 Both are proved on Android emulators with a test VPN, not yet on a real phone with a real VPN app.
 [The full compatibility notes →](docs/vpn-compat.md)

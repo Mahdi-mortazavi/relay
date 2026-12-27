@@ -8,7 +8,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
-/** Puts the settings in Advanced onto a running endpoint, and tries again the ones it refused. */
+/** Puts the settings of the endpoint onto a running endpoint, and tries again the ones it refused. */
 class EndpointSettings(private val settings: Settings) {
 
     private var applied: String = ""

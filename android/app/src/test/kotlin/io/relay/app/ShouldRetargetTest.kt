@@ -10,7 +10,7 @@ import org.junit.Test
  *
  * Found on hardware: with sharing already running over Wi-Fi, turning on USB
  * tethering — which the offer card asks people to do — left the QR and the
- * address in Advanced still naming 192.168.1.14, because the watcher only ever
+ * address in Settings still naming 192.168.1.14, because the watcher only ever
  * acted when the address was *lost*. The beacon had already moved on; the QR
  * had not, so a laptop scanning it over the new cable was handed an address it
  * could not route to.

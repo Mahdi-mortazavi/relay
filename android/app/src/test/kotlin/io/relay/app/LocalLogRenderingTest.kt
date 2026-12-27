@@ -84,7 +84,7 @@ class LocalLogRenderingTest {
             fields = mapOf("host" to "192.168.1.5"),
         ).renderCompact()
 
-        // On the Advanced screen the level is shown as colour instead, because
+        // On the Help and report page the level is shown as colour instead, because
         // that list is a 160dp box and the columns would cost most of a line.
         assertFalse(compact, compact.contains("ERROR"))
         assertTrue(compact, compact.contains("host=192.168.1.5"))

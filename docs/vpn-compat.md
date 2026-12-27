@@ -127,7 +127,7 @@ What follows:
 ### The Shizuku helper (ADR-0013)
 
 The first two rows are what the helper is for. It is off by default, under
-**Advanced → Use Shizuku when a VPN blocks the PC**, and needs
+**Settings → VPN help → Use Shizuku**, and needs
 [Shizuku](https://shizuku.rikka.app/) or its fork Shevery running, started with
 adb or wireless debugging. A small part of Relay then runs under the shell's UID,
 takes the PC's packets on the LAN and hands them to Relay. The VPN and lockdown
@@ -161,7 +161,8 @@ a default-route VPN and under lockdown. "The cable comes out" there means that t
 server was stopped: no real cable, phone or VPN app was measured.
 
 On Android 11 and later the same helper can be started on the phone, with no PC and no cable
-([ADR-0018](adr/0018-own-helper-started-on-the-phone.md)): Advanced → "Start on this phone".
+([ADR-0018](adr/0018-own-helper-started-on-the-phone.md)): Settings → VPN help →
+"Or start Relay’s helper on this phone, without a cable".
 It needs a Wi-Fi network while it starts, because Android turns on wireless debugging only
 then, and USB debugging has to stay on. `.github/scripts/phone-start-e2e.sh` measures it on
 the two emulators, under the same VPN and lockdown.
@@ -274,14 +275,14 @@ Nearly every client this product's users run — v2ray, sing-box, Hiddify,
 Oblivion — exposes a **local SOCKS5 port**, because that is how they serve apps
 they are not routing. Relay can forward through it:
 
-> **Advanced → Send the PC's traffic through a proxy** → `127.0.0.1:10808`
+> **Settings → Expert → Always use this proxy** → `127.0.0.1:10808`
 > (whatever port the VPN client reports)
 
-**Relay looks for the port itself.** Opening Advanced with the field empty
+**Relay looks for the port itself.** Opening that page with the field empty
 starts a scan of the loopback ports these clients are found on, and a port that
 answers is offered on the line under the field — one tap to use it. It is
 offered rather than filled in: this is the only setting in Relay that changes
-where packets go, and opening a section is not consent to reroute a connection.
+where packets go, and opening a page is not consent to reroute a connection.
 
 The scan asks each port for **UDP ASSOCIATE**, not just a greeting. A proxy that
 grants `CONNECT` and refuses datagrams would pass a politer check and then break
@@ -317,7 +318,7 @@ automatically, and chosen again every ten seconds while sharing:
 
 | What the phone says | Where the PC's traffic goes |
 |---|---|
-| A proxy is typed in Advanced | That proxy, always. Never dropped, never second-guessed |
+| A proxy is typed in Expert | That proxy, always. Never dropped, never second-guessed |
 | Relay is **inside** the VPN | The phone's own route — which is the VPN |
 | Relay is **outside** the VPN and a VPN proxy answers | The VPN app's proxy — the PC gets the VPN |
 | Relay is outside and nothing answers | The phone's own route — the PC stays online |
@@ -337,7 +338,7 @@ then start Relay.
 A switch does not drop the PC. The endpoint keeps its keys and its handshake;
 new connections take the new path and open ones finish on the old. A proxy that
 was carrying the PC is given up only after two looks in a row miss, so one slow
-answer from a busy VPN client does not send the PC around the VPN. Advanced
+answer from a busy VPN client does not send the PC around the VPN. The Expert page
 shows the route in force, and the log records each `Route chosen` and
 `Route switched` with its reason.
 

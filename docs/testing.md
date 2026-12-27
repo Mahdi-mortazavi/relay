@@ -310,7 +310,7 @@ Run each row from an installable CI artifact; **pass = the app shows a correct s
 | M6 | Deny camera, then Scan QR | `ERR_CAMERA_DENIED` pointing to manual entry; no crash |
 | M7 | Windows Firewall blocks the port | `ERR_FIREWALL_BLOCKED`; proxy rolled back |
 | M8 | Toggle dark/light OS theme while the popup / app is open | Both apps re-theme; text stays legible over glass/acrylic |
-| M9 | Open Advanced on both; change theme (Android), change port (Android), view logs | Settings persist; logs are local-only and clearable |
+| M9 | Open Settings (Android) and Advanced (Windows); change theme and language (Android), view logs | Settings persist; logs are local-only and clearable |
 | M10 | Kill either app mid-session | Android: service stops cleanly; Windows: proxy restored on next launch |
 
 ### Full Mode, phone → PC over real Wi-Fi — proved on hardware (2026-08-15)
@@ -371,8 +371,8 @@ laptop; the grant was read off the control connection, and the datagram path is
 proved by the DNS lookups below instead.
 
 **The A/B that settles it.** Same phone, same VPN running, same cable, minutes
-apart. The only thing changed is **Advanced → "Send the PC's traffic through a
-proxy"**:
+apart. The only thing changed is **Settings → Expert → "Always use this proxy"**
+(called "Send the PC's traffic through a proxy" when this was measured):
 
 | Relay's proxy setting | the laptop's public address | `warp` | `loc` |
 |---|---|---|---|
@@ -491,7 +491,7 @@ What only the two devices can say, and has not yet been checked:
    for a PC that sent no key (an older Relay build).
 2. After Always allow, stopping and restarting sharing, then connecting from the
    same PC: no prompt, and connected.
-3. Advanced → Trusted computers lists the PC with a fingerprint, and Remove makes
+3. Settings → Privacy and protection → Trusted PCs lists the PC with a fingerprint, and Remove makes
    the next connection ask again. Two PCs with the same name are told apart.
 4. The Always allow button, the list and the hint read correctly in Persian and
    at 200% font size.

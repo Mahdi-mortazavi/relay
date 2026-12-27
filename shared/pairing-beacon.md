@@ -545,7 +545,7 @@ phone. Nothing crosses the LAN, so a VPN or lockdown on the phone does not stop 
 | TCP `51821` | the tunnel: each WireGuard datagram as a 2-byte big-endian length and then its bytes, both ways |
 
 - The phone serves loopback only while sharing is on, a cable is plugged in, USB
-  debugging is on, and the person has not turned the cable off in Advanced, or
+  debugging is on, and the person has not turned the cable off in Settings, or
   started this session with the "USB cable" button, which asks for it outright. At
   any other time it closes a loopback connection without a word.
 - The PC picks its own local ports and removes them when it is done.

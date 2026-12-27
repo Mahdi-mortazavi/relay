@@ -42,7 +42,7 @@ stays on the phone until it restarts; any app can wake it, and that gains nothin
 On Android 11 and later Relay can also start it by itself, through the phone's own wireless
 debugging ([ADR-0018](adr/0018-own-helper-started-on-the-phone.md)). That takes an adb key,
 which could do much more than this. It is encrypted by a key that cannot leave the Android
-Keystore, is not backed up, and can be deleted in Advanced. Relay's code can pair with it
+Keystore, is not backed up, and can be deleted on the VPN help page in Settings. Relay's code can pair with it
 and start the helper, and has no call for anything else. It connects to this phone only.
 
 ## Upgrade path (designed now, implemented later)

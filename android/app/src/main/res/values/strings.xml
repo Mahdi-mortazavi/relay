@@ -30,7 +30,7 @@
     <string name="warning_no_vpn_title">No VPN is on</string>
     <string name="warning_no_vpn_body">You are sharing the phone’s ordinary connection. That is fine, unless you meant to share a VPN.</string>
 
-    <!-- Advanced -->
+    <!-- Settings and help -->
     <string name="advanced_version">Version</string>
     <string name="advanced_ip">This phone’s address</string>
     <string name="advanced_theme">Appearance</string>

@@ -45,7 +45,7 @@ object RouteChoice {
 
     /** Why a route was chosen. Written to the log, so a report says it outright. */
     enum class Why {
-        /** A proxy was typed in Advanced. Never second-guessed. */
+        /** A proxy was typed in Settings. Never second-guessed. */
         MANUAL,
 
         /** Automatic is off and nothing was typed: the phone's own route, always. */
@@ -69,7 +69,7 @@ object RouteChoice {
     /**
      * One decision from one look.
      *
-     * @param manualProxy what is typed in Advanced, already validated; empty
+     * @param manualProxy what is typed in Settings, already validated; empty
      *   when nothing usable is.
      * @param automatic whether Relay may choose for itself.
      * @param relayInsideVpn whether Relay's own default network is a VPN.

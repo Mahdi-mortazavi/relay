@@ -43,7 +43,7 @@ class RouteKeeper(
      * Returns null when the route in force is still right.
      *
      * Read fresh every time — the typed proxy and the automatic switch as well
-     * as the network — so a change in Advanced or in the VPN app reaches the PC
+     * as the network — so a change in Settings or in the VPN app reaches the PC
      * within one [RouteChoice.POLL_MS] without restarting anything.
      */
     private suspend fun lookForRoute(): RouteChoice.Route? {

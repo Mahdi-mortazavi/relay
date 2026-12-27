@@ -8,7 +8,7 @@ import java.util.Locale
 
 /**
  * In-memory, local-only diagnostic log (zero-telemetry: never persisted, never
- * leaves the device). A bounded ring buffer surfaced in Advanced settings so a
+ * leaves the device). A bounded ring buffer surfaced in Settings so a
  * user can see what happened without any data going anywhere.
  *
  * Every line used to be a bare sentence. That is readable and close to useless
@@ -69,7 +69,7 @@ object LocalLog {
         val fields: Map<String, String> = emptyMap(),
     ) {
         /**
-         * The line as a person reads it, in a report or on the Advanced screen.
+         * The line as a person reads it, in a report or on the Help and report page.
          *
          * Fixed-width columns, because the reason for having levels at all is
          * being able to run an eye down them. A value with a space in it is
@@ -83,7 +83,7 @@ object LocalLog {
         }
 
         /**
-         * The short form, for the list on the Advanced screen.
+         * The short form, for the list on the Help and report page.
          *
          * That list is a 160dp box on a phone, where the level and area columns
          * would cost most of a line's width and push the message into wrapping.

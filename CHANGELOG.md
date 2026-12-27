@@ -9,6 +9,23 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+### Added
+
+- **Android: a Settings place, behind the gear.** It replaces the Advanced list. Every option
+  has a plain name, says what it is for and what its default is, and can be put back.
+  Settings from an older version are kept.
+- **Android: VPN help.** It says how things stand between the PC and the phone's VPN now, and
+  gives the ways out as numbered steps. The home screen and the notification lead to it.
+- **Android: Relay's language can be chosen**, Persian or English, apart from the phone's.
+  From Android 13 it is also in the system's own app settings. A running session goes on.
+- **Android: Relay brings its own typeface for Persian**, Estedad (SIL Open Font License 1.1).
+- **Android: the setup checklist and the connection details** can be opened again from Settings.
+
+### Changed
+
+- **Android: the home screen shows one card at a time**, the one that matters most, instead
+  of up to six.
+
 ### Removed
 
 - **Android: the option that sent the PC's traffic with a fixed TTL of 65.** A phone that

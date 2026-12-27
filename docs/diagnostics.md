@@ -106,7 +106,7 @@ Route switched  via=phone           why=NO_PROXY
 reason: `RELAY_IN_VPN` (that route is the VPN), `VPN_PROXY` (Relay is outside
 the VPN and went in through its proxy), `NO_PROXY` (outside, and nothing
 answered — **the PC is on the phone's bare connection**), `MANUAL` (typed in
-Advanced) or `AUTOMATIC_OFF`. A report from someone whose PC "connects but does
+Settings → Expert) or `AUTOMATIC_OFF`. A report from someone whose PC "connects but does
 not get the VPN" with `why=NO_PROXY` has its answer in that line: the VPN app
 exposes no proxy Relay can find, so the port has to come from its settings.
 
@@ -141,8 +141,8 @@ helper stands at …` the address the PC then uses.
 
 ## Checking whether anything crosses the tunnel
 
-**Not with `ping`.** Relay forwards TCP and UDP. An optional relay in Advanced,
-off by default, also carries IPv4 ping while the route is direct; a SOCKS5 upstream
+**Not with `ping`.** Relay forwards TCP and UDP. An option in Settings → Expert
+(*Let the PC ping*), off by default, also carries IPv4 ping while the route is direct; a SOCKS5 upstream
 (`upstream.go`) cannot carry it at all. So, unless that is on, a ping to a public address is not a
 test of anything, and until 2.8.9 it was worse than that: the gVisor stack has
 to be promiscuous for the forwarders to see packets addressed to the internet,

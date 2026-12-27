@@ -157,7 +157,7 @@ Thank you for the repo, and for the time it takes to review these.
    adb install -i org.fdroid.fdroid -r Relay-android-arm64-v8a.apk
    ```
 
-   Launch Relay, open **Advanced**, and the activity log must read
+   Launch Relay, open **Settings → Help and report**, and the activity log must read
    `Updates are the installer's job, not ours  installer=org.fdroid.fdroid`.
    Then reinstall without `-i` and confirm the update banner comes back — both
    directions, or neither is proven. `docs/testing.md` carries this as the

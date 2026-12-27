@@ -887,7 +887,7 @@ class SharingService : Service() {
                     // what the cable offer invites someone to do: "Turn on USB
                     // tethering" while already sharing. The beacon picks it up on
                     // its own — it rebuilds its links every tick — but the QR and
-                    // the address in Advanced are fixed at the payload, so
+                    // the address in Settings are fixed at the payload, so
                     // without this a laptop that scans the QR over the new cable
                     // is handed the Wi-Fi address it has no route to.
                     if (ShouldRetarget.now(advertised = currentHost, best = host, connected = state is ConnectionState.Connected)) {

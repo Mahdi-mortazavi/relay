@@ -82,7 +82,7 @@ is the interesting one:
 ## What you cannot read, and what to use instead
 
 Both apps keep their log **in memory only** — a ring buffer behind
-*Advanced → Logs*, not a file. There is nothing on disk for a script to tail.
+*Settings → Help and report* on the phone and *Advanced → Logs* on Windows, not a file. There is nothing on disk for a script to tail.
 So instrument from outside:
 
 | Want to know | Read |
@@ -136,7 +136,7 @@ to.
 **Leave Wi-Fi on for this.** With Wi-Fi off there is only one address to
 advertise and the test passes without exercising anything.
 
-5. Open **Advanced** on the phone. The address there must have followed the
+5. Open **Settings → Help and report** on the phone. The address there must have followed the
    cable — it is what the QR carries, and a laptop scanning the QR over the
    cable needs it. This is the step that caught the watcher only ever reacting
    to an address being *lost*, never to a better one appearing.

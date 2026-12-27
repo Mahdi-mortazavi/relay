@@ -577,7 +577,7 @@ and rise in (`EnterPanel`) rather than swapping visibility between frames. The
 only persistent chrome is the header (title, status chip, caption buttons) and a
 collapsible Advanced section at the bottom.
 
-**From 2.14 there is one other place: Settings.** *(Designed, not built. Structure and
+**From 2.14 there is one other place: Settings.** *(Built on Android, not yet on Windows. Structure and
 wording: [`docs/design/2.14.md`](docs/design/2.14.md).)* A gear in the header opens it on
 both apps, and the Advanced section goes. It is a list of groups (General, Connection, VPN
 help, Privacy and protection, Limits, Expert, Help and report), and each opens one page.

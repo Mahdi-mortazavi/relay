@@ -30,7 +30,7 @@
     <string name="warning_no_vpn_title">هیچ VPNی روشن نیست</string>
     <string name="warning_no_vpn_body">اتصال معمولی گوشی را به اشتراک می‌گذارید. اشکالی ندارد، مگر این‌که می‌خواستید VPN را به اشتراک بگذارید.</string>
 
-    <!-- Advanced -->
+    <!-- Settings and help -->
     <string name="advanced_version">نسخه</string>
     <string name="advanced_ip">نشانی این گوشی</string>
     <string name="advanced_theme">ظاهر</string>
