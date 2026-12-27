@@ -208,6 +208,21 @@ starter_comes 60 "one tap did not start the helper of a phone that is paired"
 need see 'The helper is ready.*' 30 --scroll
 wifi_off
 session "lockdown, started on the phone" own-allowed "$OK" "${WORK}/vpnlab" pc 127.0.0.1
+echo "::endgroup::"
+
+echo "::group::Again, by starting to share and nothing else"
+adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"; sleep 2
+[ -z "$(starter)" ] || fail "the starter would not go, so what follows proves nothing"
+wifi_on
+[ "$(wireless)" = 1 ] || wireless_on
+adb shell am force-stop "$PKG"
+adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
+need tap 'Start Sharing' 30 --scroll
+starter_comes 60 "starting to share did not start the helper of a phone that is paired"
+for _ in $(seq 1 30); do adb shell ps -A -o NAME | grep -q "${PKG}:helper" && break; sleep 1; done
+adb shell ps -A -o NAME | grep -q "${PKG}:helper" || fail "the helper that came by itself is not used"
+adb exec-out screencap -p > "${OUT}/started-by-itself.png"
+adb shell am force-stop "$PKG"
 must down DOWN
 must unlocked UNLOCK
 echo "::endgroup::"
