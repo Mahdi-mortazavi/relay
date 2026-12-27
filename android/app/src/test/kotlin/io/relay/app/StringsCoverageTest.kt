@@ -157,6 +157,14 @@ class StringsCoverageTest {
         assertEquals("These draw a control of their own", emptyList<String>(), byHand)
     }
 
+    @Test
+    fun `quotes and brackets between English names keep the Persian order`() {
+        // Between two left-to-right runs they become left-to-right too: "«USB» (USB debugging)" is
+        // then one English phrase, and its halves change places. \u200F after the quote stops it.
+        val swapped = strings(persian).filterValues { Regex("""[A-Za-z]»،? [(«][A-Za-z]""").containsMatchIn(it) }.keys
+        assertEquals("These Persian strings draw their English names in the wrong order", emptySet<String>(), swapped)
+    }
+
     private fun names(xml: String, tag: String = "string"): Set<String> =
         Regex("<" + Regex.escape(tag) + " name=\"([^\"]+)\"")
             .findAll(xml).map { it.groupValues[1] }.toSet()

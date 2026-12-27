@@ -29,6 +29,7 @@ starter_comes() {
 finish() {
   adb exec-out screencap -p > "${OUT}/last-screen.png"
   adb logcat -d -s RelayLocalAdb RelayLanHelper RelayOwnHelper RelayLanSession Relay adbd NsdService AdbDebuggingManager > "${OUT}/phone-start-logcat.txt" 2>/dev/null
+  [ -z "${LOG_PID:-}" ] || kill "$LOG_PID" 2>/dev/null
   exit "$FAILED"
 }
 wifi_on() {
@@ -48,7 +49,8 @@ wifi_off() {
 }
 # Relay's key, let in without being asked for, would make every line below worth nothing.
 keys_were_checked() {
-  local seen; seen="$(adb logcat -d -s adbd | tr -d '\r')"
+  # With what was saved as it came: Android 11's log can also end, empty, minutes into a boot.
+  local seen; seen="$(cat "${OUT}/adbd-after-restart.txt" 2>/dev/null; adb logcat -d -s adbd | tr -d '\r')"
   grep -q 'Initializing adbwifi TlsConnection\|Starting adbwifi tls handshake\|auth_key=' <<< "$seen" || fail "$1: adbd's log shows no connection at all"
   ! grep -q 'auth not required\|authentication not required' <<< "$seen" || fail "$1: adbd did not check the key"
 }
@@ -234,6 +236,8 @@ for n in 1 2 3; do
   adb logcat -d -s RelayE2E | grep -q still-recording && break
   echo "Android's log does not record after restart ${n}"; adb logcat -g
 done
+adb logcat -s adbd > "${OUT}/adbd-after-restart.txt" 2>/dev/null &
+LOG_PID=$!
 adb shell input keyevent 82
 wifi_on
 [ -z "$(starter)" ] || fail "a starter outlived a restart, which cannot be"

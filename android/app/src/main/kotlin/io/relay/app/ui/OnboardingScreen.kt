@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
 import io.relay.app.R
 import io.relay.app.ui.theme.LocalGlass
 import io.relay.app.ui.theme.glassPanel
@@ -203,14 +205,19 @@ private fun StepRow(number: Int, step: OnboardingStep) {
             modifier = Modifier.size(with(LocalDensity.current) { 26.sp.toDp() }),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    // A count in prose, so it follows the reader's digits;
-                    // codes and addresses elsewhere stay Latin on purpose.
-                    text = if (step.action == StepAction.Done) "✓" else String.format(Locale.getDefault(), "%d", number),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (step.action == StepAction.Done) glass.onAccent else glass.accent,
-                )
+                if (step.action == StepAction.Done) {
+                    // The row's own label says "Done"; drawn, because the Persian font has no tick.
+                    Icon(painterResource(R.drawable.ic_check), null, Modifier.fillMaxSize(0.62f), glass.onAccent)
+                } else {
+                    Text(
+                        // A count in prose, so it follows the reader's digits;
+                        // codes and addresses elsewhere stay Latin on purpose.
+                        text = String.format(Locale.getDefault(), "%d", number),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = glass.accent,
+                    )
+                }
             }
         }
 

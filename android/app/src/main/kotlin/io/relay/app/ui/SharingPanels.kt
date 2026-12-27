@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -163,7 +166,12 @@ internal fun HelperDialog(pc: String?, onAnswer: (Boolean) -> Unit) {
         titleContentColor = glass.textPrimary,
         textContentColor = glass.textSecondary,
         title = { Text(stringResource(R.string.helper_ask_title)) },
-        text = { Text(stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc))) },
+        text = {
+            Text(
+                stringResource(R.string.helper_ask_body, pc?.let { isolate(it) } ?: stringResource(R.string.helper_ask_a_pc)),
+                Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
         confirmButton = {
             TextButton(onClick = { onAnswer(true) }) {
                 Text(stringResource(R.string.approve_allow), color = glass.accent)
@@ -203,7 +211,8 @@ internal fun ApprovalDialog(
         textContentColor = glass.textSecondary,
         title = { Text(stringResource(R.string.approve_title)) },
         text = {
-            Column {
+            // Large text on a small screen is taller than the dialog.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(body)
                 // Only for a computer that proved it holds its key: an unproven
                 // one cannot be remembered, so offering it would be a button
@@ -454,8 +463,11 @@ internal fun ConnectedPanel(
         previous = Triple(state.bytesUp, state.bytesDown, now)
     }
 
+    // Side by side, large text has no room for "Download" in one piece.
+    val largeText = LocalDensity.current.fontScale >= 1.3f
     Column(
-        modifier = Modifier.fillMaxWidth().glassPanel(raised = true).padding(24.dp),
+        modifier = Modifier.fillMaxWidth().glassPanel(raised = true)
+            .padding(horizontal = if (largeText) 16.dp else 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -503,12 +515,17 @@ internal fun ConnectedPanel(
             )
         }
         Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().alpha(if (state.reconnecting) 0.4f else 1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            RateColumn(R.string.connected_down, downRate, Modifier.weight(1f))
-            RateColumn(R.string.connected_up, upRate, Modifier.weight(1f))
+        val rates = Modifier.fillMaxWidth().alpha(if (state.reconnecting) 0.4f else 1f)
+        if (largeText) {
+            Column(rates, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                RateColumn(R.string.connected_down, downRate, Modifier.fillMaxWidth())
+                RateColumn(R.string.connected_up, upRate, Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(rates, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RateColumn(R.string.connected_down, downRate, Modifier.weight(1f))
+                RateColumn(R.string.connected_up, upRate, Modifier.weight(1f))
+            }
         }
         Spacer(Modifier.height(10.dp))
         Text(
