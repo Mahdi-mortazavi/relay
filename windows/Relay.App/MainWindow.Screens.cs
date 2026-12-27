@@ -160,6 +160,8 @@ public sealed partial class MainWindow
                 RebuildPage(page);
                 await PageShot("settings-privacy-off");
                 Expect(!Within<ToggleSwitch>(PageHost).ElementAt(2).IsEnabled, "a switch that does nothing can be switched");
+                await SwitchKeepsItsOutline(Within<ToggleSwitch>(PageHost).ElementAt(2), "Disabled", "EdgeBrush");
+                await SwitchKeepsItsOutline(Within<ToggleSwitch>(PageHost).First(), "PointerOver", "Ink2Brush");
                 LeakProtection.Set(true);
                 KillSwitch.Set(true);
                 RebuildPage(page);
@@ -196,6 +198,14 @@ public sealed partial class MainWindow
     }
 
     // ===== What a picture does not show =====
+
+    private async Task SwitchKeepsItsOutline(ToggleSwitch toggle, string state, string brush)
+    {
+        VisualStateManager.GoToState(toggle, state, true);
+        await Task.Delay(400);
+        var line = Within<Microsoft.UI.Xaml.Shapes.Rectangle>(toggle).First(r => r.Name == "OuterBorder").Stroke as SolidColorBrush;
+        Expect(line?.Color == ((SolidColorBrush)ThemeBrush(brush)).Color, $"{state}: the outline of a switch is {line?.Color}");
+    }
 
     private async Task TheLanguageChangesUnderAConnection(string other)
     {

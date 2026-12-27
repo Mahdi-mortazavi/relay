@@ -53,14 +53,15 @@
     <StaticResource x:Key="SystemControlFocusVisualPrimaryBrush" ResourceKey="AccentBrush" />
     <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
 
+    <!-- WinUI moves between these six as colours. A brush here is no error, and draws nothing. -->
     <StaticResource x:Key="ToggleSwitchFillOff" ResourceKey="WellBrush" />
-    <StaticResource x:Key="ToggleSwitchFillOffPointerOver" ResourceKey="PanelBrush" />
-    <StaticResource x:Key="ToggleSwitchFillOffPressed" ResourceKey="TrackBrush" />
-    <StaticResource x:Key="ToggleSwitchFillOffDisabled" ResourceKey="GroundBrush" />
+    <Color x:Key="ToggleSwitchFillOffPointerOver">#131D1C</Color> <!-- Panel -->
+    <Color x:Key="ToggleSwitchFillOffPressed">#263332</Color> <!-- Track -->
+    <Color x:Key="ToggleSwitchFillOffDisabled">#091111</Color> <!-- Ground -->
     <StaticResource x:Key="ToggleSwitchStrokeOff" ResourceKey="EdgeBrush" />
-    <StaticResource x:Key="ToggleSwitchStrokeOffPointerOver" ResourceKey="Ink2Brush" />
-    <StaticResource x:Key="ToggleSwitchStrokeOffPressed" ResourceKey="Ink2Brush" />
-    <StaticResource x:Key="ToggleSwitchStrokeOffDisabled" ResourceKey="EdgeBrush" />
+    <Color x:Key="ToggleSwitchStrokeOffPointerOver">#C0C9C9</Color> <!-- Ink2 -->
+    <Color x:Key="ToggleSwitchStrokeOffPressed">#C0C9C9</Color> <!-- Ink2 -->
+    <Color x:Key="ToggleSwitchStrokeOffDisabled">#6A7876</Color> <!-- Edge -->
     <StaticResource x:Key="ToggleSwitchKnobFillOff" ResourceKey="Ink2Brush" />
     <StaticResource x:Key="ToggleSwitchKnobFillOffPointerOver" ResourceKey="InkBrush" />
     <StaticResource x:Key="ToggleSwitchKnobFillOffPressed" ResourceKey="InkBrush" />
@@ -109,7 +110,7 @@
     <SolidColorBrush x:Key="ExpanderHeaderBorderPressedBrush" Color="Transparent" />
     <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
     <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="Transparent" />
-    <Thickness x:Key="ExpanderHeaderPadding">0</Thickness>
+    <Thickness x:Key="ExpanderHeaderPadding">0,10</Thickness>
     <Thickness x:Key="ExpanderContentPadding">0,0,0,16</Thickness>
     <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="PanelBrush" />
     <StaticResource x:Key="FlyoutBorderThemeBrush" ResourceKey="EdgeBrush" />

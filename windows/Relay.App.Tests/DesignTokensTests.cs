@@ -27,6 +27,18 @@ public class DesignTokensTests
         Assert.All(Dark.Values, colour => Assert.Matches("^#[0-9A-F]{6}$", colour)); // opaque
     }
 
+    /// <summary>WinUI animates these as colours, and a brush in their place draws nothing.</summary>
+    [Fact]
+    public void The_switch_states_are_colours_and_each_is_the_token_it_names()
+    {
+        var states = Regex.Matches(Xaml, "<Color x:Key=\"(\\w+)\">(#[0-9A-F]{6})</Color> <!-- (\\w+) -->").ToList();
+        Assert.Equal(
+            new[] { "FillOffDisabled", "FillOffPointerOver", "FillOffPressed", "StrokeOffDisabled", "StrokeOffPointerOver", "StrokeOffPressed" }
+                .Select(state => "ToggleSwitch" + state),
+            states.Select(m => m.Groups[1].Value).Order());
+        Assert.All(states, m => Assert.Equal(Dark[m.Groups[3].Value.ToLowerInvariant()], m.Groups[2].Value));
+    }
+
     [Fact]
     public void No_other_file_has_a_colour_of_its_own()
     {
