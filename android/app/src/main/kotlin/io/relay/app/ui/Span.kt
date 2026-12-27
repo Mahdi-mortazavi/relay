@@ -73,13 +73,13 @@ internal enum class SpanState(
             is ConnectionState.Preparing -> WORKING
             is ConnectionState.Advertising -> when {
                 state.reconnecting -> RECONNECTING
-                telemetry.path == PcPath.NONE -> BLOCKED
+                telemetry.path == PcPath.VPN_MAY_BLOCK -> BLOCKED
                 else -> READY
             }
             is ConnectionState.Connected -> when {
                 state.reconnecting -> RECONNECTING
                 // Relay itself stands in the way: the PC is offline.
-                telemetry.quotaExceeded -> FAILED
+                false -> FAILED
                 else -> LIVE
             }
             is ConnectionState.Error -> when (state.code) {

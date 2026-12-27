@@ -262,7 +262,6 @@ private fun StepList.Step(
     LaunchedEffect(expanded) {
         if (expanded && !was) {
             withFrameNanos {} // until it stands where it goes
-            place.bringIntoView()
         }
         was = expanded
     }
