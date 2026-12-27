@@ -311,19 +311,28 @@ func StartHelper(port int, der []byte, apk string, keep bool) error {
 	if !keep {
 		return start(port, der, apk)
 	}
-	if err := keepListening(port, der); err != nil {
+	asked, err := keepListening(port, der)
+	if err != nil {
 		return err
 	}
 	// The daemon restarts to do that. One that was listening there before may answer
 	// once more on its way out.
-	var err error
-	for until := time.Now().Add(keptPatience); time.Now().Before(until); {
-		time.Sleep(time.Second)
+	patience := 3 * time.Second
+	if asked {
+		patience = keptPatience
+	}
+	for until := time.Now().Add(patience); time.Now().Before(until); {
+		if asked {
+			time.Sleep(time.Second)
+		}
 		if err = start(KeptPort, der, apk); err == nil || errors.Is(err, ErrNotPaired) {
 			return err
 		}
+		time.Sleep(time.Second)
 	}
-	return err
+	// A phone that will not listen there still has its helper, as without keep. After a
+	// restart of the daemon this port is another one, which is announced and tried next.
+	return start(port, der, apk)
 }
 
 // StartKeptHelper starts it at [KeptPort], when an earlier StartHelper left that open.
@@ -339,20 +348,21 @@ func StopKeeping(der []byte) error {
 	return ask(KeptPort, der, "usb:")
 }
 
-func keepListening(port int, der []byte) error {
+// keepListening reports whether the daemon had to be asked.
+func keepListening(port int, der []byte) (asked bool, err error) {
 	c, err := connect(port, der)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer c.Close()
 	said, err := shell(c, "getprop service.adb.tcp.port")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if strings.TrimSpace(said) == fmt.Sprint(KeptPort) {
-		return nil
+		return false, nil
 	}
-	return ask(port, der, fmt.Sprintf("tcpip:%d", KeptPort))
+	return true, ask(port, der, fmt.Sprintf("tcpip:%d", KeptPort))
 }
 
 // ask has the daemon do one of the things it does by restarting itself, which can end

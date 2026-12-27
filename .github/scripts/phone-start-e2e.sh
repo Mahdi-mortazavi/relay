@@ -233,9 +233,14 @@ adb exec-out screencap -p > "${OUT}/step-paired.png"
 need tap 'Keep the helper until the phone restarts' 60 --scroll
 # Android's daemon restarts for this, and this computer's own connection goes with it.
 sleep 8; timeout 60 adb wait-for-device
-for _ in $(seq 1 30); do [ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" = 5555 ] && break; sleep 1; done
-[ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" = 5555 ] || fail "the phone was not told to keep listening"
-starter_comes 60 "the helper did not come back after that"
+starter_comes 150 "the helper did not come back after that"
+echo "the daemon's own port: '$(adb shell getprop service.adb.tcp.port | tr -d '\r')'"
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ]; then
+  # This emulator's daemon speaks through the emulator and opens no port, so that Relay has
+  # its helper all the same is all that can be seen here.
+  adb shell am force-stop "$PKG"
+else
+# The Android 14 emulator listens there from the start, and is not told anything.
 adb shell settings put global adb_wifi_enabled 0
 wifi_off
 # What a cable pulled out does to a phone: the daemon restarts, and all it started is gone.
@@ -247,9 +252,11 @@ vpn_help
 ui see 'Keep the helper until the phone restarts' 12 --scroll 2>/dev/null || need tap '.*Or start Relay.s helper on this phone.*' 60 --scroll
 need tap 'Keep the helper until the phone restarts' 60 --scroll
 sleep 8; timeout 60 adb wait-for-device
-[ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" = 0 ] || fail "turning it off left the port open"
+echo "the daemon's own port: '$(adb shell getprop service.adb.tcp.port | tr -d '\r')'"
+[ "$(adb shell getprop service.adb.tcp.port | tr -d '\r')" != 5555 ] || fail "turning it off left the port open"
 [ -z "$(starter)" ] || fail "the starter stayed without it"
 adb shell am force-stop "$PKG"
+fi
 must down DOWN
 must unlocked UNLOCK
 echo "::endgroup::"

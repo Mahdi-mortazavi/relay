@@ -369,8 +369,9 @@ func TestThePhoneIsToldOnceToKeepListening(t *testing.T) {
 				c.Close()
 			}
 		}()
-		if err := keepListening(l.Addr().(*net.TCPAddr).Port, der); err != nil {
-			t.Fatal(err)
+		asked, err := keepListening(l.Addr().(*net.TCPAddr).Port, der)
+		if err != nil || asked != asks {
+			t.Fatalf("after %q: asked %v, %v", said, asked, err)
 		}
 		l.Close()
 		<-served
