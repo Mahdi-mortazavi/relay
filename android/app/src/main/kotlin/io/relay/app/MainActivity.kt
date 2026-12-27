@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import io.relay.app.ui.OnboardingScreen
@@ -41,6 +42,8 @@ import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.VpnStatus
 import io.relay.app.service.DiagnosticReport
 import io.relay.app.service.AppLanguage
+import io.relay.app.service.ApprovalNotice
+import io.relay.app.service.UpdateNotice
 import io.relay.app.service.LocalLog
 import io.relay.app.service.SharingNotification
 import io.relay.app.service.SharingWidgetProvider
@@ -83,26 +86,36 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
 
-    /** Which way of sharing the permission prompts on screen are leading to. */
-    private var startHow: () -> Unit = { viewModel.startSharing() }
+    /** What the permission prompts on screen are leading to. */
+    private enum class Start { SHARING, CABLE, WIFI_DIRECT, HELPER }
 
-    /** The rest of the way to sharing once local-network access has been dealt with. */
-    private fun requestStart(askNotifications: (String) -> Unit) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            askNotifications(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            startHow()
+    private fun begin(how: Start) {
+        when (how) {
+            Start.SHARING -> viewModel.startSharing()
+            Start.CABLE -> viewModel.startAdbBridge()
+            Start.WIFI_DIRECT -> viewModel.startWifiDirect()
+            // Refused what it needs, the screen says what is missing.
+            Start.HELPER -> if (HelperSetupService.mayNotify(this)) HelperSetupService.start(this)
         }
+    }
+
+    /** The rest of the way there once local-network access has been dealt with. */
+    private fun requestStart(how: Start, askNotifications: (String) -> Unit) {
+        if (Build.VERSION.SDK_INT >= 33) askNotifications(Manifest.permission.POST_NOTIFICATIONS) else begin(how)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Not when Android draws this screen again: the tap that opened it was acted on then.
-        if (savedInstanceState == null) readRequest(intent)
+        // Nor from Recents, which hands over that tap again.
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) readRequest(intent)
         AppLanguage.handOver(this)
         // Already drawn or named, possibly in another language.
         SharingWidgetProvider.refresh(this)
         SharingNotification(this).createChannel()
+        ApprovalNotice.createChannel(this)
+        UpdateNotice.createChannel(this)
         // Nothing called this, so the update banner below has never appeared for
         // anyone: updateAvailable stayed null for every build that shipped it.
         viewModel.checkForUpdate(
@@ -126,9 +139,11 @@ class MainActivity : ComponentActivity() {
                     val cable by viewModel.cable.collectAsState()
                     val closedCards by viewModel.closedCards.collectAsState()
 
+                    // Kept while Android draws this screen again under a prompt.
+                    var startHow by rememberSaveable { mutableStateOf(Start.SHARING) }
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { startHow() } // start regardless; the notification just may not show
+                    ) { begin(startHow) } // start regardless; the notification just may not show
 
                     // Android 17 blocks local-network traffic for an app that targets
                     // API 37 until the person allows it, and does so silently: the
@@ -138,22 +153,22 @@ class MainActivity : ComponentActivity() {
                     // way -- a refusal should leave the app usable, not stuck.
                     val localNetworkPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { requestStart { notificationPermission.launch(it) } }
-                    val start = { how: () -> Unit ->
+                    ) { requestStart(startHow) { notificationPermission.launch(it) } }
+                    val start = { how: Start ->
                         startHow = how
                         if (needsLocalNetworkPermission()) {
                             localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                         } else {
-                            requestStart { notificationPermission.launch(it) }
+                            requestStart(how) { notificationPermission.launch(it) }
                         }
                     }
-                    val startSharing = { start { viewModel.startSharing() } }
+                    val startSharing = { start(Start.SHARING) }
 
                     val wifiDirectPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { granted ->
                         if (granted) {
-                            start { viewModel.startWifiDirect() }
+                            start(Start.WIFI_DIRECT)
                         } else {
                             Toast.makeText(this@MainActivity, R.string.wifi_direct_denied, Toast.LENGTH_LONG).show()
                         }
@@ -165,7 +180,7 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.ACCESS_FINE_LOCATION
                         }
                         if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
-                            start { viewModel.startWifiDirect() }
+                            start(Start.WIFI_DIRECT)
                         } else {
                             wifiDirectPermission.launch(perm)
                         }
@@ -210,6 +225,7 @@ class MainActivity : ComponentActivity() {
                                 onboarding = false
                             },
                         )
+                        Questions()
                         return@RelayBackground
                     }
 
@@ -225,13 +241,10 @@ class MainActivity : ComponentActivity() {
                     val actions = PageActions(
                         allowBattery = ::requestBatteryExemption,
                         shareReport = { shareReport(state, logs) },
-                        startHelperHere = {
-                            // Asks for what it needs first. Refused, the screen says what is missing.
-                            start { if (HelperSetupService.mayNotify(this@MainActivity)) HelperSetupService.start(this@MainActivity) }
-                        },
+                        startHelperHere = { start(Start.HELPER) },
                         startCableOnly = {
                             pages.home()
-                            start { viewModel.startAdbBridge() }
+                            start(Start.CABLE)
                         },
                         startWifiDirect = {
                             pages.home()

@@ -67,6 +67,21 @@ class UpstreamProxyTest {
         // Splitting on the *first* colon would read "::1:1080" as host ":" and
         // refuse a perfectly good loopback address.
         assertTrue(Settings.isUsableProxy("[::1]:1080"))
-        assertTrue(Settings.isUsableProxy("::1:1080"))
+        // Without the brackets the tunnel refuses it (Go's net.SplitHostPort), and sharing would not start.
+        assertFalse(Settings.isUsableProxy("::1:1080"))
+    }
+
+    @Test
+    fun `what the tunnel would refuse is said while it is typed`() {
+        assertFalse(Settings.isUsableProxy("http://127.0.0.1:1080"))
+        assertFalse(Settings.isUsableProxy("127.0.0.1 :1080"))
+        assertFalse(Settings.isUsableProxy("[::1:1080"))
+    }
+
+    @Test
+    fun `digits from a Persian keyboard are digits`() {
+        assertTrue(Settings.isUsableProxy("۱۲۷.۰.۰.۱:۱۰۸۰۸"))
+        assertTrue(Settings.isValidDns("۸.۸.۸.۸"))
+        assertFalse(Settings.isUsableProxy("127.0.0.1:۷۰۰۰۰"))
     }
 }

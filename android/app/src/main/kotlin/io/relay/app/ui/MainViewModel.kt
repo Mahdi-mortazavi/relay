@@ -373,7 +373,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setUpstreamProxy(value: String) {
         settings.upstreamProxy = value
-        _upstreamProxy.value = value.trim()
+        _upstreamProxy.value = settings.upstreamProxy
     }
 
     private val _automaticRoute = MutableStateFlow(settings.automaticRoute)

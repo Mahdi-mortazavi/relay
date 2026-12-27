@@ -26,7 +26,7 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDED, value).apply()
 
     var upstreamProxy: String
-        get() = prefs.getString(KEY_UPSTREAM, "")?.trim() ?: ""
+        get() = latinDigits(prefs.getString(KEY_UPSTREAM, "").orEmpty()).trim()
         set(value) = prefs.edit().putString(KEY_UPSTREAM, value.trim()).apply()
 
     var automaticRoute: Boolean
@@ -39,7 +39,7 @@ class Settings(context: Context) {
 
     /** Custom upstream DNS server IP for tunnel DNS forwarding (default "1.1.1.1"). */
     var customDns: String
-        get() = prefs.getString(KEY_CUSTOM_DNS, DNS)?.trim()?.ifEmpty { DNS } ?: DNS
+        get() = latinDigits(prefs.getString(KEY_CUSTOM_DNS, DNS).orEmpty()).trim().ifEmpty { DNS }
         set(value) = prefs.edit().putString(KEY_CUSTOM_DNS, value.trim()).apply()
 
     /**
@@ -131,15 +131,21 @@ class Settings(context: Context) {
         /** Whether [url] was typed, rather than picked from the providers above. */
         fun isOwnDoh(url: String): Boolean = url.isNotEmpty() && url !in listOf(DOH_CLOUDFLARE, DOH_GOOGLE, DOH_QUAD9)
 
+        /** A Persian keyboard has digits of its own, and neither Go nor a PC reads them. */
+        private fun latinDigits(text: String): String =
+            text.map { char -> Character.digit(char, 10).let { if (it < 0) char else '0' + it } }.joinToString("")
+
+        /** As strict as `newUpstream` in wg/upstream.go: what that refuses keeps sharing from starting. */
         fun isUsableProxy(value: String): Boolean {
-            val text = value.trim()
+            val text = latinDigits(value).trim()
             if (text.isEmpty()) return true
             val colon = text.lastIndexOf(':')
             if (colon < 0) return false
             val port = text.substring(colon + 1).toIntOrNull() ?: return false
             if (port !in 1..65535) return false
             val host = text.substring(0, colon)
-            return host.isEmpty() || host.isNotBlank()
+            if (host.any { it.isWhitespace() || it == '/' }) return false
+            return if (host.startsWith('[')) host.endsWith(']') else ':' !in host
         }
 
         fun isValidDohUrl(value: String): Boolean {
@@ -149,7 +155,7 @@ class Settings(context: Context) {
             return uri.scheme == "https" && !uri.host.isNullOrEmpty()
         }
 
-        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(value.trim())
+        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(latinDigits(value).trim())
 
         data class InboundForwardRule(
             val proto: String,

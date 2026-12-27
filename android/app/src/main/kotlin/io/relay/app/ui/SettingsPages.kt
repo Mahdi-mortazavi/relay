@@ -436,7 +436,12 @@ private fun DnsOption(model: MainViewModel) {
 @Composable
 private fun OwnDohOption(model: MainViewModel, stored: String) {
     var text by rememberSaveable { mutableStateOf(if (Settings.isOwnDoh(stored)) stored else "") }
-    val set = { typed: String -> text = typed; model.setDohUrl(typed) }
+    // The provider picked in Privacy, which is not to be lost by trying something here.
+    val picked = rememberSaveable { if (Settings.isOwnDoh(stored)) "" else stored }
+    val set = { typed: String ->
+        text = typed
+        if (typed.isBlank()) model.setDohUrl(picked) else if (Settings.isValidDohUrl(typed)) model.setDohUrl(typed)
+    }
     FieldOption(
         name = stringResource(R.string.power_doh_label) + ": " + stringResource(R.string.power_doh_own),
         term = stringResource(R.string.power_doh_term),

@@ -21,13 +21,19 @@ object VpnWatch {
     /** Runs until it is cancelled. The first look always counts. */
     suspend fun run(context: Context, settings: Settings) = withContext(Dispatchers.IO) {
         var seen: Any? = null
+        var looks = 0
+        var report: VpnPreFlight.Report? = null
         while (true) {
             val active = VpnStatus.isVpnActive(context)
             val now = listOf(active, VpnStatus.isRelayInsideVpn(context), VpnLockdown.read(context), settings.upstreamProxy)
-            // Only on a change, because it may go looking for a proxy.
-            if (now != seen) {
+            // Only on a change, because it may go looking for a proxy. Outside the VPN that proxy
+            // is the whole answer, and it comes and goes on its own, so there it looks again.
+            val outside = active && report?.relayInsideVpn == false && ++looks % LOOKS_AGAIN == 0
+            if (now != seen || outside) {
+                val found = VpnPreFlight.inspect(context, settings.upstreamProxy)
+                if (now != seen || found != report) ConnectionRepository.setPreFlight(found)
                 seen = now
-                ConnectionRepository.setPreFlight(VpnPreFlight.inspect(context, settings.upstreamProxy))
+                report = found
             }
             when (ConnectionRepository.state.value) {
                 is ConnectionState.Advertising, is ConnectionState.Connected ->
@@ -39,4 +45,5 @@ object VpnWatch {
     }
 
     private const val LOOK_MS = 2_000L
+    private const val LOOKS_AGAIN = 5
 }

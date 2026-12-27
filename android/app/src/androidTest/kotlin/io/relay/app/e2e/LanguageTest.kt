@@ -129,6 +129,16 @@ class LanguageTest {
         )
     }
 
+    /** The tunnel and the PC read what is stored, and neither knows these digits. */
+    @Test
+    fun persianDigitsAreStoredForTheTunnelToRead() {
+        val settings = Settings(context)
+        settings.upstreamProxy = "۱۲۷.۰.۰.۱:۱۰۸۰۸"
+        settings.customDns = "۸.۸.۸.۸"
+        assertEquals("127.0.0.1:10808", settings.upstreamProxy)
+        assertEquals("8.8.8.8", settings.usableDns)
+    }
+
     private fun press(text: String) {
         val button = hasText(text) and hasClickAction()
         compose.waitUntil(20_000) { compose.onAllNodes(button).fetchSemanticsNodes().size == 1 }
