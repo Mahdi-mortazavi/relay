@@ -133,6 +133,14 @@ func throughTheTunnel(wg *wireguard, endpoint string) {
 		return
 	}
 	fmt.Println("NOTHING CAME BACK THROUGH THE TUNNEL")
+	// The verdict stands. Whether it would have come later says what kind of fault it is.
+	for since := time.Now(); time.Since(since) < 15*time.Second; {
+		if answered(stack, 1) {
+			fmt.Printf("late: an answer after %s more\n", time.Since(since).Round(time.Second))
+			return
+		}
+	}
+	fmt.Println("late: still nothing after 15 seconds more")
 }
 
 // openTunnel returns once the phone has shaken hands, or nil after saying why not.

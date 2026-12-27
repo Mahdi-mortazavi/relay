@@ -110,6 +110,13 @@ class LanHelperSessionTest {
             }
             Thread.sleep(50)
         }
+        // What the phone's end knew while the PC was there: a PC that got no answer cannot say why.
+        val seen = ConnectionRepository.telemetry.value
+        File(DeviceEvidence.directory, "session-ends.txt").appendText(
+            "helper=$helper state=${ConnectionRepository.state.value::class.simpleName}\n" +
+                "peers=${seen.peers}\nflows=${seen.flows}\n" +
+                LocalLog.entries.value.joinToString("\n", postfix = "\n\n") { it.toString() },
+        )
         assertEquals("the helper runs exactly when it was asked for", wanted || helper == "own-allowed", used)
         if (helper == "own-ask") {
             assertEquals("the answer is kept", OwnHelper.Consent.ALLOWED, Settings(compose.activity).ownHelper)
