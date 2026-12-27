@@ -311,13 +311,14 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
-            color = if (selected) glass.accent else glass.textSecondary,
+            color = if (selected) glass.textPrimary else glass.textSecondary,
             modifier = Modifier
                 .clip(shape)
                 .background(if (selected) glass.accentSubtle else Color.Transparent)
