@@ -197,6 +197,10 @@ echo "::endgroup::"
 echo "::group::Again, already paired, under lockdown"
 adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"; sleep 2
 [ -z "$(starter)" ] || fail "the starter would not go, so what follows proves nothing"
+# Lockdown over a tunnel that is up makes Android connect the VPN again on the same tun0.
+# netd can refuse that ("already assigned to netId"), and then nothing enters the VPN.
+# So it goes down first, and Android starts it itself, as in shizuku-e2e.sh.
+must down DOWN; sleep 2
 adb shell dpm set-device-owner "${VPN}/io.relay.app.testvpn.TestVpnAdmin"
 must lockdown LOCKDOWN; sleep 3
 session "lockdown, nothing started" own-absent "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
