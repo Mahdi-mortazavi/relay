@@ -70,6 +70,7 @@ press_start() {
 }
 # Android's own switch, and the question it asks about the network.
 wireless_on() {
+  adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
   # A tap can be lost, and Android 14 has asked about the network already on the first screen.
   for _ in 1 2 3 4 5; do
     # Just after a restart Android can fail to bring its settings up, and Relay's own screen,
