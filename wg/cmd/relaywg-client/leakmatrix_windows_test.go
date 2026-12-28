@@ -374,6 +374,15 @@ func startProtectedTunnel(t *testing.T, adapter, resolver string, extraArgs ...s
 	stop := func() {
 		_ = client.Process.Kill()
 		_, _ = client.Process.Wait()
+		// Windows removes a dead process's filters a moment after the process is
+		// gone. The next test's baseline must not be measured through them.
+		for deadline := time.Now().Add(10 * time.Second); strings.Contains(installedFilters(t), "Relay: "); {
+			if time.Now().After(deadline) {
+				t.Error("the client's filters are still installed after it was killed")
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 
 	fmt.Fprintf(stdin,

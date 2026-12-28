@@ -72,7 +72,13 @@ press_start() {
 wireless_on() {
   adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
   # A tap can be lost, and Android 14 has asked about the network already on the first screen.
-  for _ in 1 2 3 4; do
+  for _ in 1 2 3 4 5; do
+    # Just after a restart Android can fail to bring its settings up, and Relay's own screen,
+    # which stays in front then, says "Off" as well.
+    for _ in 1 2 3 4; do
+      adb shell dumpsys window | grep 'mCurrentFocus' | grep -q 'com.android.settings' && break
+      adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 4
+    done
     ui see 'Use wireless debugging|Off|Allow' 3 2>/dev/null || need tap 'Wireless debugging' 90 --scroll
     sleep 1
     ui tap 'Use wireless debugging|Off|Allow' 8 2>/dev/null
@@ -197,6 +203,10 @@ echo "::endgroup::"
 echo "::group::Again, already paired, under lockdown"
 adb shell "pkill -f '$STARTER'; pkill -f '127.0.0.1 -[p] 47656'"; sleep 2
 [ -z "$(starter)" ] || fail "the starter would not go, so what follows proves nothing"
+# Lockdown over a tunnel that is up makes Android connect the VPN again on the same tun0.
+# netd can refuse that ("already assigned to netId"), and then nothing enters the VPN.
+# So it goes down first, and Android starts it itself, as in shizuku-e2e.sh.
+must down DOWN; sleep 2
 adb shell dpm set-device-owner "${VPN}/io.relay.app.testvpn.TestVpnAdmin"
 must lockdown LOCKDOWN; sleep 3
 session "lockdown, nothing started" own-absent "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
@@ -254,12 +264,14 @@ else
   port_before="$(adb shell getprop service.adb.tcp.port | tr -d '\r')"
   need tap 'Keep the helper until the phone restarts' 60 --scroll
   sleep 8; timeout 60 adb wait-for-device
-  # With no USB of its own it goes on listening whatever it is told, so what it was told counts.
-  # It writes that down and then sets this property, which is what closes the port on a phone. The
-  # log can lose a line, so the property is looked at too. It said 5555 before.
-  port_now="$(adb shell getprop service.adb.tcp.port | tr -d '\r')"
+  # With no USB of its own it goes on listening whatever it is told, so what it was told counts:
+  # this property, which closes the port on a phone. The daemon can restart without doing it.
+  for _ in $(seq 1 20); do
+    port_now="$(adb shell getprop service.adb.tcp.port | tr -d '\r')"
+    [ "$port_now" = 0 ] && break; sleep 1
+  done
   echo "the daemon's port: ${port_before} before, ${port_now} after"
-  daemon_said 'restarting in USB mode' || { [ "$port_before" = 5555 ] && [ "$port_now" = 0 ]; } || fail "turning it off did not close the port"
+  [ "$port_before" = 5555 ] && [ "$port_now" = 0 ] || fail "turning it off did not close the port"
   [ -z "$(starter)" ] || fail "the starter stayed without it"
 fi
 adb shell am force-stop "$PKG"

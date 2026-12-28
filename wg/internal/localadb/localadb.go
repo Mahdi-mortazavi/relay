@@ -28,6 +28,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -48,6 +49,9 @@ const (
 	// Relay's own process starts twice on the way, on a phone that may be slow.
 	startPatience = 60 * time.Second
 	keptPatience  = 30 * time.Second
+	askPatience   = 10 * time.Second
+	// How long a port has to refuse before it counts as closed.
+	closedPatience = 3 * time.Second
 
 	// KeptPort is where adb listens when it is told to with "adb tcpip", as by convention.
 	KeptPort = 5555
@@ -345,21 +349,55 @@ func StartKeptHelper(der []byte, apk string) error {
 
 // StopKeeping closes [KeptPort] again. The daemon restarts, which ends the helper too.
 func StopKeeping(der []byte) error {
-	return ask(KeptPort, der, "usb:")
+	return stopKeeping(KeptPort, der, closedPatience)
+}
+
+// stopKeeping asks until the port is seen to be closed. A daemon can restart without having
+// done what it was asked, and then it listens there again: seen on Android 14.
+func stopKeeping(port int, der []byte, patience time.Duration) error {
+	var err error
+	for range 5 {
+		if err = ask(port, der, "usb:"); errors.Is(err, ErrNotPaired) {
+			return err
+		}
+		// A daemon that is only restarting refuses too, but not for this long.
+		for until := time.Now().Add(patience); ; time.Sleep(patience / 10) {
+			said, err := listening(port, der)
+			if errors.Is(err, syscall.ECONNREFUSED) {
+				if time.Now().After(until) {
+					return nil
+				}
+				continue
+			}
+			if err == nil && said != fmt.Sprint(KeptPort) {
+				return nil // It listens for a reason of its own, as an emulator does.
+			}
+			if err == nil || time.Now().After(until) {
+				break
+			}
+		}
+	}
+	return errors.Join(errors.New("the debugging port is still open"), err)
+}
+
+// listening is the port the daemon was told to keep, by its own word.
+func listening(port int, der []byte) (string, error) {
+	c, err := connect(port, der)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	said, err := shell(c, "getprop service.adb.tcp.port")
+	return strings.TrimSpace(said), err
 }
 
 // keepListening reports whether the daemon had to be asked.
 func keepListening(port int, der []byte) (asked bool, err error) {
-	c, err := connect(port, der)
+	said, err := listening(port, der)
 	if err != nil {
 		return false, err
 	}
-	defer c.Close()
-	said, err := shell(c, "getprop service.adb.tcp.port")
-	if err != nil {
-		return false, err
-	}
-	if strings.TrimSpace(said) == fmt.Sprint(KeptPort) {
+	if said == fmt.Sprint(KeptPort) {
 		return false, nil
 	}
 	return true, ask(port, der, fmt.Sprintf("tcpip:%d", KeptPort))
@@ -376,8 +414,15 @@ func ask(port int, der []byte, service string) error {
 	if err := send(c, message{cmdOPEN, stream, 0, []byte(service + "\x00")}); err != nil {
 		return err
 	}
-	_, _ = receive(c)
-	return nil
+	// It answers OKAY before it begins and speaks when it is done. To hang up in between can
+	// end the daemon with nothing done, so this waits for that, or for the connection to go.
+	_ = c.SetDeadline(time.Now().Add(askPatience))
+	for {
+		m, err := receive(c)
+		if err != nil || m.arg1 == stream && (m.command == cmdWRTE || m.command == cmdCLSE) {
+			return nil
+		}
+	}
 }
 
 func start(port int, der []byte, apk string) error {

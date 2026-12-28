@@ -17,7 +17,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -125,6 +125,10 @@ class ScreensTest(private val look: Look) {
         ConnectionRepository.trustedDevices.clear()
         AppLanguage.set(context, AppLanguage.SYSTEM)
         shell("settings put system font_scale 1.0")
+        // The system applies it later. If the next look asks for its own size before this one
+        // has landed, the late 1.0 can win, and that look then opens with ordinary text.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (context.resources.configuration.fontScale != 1f && System.currentTimeMillis() < deadline) Thread.sleep(100)
         shell("wm density reset")
         shell("wm size reset")
         shell("dumpsys deviceidle whitelist -${context.packageName}")
@@ -353,12 +357,22 @@ class ScreensTest(private val look: Look) {
         val wanted = "${look.language} $width x${look.text}"
         val deadline = System.currentTimeMillis() + 20_000
         var found: String
+        var again = System.currentTimeMillis() + 5_000
         do {
             Thread.sleep(200)
             now.onActivity { activity = it }
             val here = activity.resources.configuration
             val wide = if (look.onItsSide && here.screenWidthDp > 700) "wide" else "${here.screenWidthDp}dp"
             found = "${here.locales[0].language} $wide x${here.fontScale}"
+            // Seen on API 34: the phone stayed at x1.0 with x2.0 asked for, right after the
+            // test before had put 1.0 back. Writing the same value again tells nobody, so
+            // another one goes in between.
+            if (here.fontScale != look.text && System.currentTimeMillis() > again) {
+                shell("settings put system font_scale 1.15")
+                Thread.sleep(500)
+                shell("settings put system font_scale ${look.text}")
+                again = System.currentTimeMillis() + 5_000
+            }
         } while (found != wanted && System.currentTimeMillis() < deadline)
         assertEquals("the phone this is meant to be", wanted, found)
         model = ViewModelProvider(activity)[MainViewModel::class.java]

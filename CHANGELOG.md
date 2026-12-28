@@ -9,6 +9,22 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.14.1] — 2026-12-28
+
+Update from 2.14.0 if you have used "Keep the helper until the phone restarts". A 2.14.0 beta counts itself as
+2.14.0, so it was never offered that version; it is offered this one.
+
+### Fixed
+
+- **Android: turning off "Keep the helper until the phone restarts" could leave the debugging port open** until the
+  phone restarted. Relay hung up too early, and Android's debugging then sometimes restarted without closing it.
+  Relay now waits, looks whether the port is closed, and asks again if it is not. A computer still needed a key
+  that the phone trusts to get in there.
+
+### Changed
+
+- **Android: newer libraries**: Compose 2026.12.00, AndroidX Core 1.20.0 and ZXing 3.6.0, which draws the QR code.
+
 ## [2.14.0] — 2026-12-28
 
 A PC gets past a strict VPN on the phone without Shizuku and, from Android 11, without a cable; and both apps have

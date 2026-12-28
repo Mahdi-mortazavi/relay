@@ -87,7 +87,10 @@ grep -q '^the phone moved to port 51822' "${WORK}/pc" || fail "the connected PC 
 echo "::endgroup::"
 
 echo "::group::Lockdown"
-must up UP --es shape full; sleep 1
+# Lockdown over a tunnel that is up makes Android connect the VPN again on the same tun0.
+# netd can refuse that ("already assigned to netId"), and then nothing enters the VPN.
+# So it goes down first, and Android starts it itself, as in shizuku-e2e.sh.
+must down DOWN; sleep 2
 adb shell dpm set-device-owner "${VPN}/io.relay.app.testvpn.TestVpnAdmin"
 must lockdown LOCKDOWN; sleep 3
 session "lockdown" own-denied "NOT PAIRED" "${WORK}/vpnlab" pc 127.0.0.1
