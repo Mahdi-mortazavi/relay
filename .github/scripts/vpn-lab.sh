@@ -15,13 +15,8 @@ fail() {
   if [ "$FAILED" = 0 ]; then
     timeout 30 adb shell "su 0 ss -anutp || ss -anut" > "${OUT}/first-fault-sockets.txt" 2>&1
     timeout 30 adb shell dumpsys dropbox --print data_app_anr > "${OUT}/first-fault-anr.txt" 2>&1
-<<<<<<< HEAD
-    # The log kept at the end has lost the first minutes by then.
-    timeout 60 adb logcat -d -t 6000 > "${OUT}/first-fault-logcat.txt" 2>&1
-=======
     # A later section clears logcat, so what led here is kept now.
-    timeout 30 adb logcat -d > "${OUT}/first-fault-logcat.txt" 2>&1
->>>>>>> pr222
+    timeout 60 adb logcat -d > "${OUT}/first-fault-logcat.txt" 2>&1
   fi
   FAILED=1
 }
