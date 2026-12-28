@@ -321,3 +321,82 @@ func shortenIdleTimeouts(t *testing.T, idle time.Duration) func() {
 	tcpIdleTimeout, udpIdleTimeout = idle, idle
 	return func() { tcpIdleTimeout, udpIdleTimeout = previousTCP, previousUDP }
 }
+
+// One side finishing its half is not the end of the connection.
+//
+// "Send everything, close my half, read the answer" is how git over ssh, rsync,
+// nc and plain HTTP/1.0 clients work, and the answer is what used to be lost.
+// Both directions, because either end may be the one that finishes first.
+func TestAHalfClosedConnectionStillGetsItsAnswer(t *testing.T) {
+	const question, answer = "that was all of it", "and here is the answer"
+
+	// first sends the question and closes its half; second reads to that end,
+	// takes its time, and answers.
+	first := func(conn net.Conn) (string, error) {
+		if _, err := conn.Write([]byte(question)); err != nil {
+			return "", err
+		}
+		if err := conn.(interface{ CloseWrite() error }).CloseWrite(); err != nil {
+			return "", err
+		}
+		got, err := io.ReadAll(conn)
+		return string(got), err
+	}
+	second := func(conn net.Conn) (string, error) {
+		got, err := io.ReadAll(conn)
+		if err != nil {
+			return "", err
+		}
+		time.Sleep(200 * time.Millisecond)
+		_, err = conn.Write([]byte(answer))
+		return string(got), err
+	}
+
+	for _, c := range []struct {
+		name           string
+		client, server func(net.Conn) (string, error)
+		clientGets     string
+		serverGets     string
+	}{
+		{"the PC finishes first", first, second, answer, question},
+		{"the server finishes first", second, first, question, answer},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", nonLoopbackAddress(t)+":0")
+			if err != nil {
+				t.Fatalf("server: %v", err)
+			}
+			defer listener.Close()
+
+			type result struct {
+				got string
+				err error
+			}
+			served := make(chan result, 1)
+			go func() {
+				conn, err := listener.Accept()
+				if err != nil {
+					served <- result{"", err}
+					return
+				}
+				defer conn.Close()
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+				got, err := c.server(conn)
+				served <- result{got, err}
+			}()
+
+			clientNet, stop := tunnelPair(t)
+			defer stop()
+			conn := dialThroughTunnel(t, clientNet, listener.Addr().String())
+			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			got, err := c.client(conn)
+			_ = conn.Close()
+			if err != nil || got != c.clientGets {
+				t.Errorf("the PC read %q, %v; want %q", got, err, c.clientGets)
+			}
+			if r := <-served; r.err != nil || r.got != c.serverGets {
+				t.Errorf("the server read %q, %v; want %q", r.got, r.err, c.serverGets)
+			}
+		})
+	}
+}

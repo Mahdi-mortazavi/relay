@@ -1,6 +1,7 @@
 package io.relay.app
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,12 +14,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import io.relay.app.ui.OnboardingScreen
@@ -28,16 +33,36 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import io.relay.app.service.ConnectionRepository
+import io.relay.app.service.HelperSetupService
 import io.relay.app.core.ConnectionState
 import io.relay.app.service.HomeScreenExtras
 import io.relay.app.service.Settings as RelaySettings
 import io.relay.app.net.VpnLockdown
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.VpnStatus
 import io.relay.app.service.DiagnosticReport
+import io.relay.app.service.AppLanguage
+import io.relay.app.service.ApprovalNotice
+import io.relay.app.service.UpdateNotice
+import io.relay.app.service.LocalLog
+import io.relay.app.service.SharingNotification
+import io.relay.app.service.SharingWidgetProvider
+import io.relay.app.net.UsbLink
+import io.relay.app.ui.ApprovalDialog
+import io.relay.app.ui.Edge
+import io.relay.app.ui.HelperDialog
+import io.relay.app.ui.HomeCard
 import io.relay.app.ui.HomeScreen
 import io.relay.app.ui.MainViewModel
-import io.relay.app.ui.theme.RelayBackground
+import io.relay.app.ui.OnboardingSteps
+import io.relay.app.ui.Page
+import io.relay.app.ui.PageActions
+import io.relay.app.ui.PageHost
+import io.relay.app.ui.SettingsPage
+import io.relay.app.ui.rememberPages
+import io.relay.app.ui.theme.RelayGround
 import io.relay.app.ui.theme.RelayTheme
 
 class MainActivity : ComponentActivity() {
@@ -53,6 +78,7 @@ class MainActivity : ComponentActivity() {
      * be a second place for that to be forgotten.
      */
     private val startRequested = MutableStateFlow(false)
+    private val vpnHelpRequested = MutableStateFlow(false)
 
     /**
      * API 37 is the first Android that gates local-network traffic. Below it the
@@ -63,21 +89,36 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
 
-    /** Which way of sharing the permission prompts on screen are leading to. */
-    private var startHow: () -> Unit = { viewModel.startSharing() }
+    /** What the permission prompts on screen are leading to. */
+    private enum class Start { SHARING, CABLE, WIFI_DIRECT, HELPER }
 
-    /** The rest of the way to sharing once local-network access has been dealt with. */
-    private fun requestStart(askNotifications: (String) -> Unit) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            askNotifications(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            startHow()
+    private fun begin(how: Start) {
+        when (how) {
+            Start.SHARING -> viewModel.startSharing()
+            Start.CABLE -> viewModel.startAdbBridge()
+            Start.WIFI_DIRECT -> viewModel.startWifiDirect()
+            // Refused what it needs, the screen says what is missing.
+            Start.HELPER -> if (HelperSetupService.mayNotify(this)) HelperSetupService.start(this)
         }
+    }
+
+    /** The rest of the way there once local-network access has been dealt with. */
+    private fun requestStart(how: Start, askNotifications: (String) -> Unit) {
+        if (Build.VERSION.SDK_INT >= 33) askNotifications(Manifest.permission.POST_NOTIFICATIONS) else begin(how)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        readStartRequest(intent)
+        // Not when Android draws this screen again: the tap that opened it was acted on then.
+        // Nor from Recents, which hands over that tap again.
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) readRequest(intent)
+        AppLanguage.handOver(this)
+        // Already drawn or named, possibly in another language.
+        SharingWidgetProvider.refresh(this)
+        SharingNotification(this).createChannel()
+        ApprovalNotice.createChannel(this)
+        UpdateNotice.createChannel(this)
         // Nothing called this, so the update banner below has never appeared for
         // anyone: updateAvailable stayed null for every build that shipped it.
         viewModel.checkForUpdate(
@@ -89,32 +130,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
             RelayTheme(themeMode = themeMode) {
-                RelayBackground {
+                RelayGround {
                     val state by viewModel.state.collectAsState()
                     val telemetry by viewModel.telemetry.collectAsState()
                     val preFlight by viewModel.preFlight.collectAsState()
-                    val upstreamProxy by viewModel.upstreamProxy.collectAsState()
-                    val proxyScan by viewModel.proxyScan.collectAsState()
-                    val automaticRoute by viewModel.automaticRoute.collectAsState()
-                    val currentRoute by viewModel.currentRoute.collectAsState()
-                    val customDns by viewModel.customDns.collectAsState()
-                    val dohUrl by viewModel.dohUrl.collectAsState()
-                    val tetherTtl65 by viewModel.tetherTtl65.collectAsState()
-                    val icmpRelay by viewModel.icmpRelay.collectAsState()
-                    val uploadLimitKbps by viewModel.uploadLimitKbps.collectAsState()
-                    val downloadLimitKbps by viewModel.downloadLimitKbps.collectAsState()
-                    val quotaMb by viewModel.quotaMb.collectAsState()
-                    val inboundForwardsSpec by viewModel.inboundForwardsSpec.collectAsState()
-                    val adbBridgeEnabled by viewModel.adbBridgeEnabled.collectAsState()
-                    val lanHelper by viewModel.lanHelper.collectAsState()
-                    val shizuku by viewModel.shizuku.collectAsState()
                     val batteryExempt by viewModel.batteryExempt.collectAsState()
                     val warnings by viewModel.warnings.collectAsState()
                     val logs by viewModel.logs.collectAsState()
+                    val updateAvailable by viewModel.updateAvailable.collectAsState()
+                    val updating by viewModel.updating.collectAsState()
+                    val cable by viewModel.cable.collectAsState()
+                    val closedCards by viewModel.closedCards.collectAsState()
 
+                    // Kept while Android draws this screen again under a prompt.
+                    var startHow by rememberSaveable { mutableStateOf(Start.SHARING) }
                     val notificationPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { startHow() } // start regardless; the notification just may not show
+                    ) { begin(startHow) } // start regardless; the notification just may not show
 
                     // Android 17 blocks local-network traffic for an app that targets
                     // API 37 until the person allows it, and does so silently: the
@@ -124,22 +156,22 @@ class MainActivity : ComponentActivity() {
                     // way -- a refusal should leave the app usable, not stuck.
                     val localNetworkPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
-                    ) { requestStart { notificationPermission.launch(it) } }
-                    val start = { how: () -> Unit ->
+                    ) { requestStart(startHow) { notificationPermission.launch(it) } }
+                    val start = { how: Start ->
                         startHow = how
                         if (needsLocalNetworkPermission()) {
                             localNetworkPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                         } else {
-                            requestStart { notificationPermission.launch(it) }
+                            requestStart(how) { notificationPermission.launch(it) }
                         }
                     }
-                    val startSharing = { start { viewModel.startSharing() } }
+                    val startSharing = { start(Start.SHARING) }
 
                     val wifiDirectPermission = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestPermission(),
                     ) { granted ->
                         if (granted) {
-                            start { viewModel.startWifiDirect() }
+                            start(Start.WIFI_DIRECT)
                         } else {
                             Toast.makeText(this@MainActivity, R.string.wifi_direct_denied, Toast.LENGTH_LONG).show()
                         }
@@ -151,7 +183,7 @@ class MainActivity : ComponentActivity() {
                             Manifest.permission.ACCESS_FINE_LOCATION
                         }
                         if (checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED) {
-                            start { viewModel.startWifiDirect() }
+                            start(Start.WIFI_DIRECT)
                         } else {
                             wifiDirectPermission.launch(perm)
                         }
@@ -167,17 +199,10 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(lifecycleOwner) {
                         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                             viewModel.refreshBatteryExempt()
-                            viewModel.refreshPreFlight()
+                            launch { viewModel.watchVpn() }
                             viewModel.watchCable()
                         }
                     }
-
-                    val pendingNow by ConnectionRepository.clientGate.pending.collectAsState()
-                    // A copy, so a tap answers the prompt that was drawn.
-                    val pendingClient = pendingNow
-                    val trustedDevices by viewModel.trustedDevices.collectAsState()
-                    val updateAvailable by viewModel.updateAvailable.collectAsState()
-                    val cable by viewModel.cable.collectAsState()
 
                     // The launcher shortcut. Honoured only from Idle: arriving
                     // here while already sharing means the person tapped it out
@@ -192,7 +217,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // First launch only. Everything it offers is reachable
-                    // from Advanced afterwards, so it never has to be shown twice.
+                    // from Settings afterwards, so it never has to be shown twice.
                     val settings = remember { RelaySettings(this@MainActivity) }
                     var onboarding by remember { mutableStateOf(!settings.onboarded) }
                     if (onboarding) {
@@ -203,106 +228,126 @@ class MainActivity : ComponentActivity() {
                                 onboarding = false
                             },
                         )
-                        return@RelayBackground
+                        Questions()
+                        return@RelayGround
                     }
 
-                    HomeScreen(
-                        state = state,
-                        batteryExempt = batteryExempt,
-                        warnings = warnings,
-                        themeMode = themeMode,
-                        fullModeAvailable = viewModel.fullModeAvailable,
-                        logs = logs,
-                        onStart = startSharing,
-                        onStop = viewModel::stopSharing,
-                        onRetry = viewModel::retry,
-                        onDismissError = viewModel::dismissError,
-                        onAllowBattery = ::requestBatteryExemption,
-                        onDismissWarning = viewModel::dismissWarning,
-                        onSetTheme = viewModel::setThemeMode,
-                        upstreamProxy = upstreamProxy,
-                        onSetUpstreamProxy = viewModel::setUpstreamProxy,
-                        proxyScan = proxyScan,
-                        onScanForProxy = viewModel::scanForProxy,
-                        onUseFoundProxy = viewModel::useFoundProxy,
-                        automaticRoute = automaticRoute,
-                        onSetAutomaticRoute = viewModel::setAutomaticRoute,
-                        currentRoute = currentRoute,
-                        onClearLogs = viewModel::clearLogs,
-                        // The banner used to offer an update it had no way to
-                        // deliver: HomeScreen took this lambda, nothing passed
-                        // one, and the default was empty.
-                        onGetUpdate = viewModel::getUpdate,
-                        onShareLogs = {
-                            // Built here rather than in the view model because the
-                            // report needs the installed version, and the share
-                            // sheet needs an Activity to launch from.
-                            val version = runCatching {
-                                packageManager.getPackageInfo(packageName, 0).versionName
-                            }.getOrNull() ?: "unknown"
-                            val report = DiagnosticReport.build(
-                                state, logs,
-                                appVersion = version,
-                                vpnLockdown = VpnLockdown.describe(
-                                    VpnLockdown.read(this@MainActivity)
-                                ),
-                                internet = VpnStatus.describeInternet(this@MainActivity),
-                            )
-                            startActivity(DiagnosticReport.shareIntent(this@MainActivity, report))
+                    val pages = rememberPages()
+                    val wantsVpnHelp by vpnHelpRequested.collectAsState()
+                    LaunchedEffect(wantsVpnHelp) {
+                        if (!wantsVpnHelp) return@LaunchedEffect
+                        vpnHelpRequested.value = false
+                        pages.home()
+                        pages.open(Page.VPN)
+                    }
+                    // The code is on the home screen, so that is where starting leads.
+                    val actions = PageActions(
+                        allowBattery = ::requestBatteryExemption,
+                        shareReport = { shareReport(state, logs) },
+                        startHelperHere = { start(Start.HELPER) },
+                        startCableOnly = {
+                            pages.home()
+                            start(Start.CABLE)
                         },
-                        updateAvailable = updateAvailable,
-                        pendingClient = pendingClient?.address,
-                        pendingClientName = pendingClient?.name,
-                        pendingClientCanTrust = pendingClient?.provenKey != null,
-                        onApproveClientAlways = {
-                            pendingClient?.let {
-                                ConnectionRepository.clientGate.resolve(it.address, allowed = true, remember = true, id = it.id)
-                            }
+                        startWifiDirect = {
+                            pages.home()
+                            startWifiDirectWithPerm()
                         },
-                        trustedDevices = trustedDevices,
-                        onRemoveTrusted = viewModel::removeTrusted,
-                        onClearTrusted = viewModel::clearTrusted,
-                        onOpenNetworkSettings = ::openNetworkSettings,
-                        onApproveClient = { allowed ->
-                            pendingClient?.let {
-                                ConnectionRepository.clientGate.resolve(it.address, allowed, id = it.id)
-                            }
-                        },
-                        cable = cable,
-                        onTurnOnUsb = viewModel::openTetheringSettings,
-                        onDismissUsbOffer = viewModel::dismissUsbOffer,
-                        onOpenVpnSettings = viewModel::openVpnSettings,
-                        telemetry = telemetry,
-                        preFlight = preFlight,
-                        accelCapabilities = viewModel.accelCapabilities,
-                        customDns = customDns,
-                        onSetCustomDns = viewModel::setCustomDns,
-                        dohUrl = dohUrl,
-                        onSetDohUrl = viewModel::setDohUrl,
-                        tetherTtl65 = tetherTtl65,
-                        onSetTetherTtl65 = viewModel::setTetherTtl65,
-                        icmpRelay = icmpRelay,
-                        onSetIcmpRelay = viewModel::setIcmpRelay,
-                        uploadLimitKbps = uploadLimitKbps,
-                        onSetUploadLimitKbps = viewModel::setUploadLimitKbps,
-                        downloadLimitKbps = downloadLimitKbps,
-                        onSetDownloadLimitKbps = viewModel::setDownloadLimitKbps,
-                        quotaMb = quotaMb,
-                        onSetQuotaMb = viewModel::setQuotaMb,
-                        inboundForwardsSpec = inboundForwardsSpec,
-                        onAddInboundForward = viewModel::addInboundForwardRule,
-                        onRemoveInboundForward = viewModel::removeInboundForwardRule,
-                        adbBridgeEnabled = adbBridgeEnabled,
-                        lanHelper = lanHelper,
-                        onSetLanHelper = viewModel::setLanHelper,
-                        shizuku = shizuku,
-                        onSetAdbBridgeEnabled = viewModel::setAdbBridgeEnabled,
-                        onStartAdbBridge = { start { viewModel.startAdbBridge() } },
-                        onStartWifiDirect = startWifiDirectWithPerm,
+                        setLanguage = ::setLanguage,
                     )
+                    val card = HomeCard.choose(
+                        sharing = state.sharing,
+                        connected = state is ConnectionState.Connected,
+                        path = telemetry.path,
+                        vpn = preFlight,
+                        warnings = warnings,
+                        cableOffered = cable == UsbLink.Cable.Offered,
+                        batteryExempt = batteryExempt,
+                        update = updateAvailable != null,
+                        closed = closedCards,
+                    )
+                    PageHost(pages) { page ->
+                        if (page != null) {
+                            SettingsPage(page, pages, viewModel, actions) {
+                                OnboardingSteps(onboardingSteps(batteryExempt), Modifier.padding(horizontal = Edge))
+                            }
+                        } else {
+                            HomeScreen(
+                                state = state,
+                                card = card,
+                                onCard = {
+                                    when (it) {
+                                        HomeCard.USB -> viewModel.openTetheringSettings()
+                                        HomeCard.BATTERY -> requestBatteryExemption()
+                                        HomeCard.UPDATE -> viewModel.getUpdate()
+                                        else -> pages.open(Page.VPN)
+                                    }
+                                },
+                                onCloseCard = viewModel::closeCard,
+                                update = updateAvailable,
+                                updating = updating,
+                                fullModeAvailable = viewModel.fullModeAvailable,
+                                logs = logs,
+                                cable = cable,
+                                telemetry = telemetry,
+                                pages = pages,
+                                onStart = startSharing,
+                                onStop = viewModel::stopSharing,
+                                onRetry = viewModel::retry,
+                                onDismissError = viewModel::dismissError,
+                                onOpenNetworkSettings = ::openNetworkSettings,
+                            )
+                        }
+                    }
+                    Questions()
                 }
             }
         }
+    }
+
+    /** A PC that waits for an answer is asked about on every page. */
+    @Composable
+    private fun Questions() {
+        val waiting by ConnectionRepository.clientGate.pending.collectAsState()
+        val helper by OwnHelper.question.collectAsState()
+        // Copies, so a tap answers the question that was drawn.
+        val client = waiting
+        val asked = helper
+        if (client != null) {
+            val gate = ConnectionRepository.clientGate
+            ApprovalDialog(
+                address = client.address,
+                name = client.name,
+                canTrust = client.provenKey != null,
+                onAnswer = { allowed -> gate.resolve(client.address, allowed, id = client.id) },
+                onAlways = { gate.resolve(client.address, allowed = true, remember = true, id = client.id) },
+            )
+        } else if (asked != null) {
+            HelperDialog(asked.pc) { OwnHelper.answer(asked, it) }
+        }
+    }
+
+    private fun shareReport(state: ConnectionState, logs: List<LocalLog.Entry>) {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "unknown"
+        val report = DiagnosticReport.build(
+            state, logs,
+            appVersion = version,
+            vpnLockdown = VpnLockdown.describe(VpnLockdown.read(this)),
+            internet = VpnStatus.describeInternet(this),
+        )
+        startActivity(DiagnosticReport.shareIntent(this, report))
+    }
+
+    private fun setLanguage(language: String) {
+        AppLanguage.set(this, language)
+        if (Build.VERSION.SDK_INT < 33) recreate()
+    }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(AppLanguage.wrap(newBase))
+
+    override fun onRestart() {
+        super.onRestart()
+        viewModel.cameBack()
     }
 
     /**
@@ -312,16 +357,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        readStartRequest(intent)
+        readRequest(intent)
     }
 
-    private fun readStartRequest(intent: Intent?) {
-        if (intent?.action == ACTION_START_SHARING) startRequested.value = true
+    private fun readRequest(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_START_SHARING -> startRequested.value = true
+            ACTION_VPN_HELP -> vpnHelpRequested.value = true
+        }
     }
 
     companion object {
         /** Declared in the manifest and in res/xml/shortcuts.xml; keep the three in step. */
         const val ACTION_START_SHARING = "io.relay.app.action.START_SHARING"
+
+        /** The sharing notification, while it says that the VPN blocks the PC. */
+        const val ACTION_VPN_HELP = "io.relay.app.action.VPN_HELP"
     }
 
 
@@ -334,7 +385,7 @@ class MainActivity : ComponentActivity() {
      * alternative is a button that does nothing on the phones where the
      * platform declines, which is worse than no button.
      */
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun onboardingSteps(batteryExempt: Boolean): List<OnboardingStep> {
         val ctx = this
         // State, not a read: the step has to tick the moment Android answers.

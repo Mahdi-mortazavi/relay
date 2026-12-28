@@ -28,18 +28,20 @@ internal static class SystemPreferences
         }
     }
 
-    /// <summary>
-    /// False when the user has turned transparency effects off (Settings →
-    /// Personalisation → Colours, or the "reduce transparency" accessibility
-    /// switch). Translucency is the first thing to go for anyone who finds
-    /// text over a moving background hard to read.
-    /// </summary>
-    public static bool TransparencyEnabled
+    /// <summary>Settings, Accessibility, Text size: 1 to 2.25.</summary>
+    public static double TextScale
     {
         get
         {
-            try { return Settings.AdvancedEffectsEnabled; }
-            catch { return true; }
+            try { return Settings.TextScaleFactor; }
+            catch { return 1; }
         }
+    }
+
+    /// <summary>Calls back on a thread of Windows' own. Nothing stops listening: the window lives as long as Relay.</summary>
+    public static void OnTextScaleChanged(Action changed)
+    {
+        try { Settings.TextScaleFactorChanged += (_, _) => changed(); }
+        catch { /* The size at start is still right. */ }
     }
 }

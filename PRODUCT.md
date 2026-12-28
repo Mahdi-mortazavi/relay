@@ -115,8 +115,10 @@ throughout with correct RTL.
   blocked too) and the addresses a person excludes. There is no per-app routing.
 - Several PCs can pair by code and be connected at once. One QR serves one PC.
 - If the phone's own VPN captures Relay's UID, that VPN swallows the tunnel's
-  traffic. Relay detects and explains this. A USB cable (ADR-0014) or the opt-in
-  Shizuku helper (ADR-0013) gets the PC in; proved on emulators only
+  traffic. Relay detects and explains this. Ways past it: the VPN app's own LAN
+  access, a USB cable (ADR-0014), Relay's own helper started over the cable
+  (ADR-0017) or on the phone (ADR-0018), and Shizuku for those who have it
+  (ADR-0013). All but the first are proved on emulators only
   (`docs/vpn-compat.md`).
 - The Windows installer is not code-signed yet, so Windows warns on first run.
   Signing is the next priority and is described as a cost-and-paperwork problem.
@@ -160,8 +162,8 @@ the only mode), *leak protection*, *diagnostic report*. Connection states are
 - **Bilingual, neither language an afterthought.** English-first with a Persian
   companion; both languages appear together in the cover art and the roadmap.
 - **Assets:** `docs/assets/` — `icon.svg`, `cover.svg` / `cover-mobile.svg`,
-  download buttons in both languages, `android-sharing.png`, `windows-idle.png`,
-  `relay-demo.gif`. The launcher icon is themed on Android 13+.
+  download buttons in both languages, `screens/` (the real screens, from the
+  device tests), `relay-demo.gif`, `steps-*.jpg`, `online-*.jpg`. `scripts/readme-media.py` draws them all. The launcher icon is themed on Android 13+.
 - **Trademark note that must survive:** "WireGuard" is a registered trademark of
   Jason A. Donenfeld.
 
@@ -179,8 +181,11 @@ the only mode), *leak protection*, *diagnostic report*. Connection states are
   `adb`; the real installer is installed, launched and uninstalled; a real
   WireGuard handshake is verified across a real WinTun adapter; the published APK
   is then installed on Android 11–16.
+- **One tester's report on 2.13.1 with real VPN apps** (`docs/testing.md`). They gave
+  no phone model and no VPN names, so nothing beyond their words may be claimed. They
+  also found the options confusing, which is what 2.14's Settings answers.
 - **A written record of what is *not* proven** in `docs/testing.md`, and a
-  decision log in `docs/adr/` (ADR-0001 … ADR-0016).
+  decision log in `docs/adr/` (ADR-0001 … ADR-0018).
 - **Leak protection's cost** is held to a limit on every CI run
   (`TestWhatLeakProtectionCosts`). The rules were rewritten since 22 µs per new
   connection was measured, so that figure is not to be quoted.
@@ -206,6 +211,11 @@ and no third-party security audit.
 5. **Nothing outlives the process.** Relay changes no system-wide setting
    permanently; a crash cannot strand the machine in a broken state. The one
    exception is asked for by name: a kill switch kept across crashes (ADR-0016).
+6. **One next step.** The main screen gets the PC online and shows one thing to do
+   next. Everything else is in Settings. (From 2.14; `docs/design/2.14.md`.)
+7. **Explain it or remove it.** Every option has a plain name, a short explanation of what it
+   does and who needs it, its default, and a way back. An option that does nothing
+   useful is removed, not explained. (From 2.14.)
 
 ## Accessibility & Inclusion
 

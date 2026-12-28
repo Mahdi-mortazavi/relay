@@ -25,6 +25,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/phoneline"
 )
 
 // The stack is built here rather than taken from wireguard-go's tun/netstack
@@ -100,12 +102,17 @@ type netTun struct {
 	// an established TCP stream to another path is not something TCP allows.
 	out atomic.Pointer[upstreamRef]
 
-	tetherTTL atomic.Int32
-	flows     *flowTracker
-	limiter   *trafficLimiter
-	dns       *tunnelDNS
-	icmp      *icmpRelay
-	forwards  *portForwardManager
+	// The sockets of open UDP flows, for networkChanged.
+	udpOut sync.Map
+
+	// What this phone and its PCs tell each other (ADR-0019).
+	line phoneline.Phone
+
+	flows    *flowTracker
+	limiter  *trafficLimiter
+	dns      *tunnelDNS
+	icmp     *icmpRelay
+	forwards *portForwardManager
 
 	// Cancelled by Close, so a Read blocked on an empty queue returns instead
 	// of waiting for a packet that is never coming.
@@ -135,10 +142,7 @@ func (d *netTun) dial(network, address string) (net.Conn, error) {
 	}
 	ref := d.out.Load()
 	if ref == nil {
-		return (direct{ttl: &d.tetherTTL}).Dial(network, address)
-	}
-	if _, isDirect := ref.upstream.(direct); isDirect {
-		return (direct{ttl: &d.tetherTTL}).Dial(network, address)
+		return direct{}.Dial(network, address)
 	}
 	return ref.Dial(network, address)
 }
@@ -152,6 +156,21 @@ func (d *netTun) setUpstream(out upstream) {
 	d.out.Store(&upstreamRef{out})
 	d.refreshICMP()
 	d.dns.reroute()
+	d.line.NetworkChanged()
+}
+
+// networkChanged lets go of what still leaves by the network the phone was on. A UDP
+// socket keeps the address it was opened with, which a VPN that has come up since does
+// not carry, and a PC that goes on sending would hold such a flow open for good. Its next
+// datagram opens a new one. TCP is left alone: Android ends what cannot go on, and what
+// can is somebody's download.
+func (d *netTun) networkChanged() {
+	d.dns.reroute()
+	d.line.NetworkChanged()
+	d.udpOut.Range(func(conn, _ any) bool {
+		_ = conn.(net.Conn).Close()
+		return true
+	})
 }
 
 // refreshICMP turns the ping relay on only when it is wanted and the route is
@@ -557,6 +576,16 @@ func (d *netTun) installForwarders() {
 
 	udpForwarder := udp.NewForwarder(d.stack, func(req *udp.ForwarderRequest) {
 		id := req.ID()
+		if id.LocalPort == phoneline.Port && isTunnelHostAddr(id.LocalAddress) {
+			var wq waiter.Queue
+			ep, udpErr := req.CreateEndpoint(&wq)
+			if udpErr != nil {
+				return
+			}
+			// WireGuard let it in from this address only with that PC's key.
+			go d.line.Serve(addrToString(id.RemoteAddress), gonet.NewUDPConn(d.stack, &wq, ep))
+			return
+		}
 		if d.limiter.checkQuota() != nil || isPhoneItself(id.LocalAddress) {
 			return
 		}
@@ -593,6 +622,8 @@ func (d *netTun) installForwarders() {
 			}
 			entry := d.flows.start("udp", client, destination)
 			defer d.flows.finish(entry)
+			d.udpOut.Store(outbound, struct{}{})
+			defer d.udpOut.Delete(outbound)
 			forwardTracked(inbound, outbound, udpIdleTimeout, d.ctx, d.flows, d.limiter, entry)
 		}()
 	})

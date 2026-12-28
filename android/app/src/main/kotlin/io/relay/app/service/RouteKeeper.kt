@@ -1,6 +1,8 @@
 package io.relay.app.service
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.RouteChoice
 import io.relay.app.net.ProxyScan
@@ -43,7 +45,7 @@ class RouteKeeper(
      * Returns null when the route in force is still right.
      *
      * Read fresh every time — the typed proxy and the automatic switch as well
-     * as the network — so a change in Advanced or in the VPN app reaches the PC
+     * as the network — so a change in Settings or in the VPN app reaches the PC
      * within one [RouteChoice.POLL_MS] without restarting anything.
      */
     private suspend fun lookForRoute(): RouteChoice.Route? {
@@ -79,6 +81,7 @@ class RouteKeeper(
     fun start(forwarder: WgForwarder) {
         watcher?.cancel()
         watcher = scope.launch {
+            launch { watchNetwork(forwarder) }
             while (isActive) {
                 delay(RouteChoice.POLL_MS)
                 val state = ConnectionRepository.state.value
@@ -104,9 +107,39 @@ class RouteKeeper(
         }
     }
 
+    /**
+     * Tells the endpoint when a VPN comes up or goes, or Wi-Fi becomes mobile data. Quicker
+     * than [RouteChoice.POLL_MS]: until the PC hears of it, it goes on using the addresses
+     * the last network gave for a name, and those can be a provider's block page.
+     */
+    private suspend fun watchNetwork(forwarder: WgForwarder) {
+        var network = ownNetwork()
+        while (true) {
+            delay(NETWORK_POLL_MS)
+            val now = ownNetwork() ?: continue
+            if (now == network) continue
+            if (network != null) {
+                LocalLog.info(
+                    LocalLog.Area.TUNNEL, "This phone's own network changed",
+                    "internet" to VpnStatus.describeInternet(context),
+                )
+                forwarder.networkChanged()
+            }
+            network = now
+        }
+    }
+
+    /** The network a plain socket of Relay's takes: the VPN, when Relay is inside one. */
+    private fun ownNetwork(): Network? =
+        context.getSystemService(ConnectivityManager::class.java)?.activeNetwork
+
     fun stop() {
         watcher?.cancel()
         watcher = null
         ConnectionRepository.setRoute(null)
+    }
+
+    private companion object {
+        const val NETWORK_POLL_MS = 1_000L
     }
 }

@@ -170,6 +170,7 @@ const (
 	mdnsPort      = 5353
 	llmnrPort     = 5355
 	discoveryPort = 47654
+	pairingPort   = 47655
 )
 
 var (
@@ -1138,6 +1139,31 @@ func (c *wfpRuleContext) permitRelayDiscovery(weight uint8, explicitPath string)
 		},
 	}
 	if err := c.addFilter("Relay: permit Relay beacon discovery outbound", layerAleAuthConnectV4, fwpActionPermit, weight, 0, outCond); err != nil {
+		return err
+	}
+
+	// And the pairing exchange. A kill switch that a dead tunnel left is replaced by
+	// connecting again, and for that the phone has to be asked again.
+	pairCond := []fwpmFilterCondition0{
+		outCond[0],
+		{
+			fieldKey:  conditionIPProtocol,
+			matchType: fwpMatchEqual,
+			conditionValue: fwpConditionValue0{
+				kind:  fwpUint8,
+				value: uintptr(ipProtoTCP),
+			},
+		},
+		{
+			fieldKey:  conditionIPRemotePort,
+			matchType: fwpMatchEqual,
+			conditionValue: fwpConditionValue0{
+				kind:  fwpUint16,
+				value: uintptr(pairingPort),
+			},
+		},
+	}
+	if err := c.addFilter("Relay: permit Relay pairing outbound", layerAleAuthConnectV4, fwpActionPermit, weight, 0, pairCond); err != nil {
 		return err
 	}
 

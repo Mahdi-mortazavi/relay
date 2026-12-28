@@ -1,13 +1,16 @@
+using System.Linq;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Relay.App.Services;
 using Relay.Core;
 
 namespace Relay.App;
 
 /// <summary>
-/// The compact glass popover near the tray. It behaves like a macOS menu-bar
+/// The compact popover near the tray. It behaves like a macOS menu-bar
 /// popover: the tray icon shows it (brought to the real foreground), and it
 /// hides itself when it loses focus. The UI is a projection of AppController
 /// state plus a local input mode (scanning / code entry).
@@ -37,9 +40,17 @@ public sealed partial class MainWindow : Window
     /// <summary>Why the USB cable could not stand in, said under an error about the network.</summary>
     private string? _cableError;
 
+    /// <summary>Where a helper on the phone takes the tunnel (ADR-0013, "Ports").</summary>
+    private const int HelperTunnelPort = 51822;
+
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _helpTimer;
+
     private FrameworkElement? _visiblePanel;
     private string? _errorAction;
-    private bool _pulsing;
+    private string? _errorSecond;
+
+    /// <summary>What the busy screen says, as keys, so that a change of language can say it again.</summary>
+    private (string Title, string Detail) _busy = ("BusyConnecting", "BusyDetail");
 
     /// <summary>Live counters for the connected screen, read from the adapter.</summary>
     private readonly TunnelStats _stats = new();
@@ -47,10 +58,9 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ApplyMaterial();
-        Title = Strings.Get("AppName");
         ConfigureAppWindow();
         ApplyStrings();
+        LayOut();
 
         _controller.StateChanged += () => DispatcherQueue.TryEnqueue(OnStateChanged);
         _controller.TunnelStatsChanged += snap => DispatcherQueue.TryEnqueue(() => OnPipeTunnelStats(snap));
@@ -58,10 +68,15 @@ public sealed partial class MainWindow : Window
         // Discovery runs on its own socket thread; everything it touches here
         // is UI, so it is marshalled rather than handled where it arrives.
         _discovery.DevicesChanged += _ => DispatcherQueue.TryEnqueue(OnDevicesChanged);
-        Root.ActualThemeChanged += (_, _) => Render();
+        _helpTimer = DispatcherQueue.CreateTimer();
+        _helpTimer.Interval = TimeSpan.FromSeconds(5);
+        _helpTimer.Tick += (_, _) => HelpBlockedPhone();
+        _helpTimer.Start();
+        // Later, and not now: the choice is made in a box of the page this builds again.
+        Strings.Changed += () => DispatcherQueue.TryEnqueue(OnLanguageChanged);
+        SystemPreferences.OnTextScaleChanged(() => DispatcherQueue.TryEnqueue(LayOut));
         AttachPressFeedback();
         AttachKeyboard();
-        RefreshLogs();
 
         // Start listening straight away. Someone types two digits in about a
         // second, and a listener that only starts when the code box opens would
@@ -89,86 +104,76 @@ public sealed partial class MainWindow : Window
 
     private void ApplyStrings()
     {
+        Title = Strings.Get("AppName");
+        Root.FlowDirection = Strings.IsPersian ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         TitleText.Text = Strings.Get("AppName");
-        IdleHeadline.Text = Strings.Get("IdleHeadline");
-        IdleBody.Text = Strings.Get("IdleBody");
+        IdleHelpButton.Content = Strings.Get("ErrVpnHelpKnown");
         ScanButton.Content = Strings.Get("ScanQr");
-        EnterCodeButton.Content = Strings.Get("EnterCode");
-        ConnectAdbButton.Content = Strings.Get("ConnectAdb");
-        ToolTipService.SetToolTip(ConnectAdbButton, Strings.Get("ConnectAdbHint"));
+        ScanRow.Content = RowContent(Strings.Get("ScanQr"));
+        EnterCodeButton.Content = RowContent(Strings.Get("EnterCode"));
+        ConnectAdbButton.Content = RowContent(Strings.Get("ConnectAdb"), Strings.Get("ConnectAdbHint"));
+        AutomationProperties.SetName(ScanRow, Strings.Get("ScanQr"));
+        AutomationProperties.SetName(EnterCodeButton, Strings.Get("EnterCode"));
+        AutomationProperties.SetName(ConnectAdbButton, Strings.Get("ConnectAdb"));
+        AutomationProperties.SetHelpText(ConnectAdbButton, Strings.Get("ConnectAdbHint"));
         ScanHintText.Text = Strings.Get("ScanAiming");
         ScanCancelButton.Content = Strings.Get("Cancel");
-        CodeHintText.Text = Strings.Get("CodeHint");
-        CodeModeLink.Content = Strings.Get("CodeUseLong");
+        AutomationProperties.SetName(CodeBox, Strings.Get("EnterCode"));
+        CodeModeLink.Content = Strings.Get(_longCode ? "CodeUseShort" : "CodeUseLong");
         FoundHeader.Text = Strings.Get("CodeNearby");
         CodeConnectButton.Content = Strings.Get("Connect");
         CodeCancelButton.Content = Strings.Get("Cancel");
-        BusyText.Text = Strings.Get("BusyConnecting");
-        BusyDetailText.Text = Strings.Get("BusyDetail");
         BusyCancelButton.Content = Strings.Get("Cancel");
         DisconnectButton.Content = Strings.Get("Disconnect");
         ErrorDismissButton.Content = Strings.Get("Dismiss");
-        AdvancedHeader.Text = Strings.Get("Advanced");
-        AdvancedVersionLabel.Text = Strings.Get("AdvancedVersion");
-        AdvancedVersionValue.Text = AppVersion.Current;
-        AdvancedAddressLabel.Text = Strings.Get("AdvancedAddress");
-        AdvancedLogsLabel.Text = Strings.Get("AdvancedLogs");
-        // Glyph-only buttons carry no text, so without these two they announce
-        // nothing at all: a screen reader reaches the header and finds a pair of
+        StatDownLabel.Text = Strings.Get("StatDown");
+        StatUpLabel.Text = Strings.Get("StatUp");
+        StatLatencyLabel.Text = Strings.Get("StatLatency");
+        StatDurationLabel.Text = Strings.Get("StatConnectedFor");
+        // Glyph-only buttons carry no text, so without a name they announce
+        // nothing at all: a screen reader reaches the header and finds a row of
         // unnamed buttons. The tooltip also does the explaining that "close does
         // not quit" needs, in the one place a person will look for it.
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-            MinimiseButton, Strings.Get("WindowMinimise"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
-            CloseButton, Strings.Get("WindowClose"));
-        ToolTipService.SetToolTip(MinimiseButton, Strings.Get("WindowMinimise"));
-        ToolTipService.SetToolTip(CloseButton, Strings.Get("WindowCloseHint"));
+        Describe(BackButton, Strings.Get("SettingsBack"));
+        Describe(SettingsButton, Strings.Get("Settings"), $"{Strings.Get("Settings")} (Ctrl+,)");
+        Describe(MinimiseButton, Strings.Get("WindowMinimise"));
+        Describe(CloseButton, Strings.Get("WindowClose"), Strings.Get("WindowCloseHint"));
 
-        AdvancedLeakLabel.Text = Strings.Get("AdvancedLeakBlock");
-        AdvancedLeakToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedLeakToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedLeakToggle, Strings.Get("AdvancedLeakBlockHint"));
-        SyncLeakToggle();
-        AdvancedKillSwitchLabel.Text = Strings.Get("AdvancedKillSwitch");
-        AdvancedKillSwitchToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedKillSwitchToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedKillSwitchToggle, Strings.Get("AdvancedKillSwitchHint"));
-        SyncKillSwitchToggle();
-        AdvancedBlockLanLabel.Text = Strings.Get("AdvancedBlockLan");
-        AdvancedBlockLanToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedBlockLanToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedBlockLanToggle, Strings.Get("AdvancedBlockLanHint"));
-        AdvancedAllowDiscoveryLabel.Text = Strings.Get("AdvancedAllowDiscovery");
-        AdvancedAllowDiscoveryToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedAllowDiscoveryToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedAllowDiscoveryToggle, Strings.Get("AdvancedAllowDiscoveryHint"));
-        AdvancedPersistKillSwitchLabel.Text = Strings.Get("AdvancedPersistKillSwitch");
-        AdvancedPersistKillSwitchToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedPersistKillSwitchToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedPersistKillSwitchToggle, Strings.Get("AdvancedPersistKillSwitchHint"));
-        AdvancedExcludeCidrsLabel.Text = Strings.Get("AdvancedExcludeCidrs");
-        ToolTipService.SetToolTip(AdvancedExcludeCidrsBox, Strings.Get("AdvancedExcludeCidrsHint"));
-        AdvancedSaveExclusionsButton.Content = Strings.Get("AdvancedExclusionsSave");
-        SyncExclusionsControls();
-        AdvancedIpv6Label.Text = Strings.Get("AdvancedIpv6");
-        AdvancedIpv6Toggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedIpv6Toggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedIpv6Toggle, Strings.Get("AdvancedIpv6Hint"));
-        AdvancedCustomDnsLabel.Text = Strings.Get("AdvancedCustomDns");
-        ToolTipService.SetToolTip(AdvancedCustomDnsBox, Strings.Get("AdvancedCustomDnsHint"));
-        AdvancedSavePrefsButton.Content = Strings.Get("AdvancedPrefsSave");
-        SyncPreferencesControls();
-        AdvancedAutoUpdateLabel.Text = Strings.Get("AdvancedAutoUpdate");
-        AdvancedAutoUpdateToggle.OnContent = Strings.Get("AdvancedLeakBlockOn");
-        AdvancedAutoUpdateToggle.OffContent = Strings.Get("AdvancedLeakBlockOff");
-        ToolTipService.SetToolTip(AdvancedAutoUpdateToggle, Strings.Get("AdvancedAutoUpdateHint"));
-        SyncAutoUpdateToggle();
-        AdvancedStartupLabel.Text = Strings.Get("AdvancedStartup");
-        AdvancedStartupToggle.OnContent = Strings.Get("AdvancedStartupOn");
-        AdvancedStartupToggle.OffContent = Strings.Get("AdvancedStartupOff");
-        SyncStartupToggle();
-        AdvancedLogsClear.Content = Strings.Get("AdvancedLogsClear");
-        AdvancedLogsShare.Content = Strings.Get("AdvancedLogsShare");
+        Typeset(Root);
+        // A number that changes every second must not make its line jump. Estedad's own tabular
+        // digits stand so far apart that a number falls into pieces, so Persian keeps the others.
+        foreach (var number in new[] { StatDownRate, StatUpRate, StatLatency, StatDuration, StatTotals })
+        {
+            Typography.SetNumeralAlignment(number, Strings.IsPersian
+                ? FontNumeralAlignment.Normal : FontNumeralAlignment.Tabular);
+        }
+    }
+
+    private static void Describe(Button button, string name, string? tip = null)
+    {
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, tip ?? name);
+    }
+
+    /// <summary>Everything on the screen again, in the other language. The connection is not touched.</summary>
+    private void OnLanguageChanged()
+    {
+        ApplyStrings();
+        if (_mode == InputMode.Code)
+        {
+            PopulateFoundList();
+            EvaluateCode(mayConnect: false);
+        }
+        Render();
+        if (_statsTimer is not null) ShowStats();
+        if (_page is { } page)
+        {
+            RebuildPage(page);
+            // The box the language was chosen in is another one now, and the focus went with the old one.
+            PageHost.UpdateLayout();
+            PageHost.Children.OfType<StackPanel>().SelectMany(option => option.Children).OfType<ComboBox>()
+                .FirstOrDefault()?.Focus(FocusState.Programmatic);
+        }
     }
 
     /// <summary>
@@ -183,40 +188,19 @@ public sealed partial class MainWindow : Window
         if (Application.Current.Resources.TryGetValue(key, out var app) &&
             app is Microsoft.UI.Xaml.Media.Brush b2) return b2;
 
-        // No per-key colour table here any more.
-        //
-        // There used to be one, and it was a third copy of the palette: the
-        // accent existed as #45D6B8 in shared/design-tokens.json, #4ADFBF in
-        // Styles/Tokens.xaml, and (0xFF,0x4A,0xDF,0xBF) again in this switch.
-        // Every one of those five keys is defined in Tokens.xaml, so the table
-        // could only ever be reached by an app whose resources failed to merge —
-        // and in that app it made a broken theme render as a correct one, which
-        // is how a drifted value survives being looked at.
-        //
-        // A missing token now degrades to something visible and plainly
-        // unstyled, except for the one key that is a window background: a
-        // translucent fallback there would leave the desktop showing through.
+        // A missing token degrades to something visible and plainly unstyled. A
+        // table of colours here once made a broken theme render as a correct one.
         LocalLog.Add($"Theme resource missing: {key}");
-        return new Microsoft.UI.Xaml.Media.SolidColorBrush(
-            key == "WindowSolidBrush"
-                ? Windows.UI.Color.FromArgb(0xFF, 0x12, 0x16, 0x1D)
-                : Windows.UI.Color.FromArgb(0x5C, 0xFF, 0xFF, 0xFF));
+        return new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x5C, 0xFF, 0xFF, 0xFF));
     }
 
     private void Render()
     {
-        // A local input error (bad scan/code, camera) is a first-class Render
-        // state, so a later Render (e.g. from a theme change) can't erase it.
-        if (_localError is not null)
-        {
-            ShowOnly(ErrorPanel);
-            ApplyError(_localError);
-            SetStatusChip("DangerBrush", Strings.Get("StatusError"));
-            return;
-        }
-
         var state = _controller.StateName;
         var reconnecting = _controller.Reconnecting && state == "Connected";
+        // A local input error (bad scan/code, camera) is a first-class Render
+        // state, so a later Render can't erase it.
+        var error = _localError ?? (state == "Error" ? _controller.ErrorCode ?? string.Empty : null);
 
         // Float only while it is behaving like a popover. Once connected it
         // stays put instead of auto-hiding, and a small always-on-top panel
@@ -229,16 +213,18 @@ public sealed partial class MainWindow : Window
         }
 
         ShowOnly(
-            state == "Idle" && _mode == InputMode.Scanning ? ScanPanel
-            : state == "Idle" && _mode == InputMode.Code ? CodePanel
-            // Asking the phone happens before the controller has any state
-            // of its own, so this is the one busy screen the window owns.
-            : state == "Idle" && _mode == InputMode.Pairing ? BusyPanel
-            : state == "Idle" ? IdlePanel
-            : state is "Preparing" or "Advertising" ? BusyPanel
+            error is not null ? ErrorPanel
             : state == "Connected" ? ConnectedPanel
-            : state == "Error" ? ErrorPanel
-            : IdlePanel);
+            : state is "Preparing" or "Advertising" ? BusyPanel
+            : _mode switch
+            {
+                InputMode.Scanning => ScanPanel,
+                InputMode.Code => CodePanel,
+                // Asking the phone happens before the controller has any state
+                // of its own, so this is the one busy screen the window owns.
+                InputMode.Pairing => BusyPanel,
+                _ => IdlePanel,
+            });
 
         // Refresh the phones on the idle screen whenever it is the screen being
         // shown, so it is never a stale list from the last time it was open.
@@ -246,132 +232,101 @@ public sealed partial class MainWindow : Window
 
         if (state == "Connected") StartStats(); else StopStats();
 
-        SetStatusChip(
-            reconnecting ? "WarningBrush"
+        var word = Strings.Get(
+            error is not null ? "StatusError"
+            : reconnecting ? "Reconnecting"
+            : _mode == InputMode.Pairing || _controller.TryingCable ? "StatusConnecting"
             : state switch
             {
-                "Connected" => "AccentBrush",
-                "Error" => "DangerBrush",
-                "Preparing" or "Advertising" => "LabelSecondary",
-                _ => "LabelQuaternary",
-            },
-            reconnecting ? Strings.Get("Reconnecting")
-            : state switch
-            {
-                "Connected" => Strings.Get("StatusConnected"),
-                "Preparing" or "Advertising" => Strings.Get("StatusConnecting"),
-                // The dot was red and the word said "Not connected" (P-05).
-                "Error" => Strings.Get("StatusError"),
-                _ => Strings.Get("StatusIdle"),
+                "Connected" => "StatusConnected",
+                "Preparing" or "Advertising" => "StatusConnecting",
+                _ => "StatusIdle",
             });
+        if (StatusChipText.Text != word)
+        {
+            StatusChipText.Text = word;
+            Announce(StatusChipText);
+        }
 
-        if (state == "Connected" && _controller.Payload is { } payload)
-        {
-            ConnectedText.Text = string.Format(Strings.Get("ConnectedVia"), payload.Name ?? payload.Host);
-            // The address line says how, when the phone told us: a person who
-            // plugged a cable in should be able to see that it is the one being
-            // used, rather than inferring it from the speed.
-            var link = payload.Transport switch
-            {
-                QrPayload.TransportAdb => "LinkAdb",
-                QrPayload.TransportWifiDirect => "LinkWifiDirect",
-                _ => _discovery.LinkStringKeyFor(payload.Host),
-            };
-            ConnectedDetailText.Text = payload.Transport == QrPayload.TransportAdb
-                ? Strings.Get("LinkAdb") // its address is this PC's own
-                : link is null
-                ? $"{payload.Host}:{payload.Port}"
-                : $"{payload.Host}:{payload.Port} · {Strings.Get(link)}";
-            var features = new List<string>();
-            if (!string.IsNullOrWhiteSpace(payload.Wg?.ClientIpv6) &&
-                ClientPreferences.LoadOrDefault().EnableIpv6Tunnel)
-            {
-                features.Add(Strings.Get("FeatureIpv6"));
-            }
-            if (!string.IsNullOrWhiteSpace(payload.Wg?.DohUrl))
-            {
-                features.Add(Strings.Get("FeatureDoh"));
-            }
-            if (features.Count > 0)
-            {
-                ConnectedFeaturesText.Text = string.Join(" · ", features);
-                ConnectedFeaturesText.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                ConnectedFeaturesText.Text = string.Empty;
-                ConnectedFeaturesText.Visibility = Visibility.Collapsed;
-            }
-            ReconnectingText.Text = Strings.Get("Reconnecting");
-            ReconnectingBanner.Visibility = Show(reconnecting);
-            ConnectedDot.Fill = ThemeBrush(reconnecting ? "WarningBrush" : "AccentBrush");
-            // The halo breathes only while the link is healthy; during a
-            // reconnect it holds still, so "working on it" and "working" are
-            // not signalled by the same movement. Started once on entry rather
-            // than on every Render: restarting a looping animation snaps it back
-            // to its first keyframe, which reads as a stutter every time an
-            // unrelated state notification arrives.
-            SetPulsing(!reconnecting);
-        }
-        if (_controller.TryingCable)
-        {
-            BusyText.Text = Strings.Get("BusyCable");
-            BusyDetailText.Text = Strings.Get("BusyCableAgain");
-        }
-        else if (state == "Preparing")
-        {
-            BusyText.Text = Strings.Get("BusyConnecting");
-            BusyDetailText.Text = Strings.Get("BusyDetail");
-        }
-        if (state == "Error") ApplyError(_controller.ErrorCode ?? string.Empty);
+        if (state == "Connected" && _controller.Payload is { } payload) ShowConnection(payload, reconnecting);
+        if (_controller.TryingCable) _busy = ("BusyCable", "BusyCableAgain");
+        else if (state == "Preparing") _busy = ("BusyConnecting", "BusyDetail");
+        BusyText.Text = Strings.Get(_busy.Title);
+        // The name the phone is shown, so the two screens can be checked
+        // against each other (P-15). PairingClient sends this same name.
+        BusyDetailText.Text = Strings.Format(_busy.Detail, Environment.MachineName);
+        if (error is not null) ApplyError(error);
 
-        AdvancedAddressValue.Text = _controller.Payload is { } p ? $"{p.Host}:{p.Port}" : "—";
+        ShowSpan();
+        // The camera takes the Span's place: there is no room for both.
+        Stage.Visibility = Show(!ReferenceEquals(_visiblePanel, ScanPanel));
+        Footer.Visibility = Show(_page is null && ReferenceEquals(_visiblePanel, ConnectedPanel));
+        RefreshPage();
+        ResizeToContent();
     }
 
+    /// <summary>Both copies of the Span, from what is really so.</summary>
+    private void ShowSpan()
+    {
+        var state = _controller.StateName;
+        var span = SpanState.Of(
+            state,
+            _localError ?? (state == "Error" ? _controller.ErrorCode ?? string.Empty : null),
+            _controller.Reconnecting,
+            _mode == InputMode.Pairing || _controller.TryingCable,
+            _discovery.Devices.Where(d => d.CanPairByCode).Select(d => d.RepliesBlocked).ToList());
+        BigSpan.Show(span);
+        SmallSpan.Show(span);
+    }
+
+    private void ShowConnection(QrPayload payload, bool reconnecting)
+    {
+        ConnectedText.Text = reconnecting
+            ? Strings.Get("Reconnecting")
+            : string.Format(Strings.Get("ConnectedVia"), OnOneLine(payload.Name ?? payload.Host));
+
+        var features = new List<string>();
+        // How, when the phone told us: a person who plugged a cable in should
+        // be able to see that it is the one being used, rather than inferring
+        // it from the speed.
+        var link = payload.Transport switch
+        {
+            QrPayload.TransportAdb => "LinkAdb",
+            QrPayload.TransportWifiDirect => "LinkWifiDirect",
+            _ => _discovery.LinkStringKeyFor(payload.Host),
+        };
+        if (link is not null) features.Add(Strings.Get(link));
+        // The phone's own ports are others, so this one says who carries the tunnel.
+        if (payload.Transport != QrPayload.TransportAdb && payload.Port == HelperTunnelPort)
+        {
+            features.Add(Strings.Get("FeatureHelper"));
+        }
+        if (!string.IsNullOrWhiteSpace(payload.Wg?.ClientIpv6) &&
+            ClientPreferences.LoadOrDefault().EnableIpv6Tunnel)
+        {
+            features.Add(Strings.Get("FeatureIpv6"));
+        }
+        if (!string.IsNullOrWhiteSpace(payload.Wg?.DohUrl)) features.Add(Strings.Get("FeatureDoh"));
+        ConnectedFeaturesText.Text = string.Join(" · ", features);
+        ConnectedFeaturesText.Visibility = Show(features.Count > 0);
+    }
+
+    /// <summary>A short name such as "Pixel 8" goes to the next line whole.</summary>
+    private static string OnOneLine(string name) => name.Length <= 12 ? name.Replace(' ', '\u00A0') : name;
+
     /// <summary>
-    /// Swaps the visible panel, animating the change. The outgoing panel fades
-    /// before the incoming one rises, so the two never overlap into a smear —
-    /// and when the target is already showing, nothing animates at all, which
-    /// is what stops a routine Render (a theme change, a log line) from
-    /// re-playing the entrance under the user.
+    /// Swaps the visible panel, at once: the Span above it draws the change, and nothing moves on
+    /// opening a screen. No fade also means that no two screens can overlap (#188).
     /// </summary>
     private void ShowOnly(FrameworkElement panel)
     {
         if (ReferenceEquals(_visiblePanel, panel)) return;
-
-        var outgoing = _visiblePanel;
+        // So that the same error, back after another try, is announced again.
+        if (ReferenceEquals(_visiblePanel, ErrorPanel)) ErrorTitle.Text = string.Empty;
         _visiblePanel = panel;
-
-        foreach (var other in AllPanels)
-        {
-            if (!ReferenceEquals(other, panel) && !ReferenceEquals(other, outgoing))
-            {
-                other.Visibility = Visibility.Collapsed;
-            }
-        }
-
-        if (!ReferenceEquals(panel, ConnectedPanel)) SetPulsing(false);
-
-        // Measure *after* the swap, not alongside it: the outgoing panel is
-        // still laid out during its fade, so resizing now would size the window
-        // to the screen the user is leaving.
-        if (outgoing is not null)
-        {
-            Motion.ExitPanel(outgoing, () =>
-            {
-                // Another change can come during this fade, and its own fade can end
-                // first. What is wanted now is what gets shown, and only once: two
-                // screens were drawn on top of each other here (#188).
-                if (_visiblePanel!.Visibility == Visibility.Visible) return;
-                Motion.EnterPanel(_visiblePanel);
-                ResizeToContent();
-            });
-        }
-        else
-        {
-            Motion.EnterPanel(panel);
-            ResizeToContent();
-        }
+        foreach (var other in AllPanels) other.Visibility = Show(ReferenceEquals(other, panel));
+        LayOut();
+        if (_page is null) Scroller.ChangeView(null, 0, null, disableAnimation: true);
     }
 
     private FrameworkElement[] AllPanels => new FrameworkElement[]
@@ -386,14 +341,18 @@ public sealed partial class MainWindow : Window
     {
         var (title, body, primary) = ErrorWords.For(code);
         _errorAction = primary;
+        _errorSecond = _controller.LockdownLeft && primary != "EnterCode" ? "EnterCode" : ErrorWords.Second(code);
+        var before = (ErrorTitle.Text, ErrorText.Text);
         ErrorTitle.Text = Strings.Get(title);
         ErrorText.Text = (_localError is not null ? _cableError : _controller.CableError) is { } cable
             ? $"{Strings.Get(body)}\n\n{Strings.Format("CableTriedToo", Strings.Get(ErrorWords.For(cable).Body))}"
             : Strings.Get(body);
         ErrorPrimaryButton.Content = primary is null ? string.Empty : Strings.Get(primary);
         ErrorPrimaryButton.Visibility = Show(primary is not null);
-        ErrorDismissButton.Content = Strings.Get("Dismiss");
-        Announce(ErrorTitle);
+        ErrorSecondButton.Content = _errorSecond is null ? string.Empty : Strings.Get(_errorSecond);
+        ErrorSecondButton.Visibility = Show(_errorSecond is not null);
+        LayOut();
+        if (before != (ErrorTitle.Text, ErrorText.Text)) Announce(ErrorTitle);
     }
 
     /// <summary>
@@ -412,21 +371,6 @@ public sealed partial class MainWindow : Window
         {
             // Accessibility plumbing must never be why the window fails.
         }
-    }
-
-    private void SetPulsing(bool on)
-    {
-        if (on == _pulsing) return;
-        _pulsing = on;
-        if (on) Motion.StartPulse(ConnectedHalo, 0.5); else Motion.StopPulse(ConnectedHalo);
-    }
-
-    private void SetStatusChip(string brushKey, string label)
-    {
-        StatusDot.Fill = ThemeBrush(brushKey);
-        if (StatusChipText.Text == label) return;
-        StatusChipText.Text = label;
-        Announce(StatusChipText);
     }
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -449,23 +393,32 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>The recovery the error itself suggests, so there is always a way forward.</summary>
-    private async void OnErrorPrimaryClick(object sender, RoutedEventArgs e)
+    private void OnErrorPrimaryClick(object sender, RoutedEventArgs e) => ActOnError(_errorAction);
+
+    private void OnErrorSecondClick(object sender, RoutedEventArgs e) => ActOnError(_errorSecond);
+
+    private async void ActOnError(string? action)
     {
-        var action = _errorAction;
+        if (action is "ErrVpnHelp" or "ErrVpnHelpKnown")
+        {
+            // The error stays behind the page, so Back returns to it.
+            OpenPage(Page.Vpn);
+            return;
+        }
         _localError = null;
         switch (action)
         {
             case "ScanQr":
                 _controller.DismissError();
-                OnScanClick(sender, e);
+                OnScanClick(this, new RoutedEventArgs());
                 break;
             case "EnterCode":
             case "EnterCodeInstead":
                 _controller.DismissError();
-                OnEnterCodeClick(sender, e);
+                OnEnterCodeClick(this, new RoutedEventArgs());
                 break;
             case "Disconnect":
-                await _controller.DisconnectAsync();
+                await DisconnectFromErrorAsync();
                 break;
             default:
                 _controller.DismissError();
@@ -484,6 +437,7 @@ public sealed partial class MainWindow : Window
         _localError = null;
         AbandonAttempt();
         StopScanning();
+        SayIfStillLocked();
     }
 
     /// <summary>
@@ -514,12 +468,27 @@ public sealed partial class MainWindow : Window
         if ((_localError is null && _controller.ErrorCode == "ERR_ROLLBACK_INCOMPLETE") || _controller.LockdownLeft)
         {
             _localError = null;
-            await _controller.DisconnectAsync();
+            await DisconnectFromErrorAsync();
             return;
         }
         _localError = null;
         _controller.DismissError();
         Render();
+    }
+
+    /// <summary>An error of the window's own has no session behind it, so no state change redraws it.</summary>
+    private async Task DisconnectFromErrorAsync()
+    {
+        await _controller.DisconnectAsync();
+        if (!SayIfStillLocked()) Render();
+    }
+
+    /// <summary>The idle screen does not say why this PC has no internet, so it is not shown instead.</summary>
+    private bool SayIfStillLocked()
+    {
+        if (_controller.StateName != "Idle" || !_controller.LockdownLeft) return false;
+        ShowLocalError("ERR_WG_LOCKDOWN_LEFT");
+        return true;
     }
 
     private void ShowLocalError(string code, string? cableError = null)

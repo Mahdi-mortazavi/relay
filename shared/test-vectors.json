@@ -875,5 +875,58 @@
         }
       }
     ]
+  },
+  "ownHelper": {
+    "$comment": "pairing-beacon.md, Relay's own helper. Android serves these, Windows sends them.",
+    "certificateSha256": "d551778e2287ca4f0a4c0aa1b74aec9443669c05f015bb4c5535f952a7e19f3c",
+    "starterPort": 47656,
+    "commands": {
+      "path": "pm path io.relay.app",
+      "owner": "dumpsys package io.relay.app",
+      "ask": "content call --uri content://io.relay.app.helper --method ask --arg LAPTOP-7 --extra host:s:192.168.1.14",
+      "askWithoutHost": "content call --uri content://io.relay.app.helper --method ask --arg LAPTOP-7",
+      "start": "CLASSPATH=/data/app/~~Zx1-_a==/io.relay.app-Qk2==/base.apk app_process /system/bin io.relay.app.net.lan.HelperMain start",
+      "await": "content call --uri content://io.relay.app.helper --method await"
+    },
+    "answers": [
+      {
+        "line": "Result: Bundle[{answer=running 192.168.1.14 51822}]",
+        "answer": "running",
+        "host": "192.168.1.14",
+        "port": 51822
+      },
+      {
+        "line": "Result: Bundle[{answer=start}]",
+        "answer": "start"
+      },
+      {
+        "line": "Result: Bundle[{answer=denied}]",
+        "answer": "denied"
+      },
+      {
+        "line": "Result: Bundle[{answer=no}]",
+        "answer": "no"
+      },
+      {
+        "line": "Result: Bundle[{answer=running}]",
+        "answer": "no"
+      },
+      {
+        "line": "Result: Bundle[{answer=running 192.168.1.999 51822}]",
+        "answer": "no"
+      },
+      {
+        "line": "Result: Bundle[{answer=running 8.8.8.8 51822}]",
+        "answer": "no"
+      },
+      {
+        "line": "Error while accessing provider:io.relay.app.helper",
+        "answer": "no"
+      },
+      {
+        "line": "",
+        "answer": "no"
+      }
+    ]
   }
 }

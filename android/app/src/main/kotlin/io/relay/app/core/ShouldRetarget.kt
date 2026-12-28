@@ -8,7 +8,7 @@ package io.relay.app.core
  * on USB tethering *while already sharing*, and when they do, the phone gains an
  * address that outranks the one in the QR. The beacon copes on its own — it
  * rebuilds its links every tick and announces each one — but the QR and the
- * address shown in Advanced are fixed at the moment the payload was issued, so
+ * address shown in Settings are fixed at the moment the payload was issued, so
  * a laptop that scans the QR over the new cable is handed the Wi-Fi address and
  * has no route to it.
  *

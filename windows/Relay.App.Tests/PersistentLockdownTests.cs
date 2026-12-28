@@ -96,6 +96,28 @@ public sealed class PersistentLockdownTests : IDisposable
         Assert.False(lockdown.Armed);
     }
 
+    /// <summary>With Windows' filter service off the client cannot look, and the filters come back with it.</summary>
+    [Fact]
+    public void AConnectionThatCouldNotLookForTheFiltersForgetsNothing()
+    {
+        var lockdown = LeftByACrash();
+        Assert.True(lockdown.Connect(false, _ => new(WgTunnelSession.Result.Success, true)).Ok);
+        Assert.True(lockdown.Armed);
+    }
+
+    /// <summary>
+    /// The same with nothing left from before: no filter went in, so there is none to
+    /// remember, and a disconnect must not call this PC blocked.
+    /// </summary>
+    [Fact]
+    public void AKillSwitchThatNeverWentInIsNotRemembered()
+    {
+        var lockdown = new PersistentLockdown(_marker, () => false);
+        Assert.True(lockdown.Connect(true, _ => new(WgTunnelSession.Result.Success, true)).Ok);
+        Assert.False(lockdown.Armed);
+        Assert.True(lockdown.Disconnect(() => new(WgTunnelSession.Result.Success, true)).Ok);
+    }
+
     [Fact]
     public void AMarkerThatCannotBeWrittenMeansNothingPersists()
     {

@@ -108,6 +108,27 @@ else
 fi
 echo "::endgroup::"
 
+echo "::group::Relay's own helper, in the minified build"
+# The PC starts it by name (ADR-0017). Nobody allowed it here, so a build in which every
+# part still works has the starter run the helper, the helper ask Relay, and both end.
+STARTER="pgrep -f '[r]elay-helper-starter'"
+APK_PATH="$(adb shell pm path "$PKG" | tr -d '\r' | sed 's/^package://')"
+adb exec-out "CLASSPATH=${APK_PATH} app_process /system/bin io.relay.app.net.lan.HelperMain start" || true
+sleep 2
+if [ -n "$(adb shell "$STARTER" || true)" ]; then
+  pass "helper.starter-waits"
+  adb shell "nc 127.0.0.1 47656 </dev/null >/dev/null" || true
+  for _ in $(seq 1 15); do [ -z "$(adb shell "$STARTER" || true)" ] && break; sleep 1; done
+  if [ -z "$(adb shell "$STARTER" || true)" ]; then
+    pass "helper.refused-ends"
+  else
+    fail "helper.refused-ends" "the starter did not hear from Relay"
+  fi
+else
+  fail "helper.starter-waits" "$(adb logcat -d -s RelayLanHelper AndroidRuntime | tail -5 | tr '\n' ' ')"
+fi
+echo "::endgroup::"
+
 echo "::group::Start sharing through the real UI"
 # Find the button by its label rather than by coordinates, so a layout change
 # moves the tap instead of silently missing it.

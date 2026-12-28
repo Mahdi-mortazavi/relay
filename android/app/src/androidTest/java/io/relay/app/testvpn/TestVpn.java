@@ -66,6 +66,9 @@ public final class TestVpn extends VpnService {
     /** A default route, and apps are allowed to bind around it. */
     static final String BYPASS = "bypass";
 
+    /** An IPv4 default route, and IPv6 left to go around: a WireGuard profile with only 0.0.0.0/0. */
+    static final String OPEN_IPV6 = "open-ipv6";
+
     /** Everything but the emulator's LAN, 10.0.0.0/8, spelled out as routes. */
     static final String WITHOUT_LAN = "without-lan";
     /** A default route with the LAN taken out of it, which needs Android 13. */
@@ -95,6 +98,8 @@ public final class TestVpn extends VpnService {
                 builder.addRoute("0.0.0.0", 0);
             }
             if (BYPASS.equals(shape)) builder.allowBypass();
+            // With an IPv6 address of its own the platform does not shut IPv6 off for it.
+            if (OPEN_IPV6.equals(shape)) builder.addAddress("fd00:6f::2", 64);
             if (EXCLUDE_LAN.equals(shape)) {
                 builder.excludeRoute(new IpPrefix(InetAddress.getByName("10.0.0.0"), 8));
             }

@@ -8,8 +8,6 @@ import (
 	"net"
 	"strconv"
 	"sync"
-	"sync/atomic"
-	"syscall"
 	"time"
 )
 
@@ -43,21 +41,11 @@ type upstream interface {
 }
 
 // direct is the original behaviour and stays the default: an ordinary Go socket
-// on the phone's default route, with optional socket TTL customization.
-type direct struct {
-	ttl *atomic.Int32
-}
+// on the phone's default route.
+type direct struct{}
 
-func (d direct) Dial(network, address string) (net.Conn, error) {
+func (direct) Dial(network, address string) (net.Conn, error) {
 	dialer := net.Dialer{Timeout: dialTimeout}
-	if d.ttl != nil {
-		if t := int(d.ttl.Load()); t > 0 {
-			dialer.Control = func(netw, addr string, c syscall.RawConn) error {
-				applySocketTTL(netw, addr, c, t)
-				return nil
-			}
-		}
-	}
 	conn, err := dialer.Dial(network, address)
 	if err == nil {
 		if tc, ok := conn.(*net.TCPConn); ok {

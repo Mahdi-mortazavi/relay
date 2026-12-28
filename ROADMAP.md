@@ -12,7 +12,7 @@ Requests move things up this list more often than you would think.
 
 ---
 
-## ✅ Shipping now — 2.0
+## ✅ Shipping now — 2.14
 
 | | What it means for you |
 |---|---|
@@ -22,6 +22,7 @@ Requests move things up this list more often than you would think.
 | **Live statistics** | Download and upload speed, totals, tunnel latency, connection duration — read from the adapter, so they cannot drift from reality. |
 | **Honest connection state** | "Connected" means a real handshake completed. If the phone stops answering, Relay says so. |
 | **Follows a moving phone** | When the phone's address changes, the tunnel is re-pointed instead of dying. |
+| **Past strict VPNs** | Relay's own helper lets the PC in when the phone's VPN keeps it out, without Shizuku and, from Android 11, without a cable. |
 | **English + Persian** | Every user-facing string, enforced by tests. |
 
 ---
@@ -47,18 +48,14 @@ own, you cannot have it.
 traffic, and the UI has to make "which apps" a question a person can answer
 without reading documentation. Tracked in [`docs/backlog.md`](docs/backlog.md).
 
-### Sharing a phone that is itself on a VPN
+### Strict VPNs, on every phone
 
-**Why it matters:** this is the most-reported limitation, and it is a real
-conflict rather than an oversight. Android routes by UID, and a full-tunnel VPN
-claims Relay's UID, so the tunnel's own traffic gets swallowed by the VPN.
+**What exists:** Relay's helper, started on the phone (ADR-0018) or over a cable (ADR-0017), Shizuku (ADR-0013),
+the cable itself (ADR-0014), and the VPN app's own local proxy (ADR-0010, ADR-0011).
 
-**What exists:** the PC's traffic can leave through the VPN app's own local proxy
-(ADR-0010, ADR-0011), and a PC the VPN blocks can come in over a USB cable
-(ADR-0014) or through a Shizuku helper (ADR-0013).
-
-**What has to happen:** the cable and the helper have to be proved on real phones
-with real VPN apps. See [`docs/vpn-compat.md`](docs/vpn-compat.md).
+**What has to happen:** one tester has confirmed the phone-started helper and Shizuku on a Galaxy A73. More phones and
+VPN apps have to be tried, and keeping the helper after the cable is pulled (ADR-0020) has to be seen on a real
+phone. See [`docs/vpn-compat.md`](docs/vpn-compat.md).
 
 ---
 
@@ -94,7 +91,6 @@ argument that beats the reasoning that produced it.
 | **Telemetry or analytics** | Same rule. I would rather read your issue than your data. |
 | **A system-wide proxy mode** | This was Fast Mode, and it is removed. It carried TCP only, and a stranded proxy breaks every application on the machine. [ADR-0009](docs/adr/0009-full-mode-only-and-code-pairing.md). |
 | **Requiring root on the phone** | A tool most people cannot run is not a tool. |
-| **Multiple PCs on one sharing session** | The endpoint is configured with a single peer. Supporting several is possible but changes the security model, so it needs a real reason. |
 
 ---
 
@@ -116,7 +112,7 @@ In roughly this order:
 
 # نقشه‌ی راه
 
-این‌جا نوشته‌ام که ریلی بعداً چه کار می‌کند، و مهم‌تر از آن **چرا**، و چه چیزی باید
+این‌جا نوشته‌ام که رله بعداً چه کار می‌کند، و مهم‌تر از آن **چرا**، و چه چیزی باید
 اول درست شود. هیچ‌کدام از این‌ها قولِ تاریخ‌دار نیست. این یک اعلام عمومی از
 اولویت‌هاست تا بتوانی بفهمی چیزی که لازم داری در راه است، ممکن است، یا عمداً کنار
 گذاشته شده.
@@ -124,7 +120,7 @@ In roughly this order:
 اگر چیزی که می‌خواهی این‌جا نیست، [یک issue باز کن](https://github.com/Mahdi-mortazavi/relay/issues/new/choose).
 درخواست‌ها بیشتر از چیزی که فکر کنی جایگاه چیزها را در این فهرست بالا می‌برند.
 
-## ✅ همین حالا منتشر شده — نسخه‌ی ۲.۰
+## ✅ همین حالا منتشر شده — نسخه‌ی ۲.۱۴
 
 - **تونل WireGuard با TCP و UDP** — همه‌ی برنامه‌های کامپیوتر از گوشی رد می‌شوند، نه فقط مرورگر.
 - **جفت‌شدن با QR یا دو رقم** — لپ‌تاپ بدون دوربین هم وصل می‌شود؛ معمولاً یک کلیک کافی است.
@@ -132,19 +128,19 @@ In roughly this order:
 - **آمار زنده** — سرعت، مجموع مصرف، پینگ تونل و مدت اتصال.
 - **وضعیت صادقانه** — «متصل» یعنی هند‌شیک واقعی انجام شده.
 - **دنبال کردن گوشی** — با تغییر آدرس گوشی، تونل منتقل می‌شود.
+- **رد شدن از VPN سخت‌گیر** — دستیار خود رله، بدون Shizuku و از اندروید ۱۱ به بعد بدون کابل.
 - **فارسی و انگلیسی** — هر متنی که کاربر می‌بیند، با تست تضمین شده.
 
 ## 🔨 بعدی
 
-**نصب‌کننده‌ی امضاشده‌ی ویندوز** — هشدار ترسناک ویندوز بزرگ‌ترین مانع بین ریلی و
+**نصب‌کننده‌ی امضاشده‌ی ویندوز** — هشدار ترسناک ویندوز بزرگ‌ترین مانع بین رله و
 کسی است که تا حالا اسمش را نشنیده. این مسئله‌ی هزینه و کاغذبازی است، نه فنی.
 
-**Split tunnel** — الان تونل همه‌یاهیچ است. اگر بخواهی فقط مرورگرت از گوشی رد شود،
+**Split tunnel** — نشانی‌ها را می‌شود از تونل بیرون گذاشت، برنامه‌ها را نه. اگر بخواهی فقط مرورگرت از گوشی رد شود،
 نمی‌شود.
 
-**اشتراک گوشی‌ای که خودش روی VPN است** — پرگزارش‌ترین محدودیت. اندروید بر اساس UID
-مسیریابی می‌کند و VPN تمام‌تونل، UID ریلی را هم می‌گیرد. ریلی **امروز این را
-تشخیص می‌دهد و به تو می‌گوید**، ولی تشخیص با حل کردن فرق دارد.
+**VPN سخت‌گیر روی همه‌ی گوشی‌ها** — دستیار رله و Shizuku را یک نفر روی Galaxy A73 تأیید کرده. باید روی
+گوشی‌ها و VPNهای بیشتری امتحان شود، و ماندن دستیار بعد از جداکردن کابل هنوز روی گوشی واقعی دیده نشده.
 
 ## 💭 خواسته شده، ولی زمان‌بندی ندارد
 
@@ -154,7 +150,7 @@ In roughly this order:
 
 **کلاینت مک** — مثل لینوکس، به‌علاوه‌ی هزینه‌ی امضا و notarization اپل.
 
-**IPv6** — سخت نیست، ولی هنوز اولویت نگرفته و برای اثباتش سخت‌افزار واقعی لازم است.
+**IPv6** — وقتی اتصال گوشی IPv6 داشته باشد از تونل رد می‌شود؛ برای اثباتش سخت‌افزار واقعی لازم است.
 
 ## 🚫 عمداً کنار گذاشته شده
 
@@ -162,6 +158,5 @@ In roughly this order:
 - **تله‌متری و آنالیتیکس** — ترجیح می‌دهم issue تو را بخوانم، نه داده‌ات را.
 - **حالت پروکسی سراسری** — همان Fast Mode بود و حذف شد؛ فقط TCP را عبور می‌داد و یک پروکسی رهاشده کل سیستم را خراب می‌کند.
 - **نیاز به روت** — ابزاری که اکثر مردم نتوانند اجرایش کنند، ابزار نیست.
-- **چند کامپیوتر روی یک نشست** — مدل امنیتی را عوض می‌کند و به دلیل واقعی نیاز دارد.
 
 </div>

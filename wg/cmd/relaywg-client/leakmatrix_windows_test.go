@@ -146,7 +146,14 @@ func TestLeakProtectionExclusionAllowsCIDRButStillBlocksDNS(t *testing.T) {
 	// A remote host: this machine's own addresses are loopback to WFP and pass
 	// whatever the exclusion says, so they cannot tell the two cases apart.
 	const excluded = "9.9.9.9"
-	if err := dialTCP(excluded + ":443"); err != nil {
+	err := dialTCP(excluded + ":443")
+	// The test before this one killed its client, and Windows takes a dead client's filters
+	// away a moment after it. Only a filter gives this error; one that stays still fails.
+	for end := time.Now().Add(10 * time.Second); errors.Is(err, windows.WSAEACCES) && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond)
+		err = dialTCP(excluded + ":443")
+	}
+	if err != nil {
 		t.Skipf("%s:443 unreachable at baseline: %v", excluded, err)
 	}
 	// Without these the DNS assertions below would pass on a dead network.
@@ -216,6 +223,33 @@ func TestTheLANStaysOpenOnlyWhenAskedAndNeverForDNS(t *testing.T) {
 	}
 }
 
+// A kill switch that a dead tunnel left stays until Relay connects again, and to do
+// that Relay has to ask the phone, on a network that the same kill switch closed.
+func TestRelayCanAskThePhoneThroughAClosedNetwork(t *testing.T) {
+	if os.Getenv("RELAYWG_CLIENT") == "" {
+		t.Skip("RELAYWG_CLIENT is not set; CI builds the client and points this at it")
+	}
+	phone := lanNeighbour(t)
+	self, err := os.Executable() // in the place of Relay.App.exe
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows knows a program by its long path, and the runner's temporary folder comes
+	// as C:\Users\RUNNER~1. This spells it out.
+	if self, err = filepath.EvalSymlinks(self); err != nil {
+		t.Fatal(err)
+	}
+	defer startProtectedTunnel(t, "RelayTestPair", "1.1.1.1", "-allow-discovery", "-discovery-app", self)()
+
+	// Nobody listens on either port, so what counts is who says no.
+	if err := dialTCP(phone + ":47655"); errors.Is(err, windows.WSAEACCES) {
+		t.Errorf("the filters stopped the pairing request of %s: %v", self, err)
+	}
+	if err := dialTCP(phone + ":47656"); !errors.Is(err, windows.WSAEACCES) {
+		t.Errorf("another port on the closed network: %v, want it refused by the filters", err)
+	}
+}
+
 // lanNeighbour puts another machine on a network of its own beside the tunnel, and
 // returns its address once it answers. It is an adapter with a userspace stack
 // behind it: this machine's own addresses are loopback to WFP, and the runner's
@@ -228,12 +262,16 @@ func lanNeighbour(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dll, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("RELAYWG_CLIENT")), "wintun.dll"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(filepath.Dir(self), "wintun.dll"), dll, 0o600); err != nil {
-		t.Fatal(err)
+	beside := filepath.Join(filepath.Dir(self), "wintun.dll")
+	// Once this program has loaded it, Windows does not let it be written again.
+	if _, err := os.Stat(beside); err != nil {
+		dll, err := os.ReadFile(filepath.Join(filepath.Dir(os.Getenv("RELAYWG_CLIENT")), "wintun.dll"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(beside, dll, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	adapter, err := tun.CreateTUN("RelayTestLan", mtu)
 	if err != nil {

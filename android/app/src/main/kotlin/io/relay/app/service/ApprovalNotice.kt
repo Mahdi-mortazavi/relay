@@ -33,39 +33,31 @@ import io.relay.app.net.ClientGate
  */
 object ApprovalNotice {
 
-    private const val CHANNEL_ID = "approval"
+    internal const val CHANNEL_ID = "approval"
     private const val NOTIFICATION_ID = 3
+    private const val HELPER_NOTIFICATION_ID = 4
 
     /** Shows the request, or does nothing if notifications are not granted. */
     fun show(context: Context, address: String, name: String? = null, id: Long) {
         runCatching {
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (!createChannel(context)) return
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                manager.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_ID,
-                        context.getString(R.string.approval_channel),
-                        NotificationManager.IMPORTANCE_HIGH,
-                    ),
-                )
-            }
-
-            val from = if (ClientGate.isLoopback(address)) context.getString(R.string.approve_from_cable) else address
+            val words = AppLanguage.words(context)
+            val from = if (ClientGate.isLoopback(address)) words.getString(R.string.approve_from_cable) else address
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_shortcut_start)
-                .setContentTitle(context.getString(R.string.approval_title))
+                .setContentTitle(words.getString(R.string.approval_title))
                 .setContentText(
                     // Names the computer when it gave a name, as the dialog does;
                     // both runs isolated so neither can reorder the sentence.
                     if (name != null) {
-                        context.getString(
+                        words.getString(
                             R.string.approve_body_named,
                             BidiFormatter.getInstance().unicodeWrap(name),
                             BidiFormatter.getInstance().unicodeWrap(from),
                         )
                     } else {
-                        context.getString(R.string.approval_body, from)
+                        words.getString(R.string.approval_body, from)
                     },
                 )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -76,18 +68,67 @@ object ApprovalNotice {
                 .setAutoCancel(false)
                 .addAction(
                     0,
-                    context.getString(R.string.approval_deny),
+                    words.getString(R.string.approval_deny),
                     answer(context, SharingService.ACTION_DENY_CLIENT, address, id, 1),
                 )
                 .addAction(
                     0,
-                    context.getString(R.string.approval_allow),
+                    words.getString(R.string.approval_allow),
                     answer(context, SharingService.ACTION_ALLOW_CLIENT, address, id, 2),
                 )
                 .build()
 
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
         }
+    }
+
+    /** The same, for a PC that wants to start Relay's own helper over the cable (ADR-0017). */
+    fun showHelper(context: Context, pc: String?) {
+        runCatching {
+            if (!createChannel(context)) return
+            val words = AppLanguage.words(context)
+            val body = words.getString(
+                R.string.helper_ask_body,
+                pc?.let { BidiFormatter.getInstance().unicodeWrap(it) } ?: words.getString(R.string.helper_ask_a_pc),
+            )
+            val answer = { action: String, code: Int ->
+                PendingIntent.getService(
+                    context, code, Intent(context, SharingService::class.java).setAction(action),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
+            NotificationManagerCompat.from(context).notify(
+                HELPER_NOTIFICATION_ID,
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_shortcut_start)
+                    .setContentTitle(words.getString(R.string.helper_ask_title))
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setOngoing(true)
+                    .addAction(0, words.getString(R.string.approval_deny), answer(SharingService.ACTION_DENY_HELPER, 3))
+                    .addAction(0, words.getString(R.string.approval_allow), answer(SharingService.ACTION_ALLOW_HELPER, 4))
+                    .build(),
+            )
+        }
+    }
+
+    fun clearHelper(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancel(HELPER_NOTIFICATION_ID) }
+    }
+
+    internal fun createChannel(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    AppLanguage.words(context).getString(R.string.approval_channel),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ),
+            )
+        }
+        return true
     }
 
     /** Clears it once the question has been answered, however it was answered. */

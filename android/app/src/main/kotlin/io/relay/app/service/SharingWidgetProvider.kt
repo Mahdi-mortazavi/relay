@@ -60,29 +60,30 @@ class SharingWidgetProvider : AppWidgetProvider() {
         }
 
         private fun build(context: Context, state: ConnectionState): RemoteViews {
+            val words = AppLanguage.words(context)
             val views = RemoteViews(context.packageName, R.layout.widget_sharing)
 
             // value = the thing worth reading at a glance; label = what it means
             val (value, label) = when (state) {
                 is ConnectionState.Idle ->
-                    "—" to context.getString(R.string.widget_tap_to_start)
+                    "—" to words.getString(R.string.widget_tap_to_start)
                 is ConnectionState.Preparing ->
-                    "…" to context.getString(R.string.tile_starting)
+                    "…" to words.getString(R.string.tile_starting)
                 is ConnectionState.Advertising ->
-                    (state.shortCode ?: "QR") to context.getString(R.string.tile_waiting)
+                    (state.shortCode ?: "QR") to words.getString(R.string.tile_waiting)
                 is ConnectionState.Connected ->
-                    (state.shortCode ?: "✓") to context.resources.getQuantityString(
+                    (state.shortCode ?: "✓") to words.resources.getQuantityString(
                         R.plurals.tile_connected, state.clientCount, state.clientCount,
                     )
                 is ConnectionState.Error ->
-                    "!" to context.getString(R.string.tile_error)
+                    "!" to words.getString(R.string.tile_error)
             }
 
             views.setTextViewText(R.id.widget_value, value)
             views.setTextViewText(R.id.widget_state, label)
             views.setContentDescription(
                 R.id.widget_root,
-                "${context.getString(R.string.app_name)} — $label",
+                "${words.getString(R.string.app_name)} — $label",
             )
 
             val intent = Intent(context, MainActivity::class.java).apply {

@@ -2,10 +2,11 @@ package io.relay.app.service
 
 import android.content.Context
 import io.relay.app.core.QrPayloadCodec
+import io.relay.app.net.lan.OwnHelper
 import java.net.URI
 
 /**
- * Small persisted preferences for Advanced & Power-User controls.
+ * What the person chose, kept on this phone. The screens are in ui/SettingsPages.kt.
  */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("relay", Context.MODE_PRIVATE)
@@ -15,12 +16,17 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_THEME, "system") ?: "system"
         set(value) = prefs.edit().putString(KEY_THEME, value).apply()
 
+    /** "" for the phone's own, or a language tag. Before Android 13 only: see [AppLanguage]. */
+    var language: String
+        get() = prefs.getString(KEY_LANGUAGE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LANGUAGE, value).apply()
+
     var onboarded: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDED, value).apply()
 
     var upstreamProxy: String
-        get() = prefs.getString(KEY_UPSTREAM, "")?.trim() ?: ""
+        get() = latinDigits(prefs.getString(KEY_UPSTREAM, "").orEmpty()).trim()
         set(value) = prefs.edit().putString(KEY_UPSTREAM, value.trim()).apply()
 
     var automaticRoute: Boolean
@@ -33,7 +39,7 @@ class Settings(context: Context) {
 
     /** Custom upstream DNS server IP for tunnel DNS forwarding (default "1.1.1.1"). */
     var customDns: String
-        get() = prefs.getString(KEY_CUSTOM_DNS, "1.1.1.1")?.trim()?.ifEmpty { "1.1.1.1" } ?: "1.1.1.1"
+        get() = latinDigits(prefs.getString(KEY_CUSTOM_DNS, DNS).orEmpty()).trim().ifEmpty { DNS }
         set(value) = prefs.edit().putString(KEY_CUSTOM_DNS, value.trim()).apply()
 
     /**
@@ -41,18 +47,13 @@ class Settings(context: Context) {
      * can hold half an address: handing that to the PC makes it refuse the pairing.
      * The screen says so under the field.
      */
-    val usableDns: String get() = customDns.takeIf { isValidDns(it) } ?: "1.1.1.1"
+    val usableDns: String get() = customDns.takeIf { isValidDns(it) } ?: DNS
     val usableDohUrl: String get() = dohUrl.takeIf { isValidDohUrl(it) }.orEmpty()
 
     /** Optional DNS-over-HTTPS resolver URL inside the tunnel (empty = disabled). */
     var dohUrl: String
         get() = prefs.getString(KEY_DOH_URL, "")?.trim() ?: ""
         set(value) = prefs.edit().putString(KEY_DOH_URL, value.trim()).apply()
-
-    /** Carrier tether-quota workaround: forces outbound socket TTL/HL to 65. */
-    var tetherTtl65: Boolean
-        get() = prefs.getBoolean(KEY_TETHER_TTL65, false)
-        set(value) = prefs.edit().putBoolean(KEY_TETHER_TTL65, value).apply()
 
     /** Opt-in unprivileged ICMP echo relay for traceroute/ping through the tunnel. */
     var icmpRelay: Boolean
@@ -94,17 +95,30 @@ class Settings(context: Context) {
         get() = prefs.getBoolean(KEY_LAN_HELPER, false)
         set(value) = prefs.edit().putBoolean(KEY_LAN_HELPER, value).apply()
 
+    /** What the person said to a PC starting Relay's own helper over the cable (ADR-0017). */
+    var ownHelper: OwnHelper.Consent
+        get() = OwnHelper.Consent.entries.find { it.name == prefs.getString(KEY_OWN_HELPER, null) }
+            ?: OwnHelper.Consent.UNASKED
+        set(value) = prefs.edit().putString(KEY_OWN_HELPER, value.name).apply()
+
+    /** Opt-in: leave Android's debugging port open, so that Relay can start its helper again by itself (ADR-0020). */
+    var keepHelper: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_HELPER, false)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_HELPER, value).apply()
+
     companion object {
+        private const val KEY_KEEP_HELPER = "keep_helper"
         private const val KEY_LAN_HELPER = "lan_helper"
+        private const val KEY_OWN_HELPER = "own_helper"
         private const val KEY_LAST_START = "last_start"
         private const val KEY_TRUSTED = "trusted_devices"
         private const val KEY_AUTOMATIC_ROUTE = "automatic_route"
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_LANGUAGE = "language"
         private const val KEY_ONBOARDED = "onboarded"
         private const val KEY_UPSTREAM = "upstream_proxy"
         private const val KEY_CUSTOM_DNS = "custom_dns"
         private const val KEY_DOH_URL = "doh_url"
-        private const val KEY_TETHER_TTL65 = "tether_ttl65"
         private const val KEY_ICMP_RELAY = "icmp_relay"
         private const val KEY_UP_LIMIT_KBPS = "up_limit_kbps"
         private const val KEY_DOWN_LIMIT_KBPS = "down_limit_kbps"
@@ -112,19 +126,32 @@ class Settings(context: Context) {
         private const val KEY_INBOUND_FORWARDS = "inbound_forwards"
         private const val KEY_ADB_BRIDGE = "adb_bridge_enabled"
 
+        /** The lookup server when none is chosen, and the ones a tap can choose. */
+        const val DNS = "1.1.1.1"
+        val KNOWN_DNS = listOf(DNS, "9.9.9.9", "8.8.8.8")
+
         const val DOH_CLOUDFLARE = "https://cloudflare-dns.com/dns-query"
         const val DOH_GOOGLE = "https://dns.google/dns-query"
         const val DOH_QUAD9 = "https://dns.quad9.net/dns-query"
 
+        /** Whether [url] was typed, rather than picked from the providers above. */
+        fun isOwnDoh(url: String): Boolean = url.isNotEmpty() && url !in listOf(DOH_CLOUDFLARE, DOH_GOOGLE, DOH_QUAD9)
+
+        /** A Persian keyboard has digits of its own, and neither Go nor a PC reads them. */
+        private fun latinDigits(text: String): String =
+            text.map { char -> Character.digit(char, 10).let { if (it < 0) char else '0' + it } }.joinToString("")
+
+        /** As strict as `newUpstream` in wg/upstream.go: what that refuses keeps sharing from starting. */
         fun isUsableProxy(value: String): Boolean {
-            val text = value.trim()
+            val text = latinDigits(value).trim()
             if (text.isEmpty()) return true
             val colon = text.lastIndexOf(':')
             if (colon < 0) return false
             val port = text.substring(colon + 1).toIntOrNull() ?: return false
             if (port !in 1..65535) return false
             val host = text.substring(0, colon)
-            return host.isEmpty() || host.isNotBlank()
+            if (host.any { it.isWhitespace() || it == '/' }) return false
+            return if (host.startsWith('[')) host.endsWith(']') else ':' !in host
         }
 
         fun isValidDohUrl(value: String): Boolean {
@@ -134,7 +161,7 @@ class Settings(context: Context) {
             return uri.scheme == "https" && !uri.host.isNullOrEmpty()
         }
 
-        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(value.trim())
+        fun isValidDns(value: String): Boolean = QrPayloadCodec.ipv4Regex.matches(latinDigits(value).trim())
 
         data class InboundForwardRule(
             val proto: String,

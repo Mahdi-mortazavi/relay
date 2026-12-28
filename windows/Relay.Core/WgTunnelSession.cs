@@ -151,10 +151,22 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public const string LeakProtectionFailedLine = "LEAK-PROTECTION-FAILED";
 
     /// <summary>
+    /// Printed by the client when Windows' filter service is off, so that it could not
+    /// look for an earlier kill switch. One that is stored there is back with the service.
+    /// </summary>
+    public const string LockdownUncheckedLine = "LOCKDOWN-UNCHECKED";
+
+    /// <summary>
     /// The helper's exit code when a kill switch may still be in Windows. Its
     /// other half is <c>exitFiltersLeft</c> in <c>wg/cmd/relaywg-client/main.go</c>.
     /// </summary>
     public const int FiltersLeftExitCode = 3;
+
+    /// <summary>
+    /// The helper's exit code when it failed or was cancelled, and removed what it had made.
+    /// Its other half is <c>exitCleanFailure</c> in <c>wg/cmd/relaywg-client/main.go</c>.
+    /// </summary>
+    public const int CleanFailureExitCode = 4;
 
     /// <summary>
     /// The kill switch (#165): the client keeps the tunnel, and with it the
@@ -168,6 +180,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 
     /// <summary>Printed by a holding client when the phone answers again. Must match the client.</summary>
     public const string PeerBackLine = "PEER-BACK";
+
+    /// <summary>Printed when the phone says that it has stopped sharing, just before the client ends.</summary>
+    public const string PeerStoppedLine = "PEER-STOPPED";
+
+    /// <summary>Printed when the phone's internet takes another way, and names have been forgotten for it.</summary>
+    public const string NetworkChangedLine = "NETWORK-CHANGED";
 
     /// <summary>Optional dual-stack IPv6 tunnel address (e.g. fd13:37::2/128).</summary>
     public const string Address6Argument = "-address6";
@@ -207,6 +225,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// <summary>True while a holding tunnel's phone is not answering.</summary>
     public bool PeerLost { get; private set; }
 
+    /// <summary>True when the last tunnel ended because the phone stopped sharing.</summary>
+    public bool PhoneStopped { get; private set; }
+
+    /// <summary>The phone's internet takes another way. Raised on a worker thread.</summary>
+    public event Action? NetworkChanged;
+
     /// <summary>True when the last connection came up without leak protection.</summary>
     public bool LeakProtectionUnavailable { get; private set; }
 
@@ -215,12 +239,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
 
     private IProcessHandle? _tunnel;
     private bool _persistKillSwitchActive;
+    private bool _lockdownUnchecked;
 
     public bool IsRunning => _tunnel is { HasExited: false };
 
     /// <summary>
     /// True when the last tunnel to stop was already dead, had to be killed or said
-    /// it failed to, so it never undid what outlives it. See <see cref="PersistentLockdown"/>.
+    /// it failed to, so it never undid what outlives it, or when a tunnel that came up
+    /// could not look for that. See <see cref="PersistentLockdown"/>.
     /// </summary>
     public bool HelperDied { get; private set; }
 
@@ -231,6 +257,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// everything it changes goes away with it (unless persistent kill switch is
     /// explicitly enabled in <paramref name="exclusions"/>), so a failure at any
     /// point needs no registry rollback.
+    ///
+    /// This waits for the phone, for up to twenty seconds. <paramref name="cancel"/>
+    /// ends the wait: the client hears its pipe close and takes everything down.
     /// </summary>
     public Result Connect(
         WgParams wg,
@@ -239,10 +268,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         bool holdOnLoss = false,
         LeakExclusions? exclusions = null,
         string? wgTcpBridgeEndpoint = null,
-        bool emitStats = false)
+        bool emitStats = false,
+        CancellationToken cancel = default)
     {
         if (IsRunning) return Result.Fail("ERR_WG_ALREADY_RUNNING");
         HelperDied = false;
+        PhoneStopped = false;
+        _lockdownUnchecked = false;
+        if (cancel.IsCancellationRequested) return Result.Fail("ERR_WG_START_FAILED"); // no prompt for nothing
 
         string config;
         try
@@ -275,6 +308,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             return Result.Fail("ERR_WG_START_FAILED", ex);
         }
 
+        using var hangUp = cancel.Register(tunnel.CloseInput);
         try
         {
             foreach (var line in config.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -289,7 +323,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             return Result.Fail("ERR_WG_START_FAILED");
         }
 
-        var failure = WaitForReady(tunnel, out var unprotected);
+        var failure = WaitForReady(tunnel, out var unprotected, cancel);
         if (failure is not null)
         {
             Stop(tunnel, persistKillSwitch);
@@ -301,6 +335,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         LeakProtectionUnavailable = unprotected;
         PeerLost = false;
         LatestTunnelStats = null;
+        // A disconnect cancels and then looks for a running tunnel. With this look after
+        // the tunnel is set, one of the two always sees the other.
+        Interlocked.MemoryBarrier();
+        if (cancel.IsCancellationRequested)
+        {
+            Disconnect();
+            return Result.Fail("ERR_WG_START_FAILED");
+        }
         if (holdOnLoss || emitStats) WatchOutput(tunnel);
         return Result.Success;
     }
@@ -336,6 +378,14 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                     {
                         PeerLost = false;
                         PeerLostChanged?.Invoke(false);
+                    }
+                    else if (trimmed == PeerStoppedLine)
+                    {
+                        PhoneStopped = true;
+                    }
+                    else if (trimmed == NetworkChangedLine)
+                    {
+                        NetworkChanged?.Invoke();
                     }
                     else if (TryParseStats(trimmed, out var snapshot))
                     {
@@ -431,7 +481,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         HelperDied = tunnel is null;
         if (tunnel is null) return Result.Success;
 
-        return Stop(tunnel, sendDisconnect) ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
+        var stopped = Stop(tunnel, sendDisconnect);
+        HelperDied |= _lockdownUnchecked;
+        return stopped ? Result.Success : Result.Fail("ERR_WG_STOP_FAILED");
     }
 
     /// <summary>
@@ -442,24 +494,23 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     {
         try
         {
-            HelperDied = tunnel.HasExited;
-            if (!HelperDied)
+            HelperDied = true; // until it says otherwise
+            var heard = true;
+            if (sendDisconnectCommand)
             {
-                if (sendDisconnectCommand)
-                {
-                    try { tunnel.WriteLine(DisconnectCommand); } catch { }
-                }
-                tunnel.CloseInput();
-                if (!tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
-                {
-                    HelperDied = true;
-                    tunnel.Kill();
-                    if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
-                }
-                else
-                {
-                    HelperDied = tunnel.ExitCode == FiltersLeftExitCode;
-                }
+                try { tunnel.WriteLine(DisconnectCommand); } catch { heard = false; }
+            }
+            tunnel.CloseInput();
+            if (tunnel.WaitForExit(TimeSpan.FromSeconds(10)))
+            {
+                // One that got as far as READY and never heard DISCONNECT leaves in good
+                // order, and leaves the persistent kill switch behind.
+                HelperDied = tunnel.ExitCode != CleanFailureExitCode && !(tunnel.ExitCode == 0 && heard);
+            }
+            else
+            {
+                tunnel.Kill();
+                if (!tunnel.WaitForExit(TimeSpan.FromSeconds(5))) return false;
             }
             return true;
         }
@@ -474,7 +525,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     }
 
     /// <summary>Null when the tunnel came up; otherwise the error code to surface.</summary>
-    private static string? WaitForReady(IProcessHandle tunnel, out bool unprotected)
+    private string? WaitForReady(IProcessHandle tunnel, out bool unprotected, CancellationToken cancel)
     {
         unprotected = false;
         var deadline = DateTimeOffset.UtcNow + ReadyTimeout;
@@ -482,7 +533,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
         {
             // Null means the child's stdout ended: it exited without ever being
             // ready, which is what a refused adapter looks like from here.
-            var line = tunnel.ReadLine();
+            string? line;
+            try { line = tunnel.ReadLine(); }
+            catch (Exception) when (cancel.IsCancellationRequested) { line = null; } // closed under the read
             if (line is null) return unprotected ? "ERR_WG_LEAK_PROTECTION" : "ERR_WG_START_FAILED";
             var trimmed = line.Trim();
             if (trimmed == LeakProtectionFailedLine)
@@ -490,7 +543,16 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
                 unprotected = true;
                 continue;
             }
-            if (trimmed == ReadyLine) return null;
+            if (trimmed == LockdownUncheckedLine)
+            {
+                _lockdownUnchecked = true;
+                continue;
+            }
+            if (trimmed == ReadyLine)
+            {
+                HelperDied = _lockdownUnchecked;
+                return null;
+            }
             if (trimmed == NoHandshakeLine) return "ERR_WG_NO_HANDSHAKE";
         }
         return "ERR_WG_START_FAILED";

@@ -13,6 +13,12 @@ interface WgForwarder {
 
     fun setUpstream(upstreamProxy: String): Boolean = false
 
+    /** This phone's own traffic takes another network now, such as a VPN that came up. */
+    fun networkChanged() = Unit
+
+    /** Tells the PCs that sharing is stopping, while there is still a way to reach them. */
+    fun sayGoodbye() = Unit
+
     fun lastHandshakeUnix(): Long
 
     fun bytesReceived(): Long
@@ -34,7 +40,7 @@ interface WgForwarder {
     // --- Live flow monitor ---
     fun activeFlowsJson(): String = "[]"
 
-    // --- Power-user DNS/DoH, quota/throttling, carrier TTL & ICMP ---
+    // --- Power-user DNS/DoH, quota/throttling & ICMP ---
     fun setTunnelDns(dnsServer: String, dohUrl: String): Boolean = false
 
     fun setTrafficLimits(upBytesPerSec: Long, downBytesPerSec: Long, quotaBytes: Long): Boolean = false
@@ -42,8 +48,6 @@ interface WgForwarder {
     fun quotaUsedBytes(): Long = 0L
 
     fun quotaExceeded(): Boolean = false
-
-    fun setTetherTtl(ttl: Int): Boolean = false
 
     fun enableIcmpRelay(enabled: Boolean): Boolean = false
 

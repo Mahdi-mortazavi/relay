@@ -95,24 +95,25 @@ class SharingTileService : TileService() {
 
     private fun render(state: ConnectionState) {
         val tile = qsTile ?: return
+        val words = AppLanguage.words(this)
 
         // The subtitle carries the pairing code when there is one, so the shade
         // answers "what do I type on the PC" without opening anything.
         val (tileState, label) = when (state) {
-            is ConnectionState.Idle -> Tile.STATE_INACTIVE to getString(R.string.tile_idle)
-            is ConnectionState.Preparing -> Tile.STATE_ACTIVE to getString(R.string.tile_starting)
+            is ConnectionState.Idle -> Tile.STATE_INACTIVE to words.getString(R.string.tile_idle)
+            is ConnectionState.Preparing -> Tile.STATE_ACTIVE to words.getString(R.string.tile_starting)
             is ConnectionState.Advertising ->
-                Tile.STATE_ACTIVE to (state.shortCode?.let { getString(R.string.tile_code, it) }
-                    ?: getString(R.string.tile_waiting))
+                Tile.STATE_ACTIVE to (state.shortCode?.let { words.getString(R.string.tile_code, it) }
+                    ?: words.getString(R.string.tile_waiting))
             is ConnectionState.Connected ->
-                Tile.STATE_ACTIVE to resources.getQuantityString(
+                Tile.STATE_ACTIVE to words.resources.getQuantityString(
                     R.plurals.tile_connected, state.clientCount, state.clientCount,
                 )
-            is ConnectionState.Error -> Tile.STATE_INACTIVE to getString(R.string.tile_error)
+            is ConnectionState.Error -> Tile.STATE_INACTIVE to words.getString(R.string.tile_error)
         }
 
         tile.state = tileState
-        tile.label = getString(R.string.app_name)
+        tile.label = words.getString(R.string.app_name)
         tile.icon = Icon.createWithResource(this, R.drawable.ic_shortcut_start)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = label
@@ -121,7 +122,7 @@ class SharingTileService : TileService() {
             // label itself or it is invisible.
             tile.label = label
         }
-        tile.contentDescription = "${getString(R.string.app_name)} — $label"
+        tile.contentDescription = "${words.getString(R.string.app_name)} — $label"
         tile.updateTile()
     }
 }

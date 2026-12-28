@@ -20,3 +20,7 @@ Short, immutable records of significant decisions. New decision → new numbered
 | [0014](0014-usb-cable-and-choosing-a-path.md) | A USB cable gets past a VPN, and Relay chooses the path by itself | Accepted |
 | [0015](0015-optional-doors.md) | DNS over HTTPS, port forwards and Wi-Fi Direct are doors a person opens | Accepted |
 | [0016](0016-kill-switch-across-crashes.md) | A kill switch may outlive Relay, when someone asks for that | Accepted |
+| [0017](0017-own-helper-over-the-cable.md) | Relay's own helper, started once over the USB cable | Accepted |
+| [0018](0018-own-helper-started-on-the-phone.md) | Relay's own helper, started on the phone itself through wireless debugging | Accepted |
+| [0019](0019-a-line-inside-the-tunnel.md) | The phone and the PC talk inside the tunnel | Accepted |
+| [0020](0020-keeping-the-helper.md) | Keeping the helper until the phone restarts | Accepted |

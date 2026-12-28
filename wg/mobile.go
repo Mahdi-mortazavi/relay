@@ -3,6 +3,8 @@ package relaywg
 import (
 	"errors"
 	"sync"
+
+	"github.com/Mahdi-mortazavi/relay/wg/internal/localadb"
 )
 
 // The gomobile-facing surface.
@@ -77,6 +79,20 @@ func SetEndpointUpstream(upstreamProxy string) error {
 		return errors.New("relaywg: no endpoint is running")
 	}
 	return active.SetUpstream(upstreamProxy)
+}
+
+// EndpointNetworkChanged is Endpoint.NetworkChanged for the running endpoint, if any.
+func EndpointNetworkChanged() {
+	activeMu.Lock()
+	defer activeMu.Unlock()
+	active.NetworkChanged()
+}
+
+// EndpointSayGoodbye is Endpoint.SayGoodbye for the running endpoint, if any.
+func EndpointSayGoodbye() {
+	activeMu.Lock()
+	defer activeMu.Unlock()
+	active.SayGoodbye()
 }
 
 // StopEndpoint tears down whatever is running. Safe to call when nothing is:
@@ -209,13 +225,6 @@ func QuotaExceeded() bool {
 	return ep.QuotaExceeded()
 }
 
-func SetTetherTTL(ttl int) {
-	activeMu.Lock()
-	ep := active
-	activeMu.Unlock()
-	ep.SetTetherTTL(ttl)
-}
-
 func EnableICMPRelay(on bool) bool {
 	activeMu.Lock()
 	ep := active
@@ -285,4 +294,38 @@ func itoa(v int) string {
 		v /= 10
 	}
 	return string(buf[i:])
+}
+
+// NewLocalAdbKey makes the key this phone's wireless debugging will know Relay by
+// (ADR-0018). The Kotlin side keeps it, encrypted.
+func NewLocalAdbKey() ([]byte, error) {
+	return localadb.NewKey()
+}
+
+// PairLocalAdb pairs key with this phone, by the code Android is showing. The error's
+// text is "wrong code" when that is all that was wrong; an error is a string across the bridge.
+func PairLocalAdb(port int, code string, key []byte) error {
+	return localadb.Pair(port, code, key)
+}
+
+// StartLocalHelper starts Relay's helper from its installed APK. The error's text is
+// "not paired" when the phone does not know key.
+func StartLocalHelper(port int, key []byte, apk string) error {
+	return localadb.StartHelper(port, key, apk, false)
+}
+
+// StartLocalHelperKept is StartLocalHelper, and leaves a way to start it again without
+// Wi-Fi until the phone restarts (ADR-0020).
+func StartLocalHelperKept(port int, key []byte, apk string) error {
+	return localadb.StartHelper(port, key, apk, true)
+}
+
+// RestartLocalHelper starts it that way.
+func RestartLocalHelper(key []byte, apk string) error {
+	return localadb.StartKeptHelper(key, apk)
+}
+
+// CloseLocalAdb closes what StartLocalHelperKept left open.
+func CloseLocalAdb(key []byte) error {
+	return localadb.StopKeeping(key)
 }

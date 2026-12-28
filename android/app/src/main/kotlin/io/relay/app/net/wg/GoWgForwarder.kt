@@ -13,6 +13,8 @@ class GoWgForwarder : WgForwarder {
     private val startEndpointVia: Method?
     private val stopEndpoint: Method
     private val setEndpointUpstream: Method?
+    private val endpointNetworkChanged: Method?
+    private val endpointSayGoodbye: Method?
     private val isRunning: Method
     private val lastHandshakeUnix: Method
     private val bytesReceived: Method
@@ -28,7 +30,6 @@ class GoWgForwarder : WgForwarder {
     private val setTrafficLimitsMethod: Method?
     private val quotaUsedBytesMethod: Method?
     private val quotaExceededMethod: Method?
-    private val setTetherTtlMethod: Method?
     private val enableIcmpRelayMethod: Method?
     private val addInboundForwardMethod: Method?
     private val removeInboundForwardMethod: Method?
@@ -48,6 +49,8 @@ class GoWgForwarder : WgForwarder {
         startEndpointVia = opt(relaywg, "startEndpointVia", String::class.java, String::class.java)
         stopEndpoint = relaywg.getMethod("stopEndpoint")
         setEndpointUpstream = opt(relaywg, "setEndpointUpstream", String::class.java)
+        endpointNetworkChanged = opt(relaywg, "endpointNetworkChanged")
+        endpointSayGoodbye = opt(relaywg, "endpointSayGoodbye")
         isRunning = relaywg.getMethod("isRunning")
         lastHandshakeUnix = relaywg.getMethod("lastHandshakeUnix")
         bytesReceived = relaywg.getMethod("bytesReceived")
@@ -66,8 +69,6 @@ class GoWgForwarder : WgForwarder {
         )
         quotaUsedBytesMethod = opt(relaywg, "quotaUsedBytes")
         quotaExceededMethod = opt(relaywg, "quotaExceeded")
-        setTetherTtlMethod = optAny(relaywg, listOf("setTetherTTL", "setTetherTtl"), Long::class.javaPrimitiveType!!)
-            ?: optAny(relaywg, listOf("setTetherTTL", "setTetherTtl"), Int::class.javaPrimitiveType!!)
         enableIcmpRelayMethod = optAny(relaywg, listOf("enableICMPRelay", "enableIcmpRelay"), Boolean::class.javaPrimitiveType!!)
         addInboundForwardMethod = opt(
             relaywg, "addInboundForward",
@@ -118,6 +119,14 @@ class GoWgForwarder : WgForwarder {
     override fun setUpstream(upstreamProxy: String): Boolean {
         val method = setEndpointUpstream ?: return false
         return runCatching { method.invoke(null, upstreamProxy) }.isSuccess
+    }
+
+    override fun networkChanged() {
+        runCatching { endpointNetworkChanged?.invoke(null) }
+    }
+
+    override fun sayGoodbye() {
+        runCatching { endpointSayGoodbye?.invoke(null) }
     }
 
     fun running(): Boolean = runCatching { isRunning.invoke(null) as Boolean }.getOrDefault(false)
@@ -172,12 +181,6 @@ class GoWgForwarder : WgForwarder {
     override fun quotaExceeded(): Boolean {
         val m = quotaExceededMethod ?: return false
         return runCatching { m.invoke(null) as? Boolean ?: false }.getOrDefault(false)
-    }
-
-    override fun setTetherTtl(ttl: Int): Boolean {
-        val m = setTetherTtlMethod ?: return false
-        val arg: Any = if (m.parameterTypes[0] == Long::class.javaPrimitiveType) ttl.toLong() else ttl
-        return runCatching { m.invoke(null, arg) }.isSuccess
     }
 
     override fun enableIcmpRelay(enabled: Boolean): Boolean {

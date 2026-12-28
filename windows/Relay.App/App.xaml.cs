@@ -23,6 +23,9 @@ public partial class App : Application
         InitializeComponent();
     }
 
+    /// <summary>Tells the uninstaller that the kill switch is still in Windows (installer/relay.iss).</summary>
+    private const int LockdownLeftExitCode = 10;
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         // Uninstall/repair runs "Relay.App.exe --restore-proxy" to undo an active
@@ -30,7 +33,13 @@ public partial class App : Application
         if (Environment.GetCommandLineArgs().Any(a =>
                 string.Equals(a, "--restore-proxy", StringComparison.OrdinalIgnoreCase)))
         {
-            try { AppController.Instance.RecoverIfCrashed(); } catch { }
+            try
+            {
+                AppController.Instance.RecoverIfCrashed();
+            }
+            catch { }
+            // Outside the catch: the uninstaller must hear this whatever else went wrong.
+            if (AppController.Instance.LockdownLeft) Environment.ExitCode = LockdownLeftExitCode;
             Exit();
             return;
         }
@@ -97,6 +106,10 @@ public partial class App : Application
             {
                 LogStartupError(ex);
             }
+
+#if RELAY_SCREENS
+            _ = _window.TakeScreens(Environment.GetEnvironmentVariable("RELAY_SCREENS_DIR") ?? "screens");
+#endif
 
             // Best-effort restore on abnormal shutdown; a hard crash is covered
             // by RecoverIfCrashed on the next start.
@@ -194,6 +207,14 @@ public partial class App : Application
             ContextMenuMode = ContextMenuMode.SecondWindow,
         };
 
+        Strings.Changed += () => _window?.DispatcherQueue.TryEnqueue(() =>
+        {
+            open.Text = Strings.Get("TrayOpen");
+            disconnect.Text = Strings.Get("Disconnect");
+            exit.Text = Strings.Get("TrayExit");
+            RetitleTray();
+        });
+
         // Parent it, so it has a XamlRoot. It draws nothing and takes no space.
         _window?.HostTrayIcon(_tray);
 
@@ -276,12 +297,6 @@ public partial class App : Application
         AppController.Instance.StateChanged += () =>
         {
             var state = AppController.Instance.StateName;
-            var suffix = state switch
-            {
-                "Connected" => $" — {Strings.Get("StatusConnected")}",
-                "Preparing" or "Advertising" => $" — {Strings.Get("StatusConnecting")}",
-                _ => string.Empty,
-            };
             // Only the moment it becomes true, never on every state push:
             // Connected re-fires as traffic counters change, and a notification
             // per byte would be its own kind of broken.
@@ -294,7 +309,7 @@ public partial class App : Application
             _window?.DispatcherQueue.TryEnqueue(() =>
             {
                 if (_tray is null) return;
-                _tray.ToolTipText = Strings.Get("AppName") + suffix;
+                RetitleTray();
                 if (!justConnected) return;
                 // The window hides itself, and the tray icon usually lives in
                 // the overflow, so without this the successful moment is the one
@@ -325,6 +340,18 @@ public partial class App : Application
                     // working tunnel into an error.
                 }
             });
+        };
+    }
+
+    /// <summary>The name and the state, under the pointer on the tray icon.</summary>
+    private void RetitleTray()
+    {
+        if (_tray is null) return;
+        _tray.ToolTipText = Strings.Get("AppName") + AppController.Instance.StateName switch
+        {
+            "Connected" => $" — {Strings.Get("StatusConnected")}",
+            "Preparing" or "Advertising" => $" — {Strings.Get("StatusConnecting")}",
+            _ => string.Empty,
         };
     }
 
@@ -388,7 +415,7 @@ public partial class App : Application
             // Staying, so this is not an exit after all — and an update that
             // lands later still needs to be able to close the app.
             Interlocked.Exchange(ref _exiting, 0);
-            _window?.DispatcherQueue.TryEnqueue(() => _window?.ShowNearTray());
+            _window?.DispatcherQueue.TryEnqueue(() => _window?.ShowHome());
             return;
         }
 

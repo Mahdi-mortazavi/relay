@@ -29,6 +29,8 @@
          "finished software". Assets\Relay.ico carries 16→256 so Windows picks
          the right one instead of scaling 32 up to a 256px tile. -->
     <ApplicationIcon>Assets\Relay.ico</ApplicationIcon>
+    <!-- MainWindow.Screens.cs: the copy that CI photographs. Never set for a release. -->
+    <DefineConstants Condition="'$(RelayScreens)' == 'true'">$(DefineConstants);RELAY_SCREENS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -49,6 +51,11 @@
     <!-- Also copied, not only compiled in as the EXE icon: the installer points
          the Start-menu and desktop shortcuts at this file. -->
     <Content Include="Assets\Relay.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- The Persian typeface and the licence that has to travel with it (SIL OFL 1.1). One copy
+         in the repository, the one Android ships, held to its hashes by PersianFontTest. -->
+    <Content Include="..\..\android\app\src\main\assets\fonts\*" Link="Assets\Fonts\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

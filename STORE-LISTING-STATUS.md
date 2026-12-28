@@ -4,7 +4,8 @@ Where Relay stands in each open-source distribution channel, and what the next
 move is. **Re-usable:** update the Status column after each change rather than
 rewriting the file.
 
-Last reviewed: **2026-09-17**, against Relay **2.8.9** (`versionCode 20809`).
+Last reviewed: **2026-09-17**, against Relay **2.8.9** (`versionCode 20809`). Screenshots, icon and
+feature graphic were added to `fastlane/` in 2.14.0, in English and Persian.
 
 | Channel | Mechanism | Status | Next move |
 |---|---|---|---|

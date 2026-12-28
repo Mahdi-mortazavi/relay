@@ -1,35 +1,36 @@
 package io.relay.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.relay.app.R
-import io.relay.app.ui.theme.LocalGlass
-import io.relay.app.ui.theme.glassPanel
+import io.relay.app.ui.theme.LocalColors
 import java.util.Locale
 
 /**
@@ -64,15 +65,13 @@ data class OnboardingStep(
  *
  * Shown once. Skippable from the first frame: someone who knows what they are
  * doing should never have to read it, and everything here is reachable from
- * Advanced afterwards.
+ * Settings afterwards.
  */
 @Composable
 fun OnboardingScreen(
     steps: List<OnboardingStep>,
     onDone: () -> Unit,
 ) {
-    val glass = LocalGlass.current
-
     // The steps scroll; the button does not.
     //
     // It was inside the scroller, and on a short screen it sat below the fold —
@@ -83,6 +82,7 @@ fun OnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 24.dp),
     ) {
         Column(
@@ -90,159 +90,86 @@ fun OnboardingScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Spacer(Modifier.height(16.dp))
-
-            // Skippable from the first frame, as this screen always promised:
-            // everything on it is reachable later, and the person who already
-            // knows what they are doing should not have to read it. The string
-            // existed in both languages and nothing showed it.
-            Row(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDone) {
-                    Text(
-                        stringResource(R.string.onboarding_skip),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = glass.textSecondary,
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.onboarding_title),
-                style = MaterialTheme.typography.displaySmall,
-                color = glass.textPrimary,
-                modifier = Modifier.semantics { heading() },
-            )
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.onboarding_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = glass.textSecondary,
-            )
-
-            Spacer(Modifier.height(28.dp))
-
-            val (needed, optional) = steps.partition { it.essential }
-            var number = 0
-            for ((label, group) in listOf(
-                R.string.onboarding_section_needed to needed,
-                R.string.onboarding_section_optional to optional,
-            )) {
-                if (group.isEmpty()) continue
-                Text(
-                    text = stringResource(label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = glass.textSecondary,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(8.dp))
-                group.forEach { step ->
-                    number += 1
-                    StepRow(number, step)
-                    Spacer(Modifier.height(12.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
+            // Skippable from the first frame, as this screen always promised: everything on it is
+            // reachable later, and whoever knows what they are doing should not have to read it.
+            QuietAction(stringResource(R.string.onboarding_skip), Modifier.align(Alignment.End).offset(x = Edge), onClick = onDone)
+            Headline(stringResource(R.string.onboarding_title), Modifier.semantics { heading() })
+            Lede(stringResource(R.string.onboarding_body))
+            Spacer(Modifier.height(24.dp))
+            OnboardingSteps(steps)
 
             Spacer(Modifier.height(16.dp))
         }
 
-        Button(
+        PrimaryButton(
+            stringResource(R.string.onboarding_done),
+            Modifier.padding(top = 12.dp, bottom = 24.dp).fillMaxWidth().heightIn(min = 56.dp),
             onClick = onDone,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = glass.accent,
-                contentColor = glass.onAccent,
-            ),
-        ) {
+        )
+    }
+}
+
+/** The steps themselves, which Settings shows again later. */
+@Composable
+internal fun OnboardingSteps(steps: List<OnboardingStep>, modifier: Modifier = Modifier) {
+    val colors = LocalColors.current
+    Column(modifier) {
+        val (needed, optional) = steps.partition { it.essential }
+        var number = 0
+        for ((label, group) in listOf(
+            R.string.onboarding_section_needed to needed,
+            R.string.onboarding_section_optional to optional,
+        )) {
+            if (group.isEmpty()) continue
             Text(
-                stringResource(R.string.onboarding_done),
-                fontWeight = FontWeight.SemiBold,
+                stringResource(label),
+                Modifier.padding(top = if (number == 0) 0.dp else 24.dp).semantics { heading() },
+                colors.ink,
+                style = MaterialTheme.typography.titleMedium,
             )
+            group.forEachIndexed { i, step ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.rule))
+                StepRow(++number, step)
+            }
         }
-        Spacer(Modifier.height(28.dp))
     }
 }
 
 @Composable
 private fun StepRow(number: Int, step: OnboardingStep) {
-    val glass = LocalGlass.current
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassPanel(radius = 20.dp)
-            .padding(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // The number, not a tick: these are things to do, and a row that is
-        // already done says so on its action instead.
-        Surface(
-            shape = CircleShape,
-            color = if (step.action == StepAction.Done) glass.accent else glass.accentSubtle,
-            modifier = Modifier.size(26.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
+    val colors = LocalColors.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+        // The number, not a tick: these are things to do. A row that is already done has the tick.
+        Box(Modifier.widthIn(min = 32.dp)) {
+            if (step.action == StepAction.Done) {
+                // The title says "Done" to a screen reader; drawn, because the Persian font has no tick.
+                Icon(painterResource(R.drawable.ic_check), null, tint = colors.ink)
+            } else {
                 Text(
-                    // A count in prose, so it follows the reader's digits;
-                    // codes and addresses elsewhere stay Latin on purpose.
-                    text = if (step.action == StepAction.Done) "✓" else String.format(Locale.getDefault(), "%d", number),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (step.action == StepAction.Done) glass.onAccent else glass.accent,
+                    // A count in prose, so it follows the reader's digits.
+                    String.format(Locale.getDefault(), "%d", number),
+                    color = colors.muted,
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
-
-        Spacer(Modifier.width(14.dp))
-
         Column(Modifier.weight(1f)) {
+            val done = stringResource(R.string.onboarding_done)
             Text(
-                text = step.title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = glass.textPrimary,
+                step.title,
+                Modifier.semantics { if (step.action == StepAction.Done) stateDescription = done },
+                colors.ink,
+                style = MaterialTheme.typography.titleSmall,
             )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = step.body,
-                style = MaterialTheme.typography.bodySmall,
-                color = glass.textSecondary,
-            )
-
+            Text(step.body, color = colors.ink2, style = MaterialTheme.typography.bodySmall)
             when (step.action) {
                 // Something to press: the platform will do the asking.
-                StepAction.Offer -> {
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(
-                        onClick = step.onAction,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    ) {
-                        Text(
-                            step.actionLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = glass.accent,
-                        )
-                    }
-                }
-                // Where the control is, when the platform will not ask for us.
-                //
-                // Plain text, not a button. It was a TextButton with zero
-                // content padding, and the wrapped instruction came out with
-                // the first character of each line shaved off — a button lays
-                // its label out as one line and clips what does not fit. It
-                // also was not a button in any useful sense: pressing it only
-                // repeated the same sentence in a toast.
-                StepAction.Instruct -> {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        step.actionLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = glass.accent,
-                    )
-                }
+                StepAction.Offer -> SubtleButton(step.actionLabel, Modifier.padding(top = 12.dp), onClick = step.onAction)
+                // Where the control is, when the platform will not ask for us. Text and not a
+                // button: pressing it could only say the same sentence again.
+                StepAction.Instruct ->
+                    Text(step.actionLabel, Modifier.padding(top = 8.dp), colors.ink, style = MaterialTheme.typography.bodySmall)
                 StepAction.Done -> Unit
             }
         }

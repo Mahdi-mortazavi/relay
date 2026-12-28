@@ -6,6 +6,7 @@
 //	vpnlab listen <port> <mode> <interface> <index>   on the device, as Relay's UID
 //	vpnlab ask udp|tcp <address>                      on the host, playing the PC
 //	vpnlab pc <host>                                  the same, as a whole Relay client
+//	vpnlab follow <host> <command>...                 the same, with command run once connected
 //	vpnlab cable <pairing address> <tunnel address>   the same, over two adb forwards
 package main
 
@@ -35,6 +36,10 @@ func main() {
 		pc(os.Args[2])
 		return
 	}
+	if len(os.Args) >= 4 && os.Args[1] == "follow" {
+		follow(os.Args[2], os.Args[3:])
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "cable" {
 		cable(os.Args[2], os.Args[3])
 		return
@@ -43,7 +48,7 @@ func main() {
 		ask(os.Args[2], os.Args[3])
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage: vpnlab listen <port> <mode> <interface> <index> | vpnlab ask udp|tcp <address> | vpnlab pc <host> | vpnlab cable <pairing address> <tunnel address>")
+	fmt.Fprintln(os.Stderr, "usage: vpnlab listen <port> <mode> <interface> <index> | vpnlab ask udp|tcp <address> | vpnlab pc <host> | vpnlab follow <host> <command>... | vpnlab cable <pairing address> <tunnel address>")
 	os.Exit(2)
 }
 

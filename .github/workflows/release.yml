@@ -490,11 +490,17 @@ jobs:
         run: |
           # --target so a dispatch-triggered release tags the commit it built
           # from; gh creates the tag when it does not already exist.
+          # A version with a hyphen (2.14.0-beta.1) is for testers. As a pre-release it
+          # leaves /releases/latest, the download buttons and both apps' updates alone.
+          case "${{ needs.version.outputs.version }}" in
+            *-*) KIND="--prerelease --latest=false" ;;
+            *) KIND="--latest" ;;
+          esac
           gh release create "v${{ needs.version.outputs.version }}" dist/* \
             --target "$GITHUB_SHA" \
             --title "Relay ${{ needs.version.outputs.version }}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            --latest
+            $KIND
 
       # A release published with GITHUB_TOKEN raises no `release` event -- that
       # is deliberate on GitHub's side, to stop workflows triggering each other

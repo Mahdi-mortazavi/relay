@@ -45,7 +45,7 @@ object ConnectionRepository {
 
     /**
      * The route the PC's traffic is taking right now, or null when not sharing
-     * (ADR-0011). Shown in Advanced, because the one setting that changes where
+     * (ADR-0011). Shown in Settings, because the one setting that changes where
      * packets go must say what it is doing.
      */
     private val _route = MutableStateFlow<io.relay.app.core.RouteChoice.Route?>(null)
@@ -65,8 +65,10 @@ object ConnectionRepository {
         val path: io.relay.app.core.PcPath = io.relay.app.core.PcPath.NETWORK,
         /** Whether a connected PC is on the USB cable. */
         val pcOnCable: Boolean = false,
-        /** Whether the Shizuku helper stands on the LAN for this phone (ADR-0013). */
+        /** Whether a helper stands on the LAN for this phone (ADR-0013). */
         val lanHelper: Boolean = false,
+        /** Whether it is Relay's own, started over the cable (ADR-0017). */
+        val ownHelper: Boolean = false,
         val wifiDirect: io.relay.app.net.WifiDirectLink.State = io.relay.app.net.WifiDirectLink.State.Inactive,
     )
 
@@ -76,6 +78,8 @@ object ConnectionRepository {
         val lastHandshake: Long,
         val rxBytes: Long,
         val txBytes: Long,
+        /** The PC said that it disconnected (ADR-0019). */
+        val left: Boolean = false,
     )
 
     data class FlowSummary(

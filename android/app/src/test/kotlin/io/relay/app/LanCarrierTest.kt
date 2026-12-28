@@ -75,6 +75,20 @@ class LanCarrierTest {
     }
 
     @Test
+    fun `a tunnel port another app holds is passed over`() {
+        val first = LanCarrier.freeTunnelPort()
+        assertEquals("free is free", first, LanCarrier.freeTunnelPort(first))
+        // On one address only, as a VPN or a call holds it, and on every address.
+        for (held in listOf(InetSocketAddress(home, first), InetSocketAddress(first))) {
+            DatagramSocket(held).use {
+                val next = LanCarrier.freeTunnelPort(first)
+                assertTrue("$held is held, and $next was chosen", next > first)
+                DatagramSocket(next).close()
+            }
+        }
+    }
+
+    @Test
     fun `a handshake reaches the endpoint and its answer reaches the same PC`() {
         carrier.listen(listOf("127.0.0.2"))
         DatagramSocket().use { pc ->
@@ -96,9 +110,27 @@ class LanCarrierTest {
     }
 
     @Test
-    fun `what is not a handshake does not reach the endpoint`() {
+    fun `a PC that was connected before goes on without a handshake`() {
         carrier.listen(listOf("127.0.0.2"))
-        DatagramSocket().use { it.sendTo(ByteArray(148) { 4 }, ports.tunnel) }
+        val keepalive = ByteArray(32).also { it[0] = 4 }
+        DatagramSocket().use { pc ->
+            pc.soTimeout = 3_000
+            pc.sendTo(keepalive, ports.tunnel)
+            val arrived = relayEndpoint.take()
+            assertArrayEquals(keepalive, arrived.data.copyOf(arrived.length))
+            relayEndpoint.send(DatagramPacket("answer".toByteArray(), 6, arrived.socketAddress))
+            assertEquals(6, pc.take().length)
+        }
+    }
+
+    @Test
+    fun `what is not WireGuard does not reach the endpoint`() {
+        carrier.listen(listOf("127.0.0.2"))
+        DatagramSocket().use {
+            it.sendTo(ByteArray(148) { 4 }, ports.tunnel)
+            it.sendTo(ByteArray(33).also { data -> data[0] = 4 }, ports.tunnel)
+            it.sendTo(ByteArray(16).also { data -> data[0] = 4 }, ports.tunnel)
+        }
         assertTrue(relayEndpoint.hearsNothing())
     }
 

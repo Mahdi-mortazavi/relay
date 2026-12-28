@@ -49,6 +49,7 @@ class PeerPoolTest {
         val endpoint = Endpoint()
         val pool = pool()
         val first = endpoint.pair(pool, "192.168.43.10")!!
+        now += PeerPool.OVERLAP_MS
         val second = endpoint.pair(pool, "192.168.43.10")!!
 
         // An address can belong to a different computer by now, so it must not
@@ -56,6 +57,36 @@ class PeerPoolTest {
         assertNotEquals(first.clientPrivateKey, second.clientPrivateKey)
         assertEquals(first.ipv4, second.ipv4)
         assertEquals(mapOf(second.clientPublicKey to second.allowedIpsForServer), endpoint.peers)
+    }
+
+    @Test
+    fun `a request the pc gave up on does not take the key of the one it is using`() {
+        val endpoint = Endpoint()
+        val pool = pool()
+        val used = endpoint.pair(pool, "192.168.43.10")!!
+        now += 10
+        val late = endpoint.pair(pool, "192.168.43.10")!!
+
+        assertNotEquals("one address cannot lead to two keys", used.ipv4, late.ipv4)
+        assertNotEquals(used.clientPrivateKey, late.clientPrivateKey)
+        assertEquals(setOf(used.clientPublicKey, late.clientPublicKey), endpoint.peers.keys)
+
+        // Pairing again later clears both away.
+        now += PeerPool.OVERLAP_MS
+        val next = endpoint.pair(pool, "192.168.43.10")!!
+        assertEquals(setOf(next.clientPublicKey), endpoint.peers.keys)
+    }
+
+    @Test
+    fun `one pc asking again and again cannot fill the pool`() {
+        val endpoint = Endpoint()
+        val pool = pool()
+        repeat(500) {
+            now += 10
+            endpoint.pair(pool, "192.168.43.10")!!
+        }
+        assertEquals(PeerPool.MAX_OVERLAP + 1, endpoint.peers.size)
+        assertTrue(endpoint.pair(pool, "192.168.43.11") != null)
     }
 
     @Test
@@ -107,8 +138,9 @@ class PeerPoolTest {
     }
 
     private var minted = 0
+    private var now = 1_000_000L
 
-    private fun pool() = PeerPool(keys.serverPublicKey, keys.endpointPort, keys) {
+    private fun pool() = PeerPool(keys.serverPublicKey, keys.endpointPort, keys, { now }) {
         minted++
         "priv$minted" to "pub$minted"
     }

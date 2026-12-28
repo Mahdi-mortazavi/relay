@@ -1,5 +1,6 @@
 package io.relay.app
 
+import io.relay.app.ui.HomeCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,36 @@ class StringsCoverageTest {
         }
     }
 
+    @Test
+    fun `every string is on some screen`() {
+        // A string nobody shows is usually what is left of an option that went away.
+        val main = resources.parentFile
+        val sources = main.walk().filter { it.isFile && it.extension in listOf("kt", "xml") }
+            .joinToString("\n") { it.readText(Charsets.UTF_8) }
+        val unused = (names(english) + names(english, "plurals")).filterNot {
+            Regex("""(R\.(string|plurals)\.|@string/)$it\b""").containsMatchIn(sources)
+        }
+        assertTrue("Nothing shows these strings: $unused", unused.isEmpty())
+    }
+
+    @Test
+    fun `no label is written into a screen`() {
+        // A DNS button said "CF" in both languages, and the checks above cannot see it.
+        val screens = File(resources.parentFile, "kotlin/io/relay/app/ui").walk().filter { it.extension == "kt" }.toList()
+        // Every composable of ours that takes words, so a new one is held to this without being listed.
+        val drawn = (listOf("Text") + screens.flatMap { file ->
+            Regex("""@Composable\s+(?:private |internal )?fun (?:<T> )?(\w+)\(\s*(?:text|name|title|label): String""")
+                .findAll(file.readText(Charsets.UTF_8)).map { it.groupValues[1] }
+        }).distinct().joinToString("|")
+        for (name in listOf("SwitchOption", "ChoiceOption", "FieldOption", "LinkOption", "PageFrame", "QuietAction")) {
+            assertTrue("$name is not looked at: $drawn", name in drawn.split("|"))
+        }
+        val label = Regex("""\b($drawn)\(\s*((text|name|hint|term|label|status|value|note|title) = )?"[^"$]*[A-Za-z]{2}[^"]*"""")
+        val typed = screens
+            .flatMap { file -> label.findAll(file.readText(Charsets.UTF_8)).map { "${file.name}: ${it.value}" } }
+        assertTrue("These belong in strings.xml, in both languages: $typed", typed.isEmpty())
+    }
+
     /** Each `<plurals>`, as its quantity forms paired with the arguments each takes. */
     private fun pluralForms(xml: String): List<Pair<String, List<Pair<String, List<String>>>>> =
         Regex("<plurals name=\"([^\"]+)\"[^>]*>(.*?)</plurals>", RegexOption.DOT_MATCHES_ALL)
@@ -90,6 +121,49 @@ class StringsCoverageTest {
                         .toList()
             }
             .toList()
+
+    @Test
+    fun `a VPN in the way is named, and leads to every way past it`() {
+        val cards = HomeCard.entries.filter { it.aboutVpn }
+        assertEquals(listOf(HomeCard.LOCKDOWN, HomeCard.VPN_BLOCKS, HomeCard.NO_REPLY, HomeCard.OUTSIDE_VPN), cards)
+        // The page itself, so a step that is no longer drawn does not count.
+        val page = listOf("VpnHelp.kt", "HelperOnThisPhone.kt").joinToString("\n") {
+            File(resources.parentFile, "kotlin/io/relay/app/ui/$it").readText()
+        }
+        val drawn = Regex("""R\.string\.(\w+)""").findAll(page).map { it.groupValues[1] }.toSet()
+        for (language in listOf("values", "values-fa")) {
+            val strings = strings(File(resources, "$language/strings.xml").readText())
+            for (key in listOf(
+                "warning_lockdown_title", "preflight_vpn_blocks_title", "warning_no_reply_body",
+                "preflight_outside_vpn_body", "path_vpn_may_block", "notification_vpn_blocks",
+            )) {
+                assertTrue("$language/$key does not name the VPN", "VPN" in strings.getValue(key))
+            }
+            val help = drawn.joinToString("\n") { strings.getValue(it) }
+            for (way in listOf("LAN access", "USB", "Shizuku", strings.getValue("phone_start_button"))) {
+                assertTrue("VPN help in $language does not offer $way", way in help)
+            }
+        }
+    }
+
+    @Test
+    fun `an option is drawn only where it says what it is for and what its default is`() {
+        // SwitchOption, ChoiceOption and FieldOption cannot be called without a default, so the
+        // only way round that is a switch or a field drawn by hand.
+        val byHand = File(resources.parentFile, "kotlin/io/relay/app/ui").walk()
+            .filter { it.extension == "kt" && it.name != "SettingsParts.kt" }
+            .filter { Regex("""\b(Switch|BasicTextField|TextField|OutlinedTextField|Checkbox)\(""").containsMatchIn(it.readText()) }
+            .map { it.name }.toList()
+        assertEquals("These draw a control of their own", emptyList<String>(), byHand)
+    }
+
+    @Test
+    fun `quotes and brackets between English names keep the Persian order`() {
+        // Between two left-to-right runs they become left-to-right too: "«USB» (USB debugging)" is
+        // then one English phrase, and its halves change places. \u200F after the quote stops it.
+        val swapped = strings(persian).filterValues { Regex("""[A-Za-z]»،? [(«][A-Za-z]""").containsMatchIn(it) }.keys
+        assertEquals("These Persian strings draw their English names in the wrong order", emptySet<String>(), swapped)
+    }
 
     private fun names(xml: String, tag: String = "string"): Set<String> =
         Regex("<" + Regex.escape(tag) + " name=\"([^\"]+)\"")

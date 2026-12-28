@@ -1,6 +1,7 @@
 package io.relay.app.service
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -21,7 +22,7 @@ object EndpointStats {
         nowSec: Long,
         heardBeforeMove: Map<String, Long> = emptyMap(),
     ): List<ConnectionRepository.PeerSummary> = peers.filter {
-        it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS &&
+        !it.left && it.lastHandshake > 0 && (nowSec - it.lastHandshake) in 0..PEER_ALIVE_SECONDS &&
             it.rxBytes > (heardBeforeMove[it.publicKey] ?: -1)
     }
 
@@ -34,6 +35,7 @@ object EndpointStats {
                 lastHandshake = obj["lastHandshake"]?.jsonPrimitive?.longOrNull ?: 0L,
                 rxBytes = obj["rxBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
                 txBytes = obj["txBytes"]?.jsonPrimitive?.longOrNull ?: 0L,
+                left = obj["left"]?.jsonPrimitive?.booleanOrNull ?: false,
             )
         }
     }.getOrDefault(emptyList())

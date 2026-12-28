@@ -7,10 +7,10 @@
     <string name="action_stop">Stop</string>
     <string name="status_idle">Not sharing</string>
     <string name="status_preparing">Starting…</string>
-    <string name="status_waiting">Waiting for your PC…</string>
+    <string name="status_waiting">Waiting for your PC</string>
     <string name="qr_content_description">Pairing QR code</string>
-    <string name="or_type_code">or enter this code on your PC</string>
-    <string name="code_unavailable">No manual code on this network — scan the QR</string>
+    <string name="or_type_code">or type this code on your PC</string>
+    <string name="code_unavailable">This network has no code to type. Scan the QR code.</string>
     <string name="traffic_gb">%1$s GB</string>
     <string name="traffic_mb">%1$s MB</string>
     <string name="traffic_kb">%1$s KB</string>
@@ -18,76 +18,75 @@
     <string name="status_reconnecting">Reconnecting…</string>
 
     <!-- Transport modes -->
-    <string name="mode_full_desc">Shares everything your phone can reach — browsing, video calls and games.</string>
-    <string name="mode_full_unavailable">This build is missing the tunnel component, so it cannot share. Reinstall Relay from the releases page.</string>
+    <string name="mode_full_desc">Puts your PC online through this phone: browsing, calls and games.</string>
+    <string name="mode_full_unavailable">This copy of Relay is missing the part that shares. Install Relay again from its releases page.</string>
 
     <!-- Warnings (non-blocking banners) -->
-    <string name="warning_lockdown_title">“Block connections without VPN” is on</string>
-    <string name="warning_lockdown_body">That setting stops your PC from reaching Relay over Wi‑Fi or a hotspot.\n1. Keep the setting: connect the PC with a USB cable and turn on USB debugging, or turn on Shizuku in Advanced. The PC still gets your VPN.\n2. Or open VPN settings, tap the ⚙ beside your VPN app\'s name, and turn it off. Some VPNs keep blocking the PC even then, so also turn on LAN access in the VPN app.</string>
-    <string name="warning_lockdown_action">VPN settings</string>
+    <string name="warning_lockdown_title">Your VPN setting is blocking your PC</string>
+    <string name="warning_lockdown_body">“Block connections without VPN” is on in Android, so your PC cannot reach this phone over Wi‑Fi or a hotspot. Relay can show you ways around it.</string>
+    <string name="warning_lockdown_action">Open VPN settings</string>
     <string name="warning_no_reply_title">Your PC is not getting an answer</string>
-    <string name="warning_no_reply_body">A PC took Relay\'s settings, but no reply ever left this phone — a VPN on it is catching the replies.\n1. Best: turn on “local network access” (or “LAN access”) in your VPN app. The PC keeps your VPN.\n2. Or connect the PC with a USB cable and turn on USB debugging, or turn on Shizuku in Advanced. The PC keeps your VPN.\n3. Otherwise: exclude Relay in the VPN app\'s per-app list, or switch the app to proxy-only mode, then turn the VPN off and on. Relay finds the VPN\'s local proxy by itself, so the PC still gets your VPN.</string>
-    <string name="warning_no_vpn_title">No VPN is active</string>
-    <string name="warning_no_vpn_body">You\'re sharing your regular connection. Turn on your VPN first if you meant to share it.</string>
+    <string name="warning_no_reply_body">A PC asked to connect and got no answer from this phone. If a VPN is on, it is the likely reason.</string>
+    <string name="warning_no_vpn_title">No VPN is on</string>
+    <string name="warning_no_vpn_body">You are sharing the phone’s ordinary connection. That is fine, unless you meant to share a VPN.</string>
 
-    <!-- Advanced -->
-    <string name="advanced">Advanced</string>
+    <!-- Settings and help -->
     <string name="advanced_version">Version</string>
-    <string name="advanced_ip">Phone address</string>
+    <string name="advanced_ip">This phone’s address</string>
     <string name="advanced_theme">Appearance</string>
-    <string name="theme_system">System</string>
+    <string name="theme_system">Same as the phone</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
-    <string name="advanced_upstream">Where the PC\'s traffic goes</string>
-    <string name="advanced_upstream_hint">Relay always uses this proxy and never falls back. Leave it empty for Automatic.</string>
+    <string name="advanced_upstream">How the PC reaches the internet</string>
+    <string name="advanced_upstream_hint">For a VPN app that offers a local proxy. Relay uses only this one, even if it stops working. Leave it empty for Automatic.</string>
     <string name="advanced_upstream_placeholder">127.0.0.1:10808</string>
-    <string name="advanced_upstream_invalid">That needs to be a port, or an address and a port — like 127.0.0.1:10808 or :10808.</string>
-    <string name="advanced_upstream_looking">Looking for a VPN\'s proxy on this phone…</string>
-    <string name="advanced_upstream_found">Found one at %1$s — tap to use it.</string>
+    <string name="advanced_upstream_invalid">Type an address and a port, like 127.0.0.1:10808, or only :10808.</string>
+    <string name="advanced_upstream_looking">Looking for a VPN’s proxy on this phone…</string>
+    <string name="advanced_upstream_found">Found one at %1$s. Tap to use it.</string>
     <string name="advanced_upstream_found_action">Use the proxy that was found</string>
-    <string name="advanced_upstream_none">No proxy on this phone answered. Read the port from your VPN app\'s own settings, then type it above. Tap to look again.</string>
+    <string name="advanced_upstream_none">No proxy answered on this phone. The port is in your VPN app’s settings. Tap to look again.</string>
     <string name="advanced_upstream_again">Look for a proxy again</string>
     <string name="advanced_route_auto">Automatic</string>
-    <string name="advanced_route_phone">This phone\'s route only</string>
-    <string name="advanced_route_now_proxy">Now: through the VPN proxy at %1$s</string>
-    <string name="advanced_route_now_vpn">Now: through this phone\'s VPN</string>
-    <string name="advanced_route_now_bare">Now: this phone\'s own connection — no VPN reaches Relay, and no VPN proxy answered</string>
-    <string name="advanced_route_now_phone">Now: this phone\'s own route</string>
-    <string name="advanced_upstream_found_auto">Found a VPN proxy at %1$s — Relay uses it by itself whenever the PC needs it.</string>
-    <string name="advanced_logs">Activity log (stays on this device)</string>
+    <string name="advanced_route_phone">The phone’s own route</string>
+    <string name="advanced_route_now_proxy">Now: through a proxy at %1$s</string>
+    <string name="advanced_route_now_vpn">Now: through this phone’s VPN</string>
+    <string name="advanced_route_now_bare">Now: the phone’s ordinary connection, without a VPN</string>
+    <string name="advanced_route_now_phone">Now: the phone’s own route</string>
+    <string name="advanced_upstream_found_auto">Found a VPN proxy at %1$s. Automatic uses it when the PC needs it.</string>
+    <string name="advanced_logs">Activity log</string>
     <string name="advanced_logs_clear">Clear</string>
     <string name="advanced_logs_empty">No activity yet</string>
 
     <!-- Errors (codes: docs/errors.md) -->
-    <string name="error_hotspot_off_title">No Wi-Fi or hotspot</string>
-    <string name="error_hotspot_off_body">Connect the phone to Wi-Fi, turn on its hotspot, or plug in a USB cable and turn on USB tethering, then try again.</string>
-    <string name="error_link_negotiating_title">Your cable is still connecting</string>
-    <string name="error_link_negotiating_body">A link is coming up but has no address yet — USB tethering can take a few seconds. Wait a moment and tap Try again.</string>
-    <string name="error_only_mobile_data_title">Only mobile data is available</string>
-    <string name="error_only_mobile_data_body">Your PC cannot reach the phone over mobile data. Connect the phone to Wi-Fi, turn on its hotspot, or plug in a cable and turn on USB tethering.</string>
-    <string name="error_only_vpn_title">Only your VPN is connected</string>
-    <string name="error_only_vpn_body">The VPN\'s own tunnel is the only network with an address, and your PC cannot reach the phone through it. Connect the phone to Wi-Fi, turn on its hotspot, or plug in a cable — your VPN keeps working, and Relay will share it.</string>
-    <string name="error_port_in_use_title">Ports are busy</string>
-    <string name="error_port_in_use_body">Another app is using the connection ports Relay needs. Close it, then try again.</string>
-    <string name="error_service_failed_title">Android stopped the sharing service</string>
-    <string name="error_service_failed_body">This is usually battery optimisation, or Relay being swiped away from recent apps. Allow Relay to ignore battery optimisation from the banner on the home screen, then start sharing again.</string>
-    <string name="error_hotspot_lost_title">The network dropped</string>
-    <string name="error_hotspot_lost_body">The Wi‑Fi, hotspot or USB link this phone was sharing on went away and didn\'t come back. Check it, then start sharing again.</string>
-    <string name="error_wg_start_title">The tunnel didn\'t start</string>
-    <string name="error_wg_start_body">Relay\'s WireGuard endpoint couldn\'t start on this phone — usually a port another app is holding. Start sharing again; if it keeps failing, close other VPN or proxy apps and try once more.</string>
+    <string name="error_hotspot_off_title">This phone is not on a network</string>
+    <string name="error_hotspot_off_body">Connect to Wi‑Fi or turn on the phone’s hotspot. With a cable, turn on USB tethering.</string>
+    <string name="error_link_negotiating_title">The cable is still connecting</string>
+    <string name="error_link_negotiating_body">USB tethering can take a few seconds. Wait a moment, then try again.</string>
+    <string name="error_only_mobile_data_title">Your PC has no way to reach this phone</string>
+    <string name="error_only_mobile_data_body">The phone has mobile data only. Turn on its hotspot, connect it to Wi‑Fi, or plug in a cable and turn on USB tethering.</string>
+    <string name="error_only_vpn_title">Your PC has no way to reach this phone</string>
+    <string name="error_only_vpn_body">Only the VPN is connected. Turn on the phone’s hotspot, connect it to Wi‑Fi, or plug in a cable. The VPN can stay on.</string>
+    <string name="error_port_in_use_title">Another app is in the way</string>
+    <string name="error_port_in_use_body">It is using a port Relay needs. Close other sharing, VPN or proxy apps, then try again.</string>
+    <string name="error_service_failed_title">Android stopped Relay</string>
+    <string name="error_service_failed_body">This is usually battery saving, or Relay being closed from recent apps. In Settings, General, allow it to run with the screen off. Then start again.</string>
+    <string name="error_hotspot_lost_title">The network went away</string>
+    <string name="error_hotspot_lost_body">The Wi‑Fi, hotspot or cable this phone was sharing on is gone. Check it, then start sharing again.</string>
+    <string name="error_wg_start_title">Sharing did not start</string>
+    <string name="error_wg_start_body">Another app may be holding a port Relay needs. Try again. If it keeps failing, close other VPN or proxy apps.</string>
     <string name="action_retry">Try Again</string>
     <string name="action_dismiss">Dismiss</string>
 
     <!-- Battery exemption onboarding (ADR-0003) -->
-    <string name="battery_banner_title">Keep sharing alive</string>
-    <string name="battery_banner_body">Allow Relay to ignore battery optimization so sharing survives when the screen is off.</string>
+    <string name="battery_banner_title">Keep sharing when the screen is off</string>
+    <string name="battery_banner_body">Android may stop Relay to save battery. Allow it to keep running.</string>
     <string name="battery_banner_allow">Allow</string>
 
     <!-- The cable. Phrased as a question because the signal behind it is a
          guess: BATTERY_PLUGGED_USB tells a host port from a wall charger and
          nothing more. See UsbLink.cableToComputer. -->
-    <string name="usb_offer_title">Cable to your PC?</string>
-    <string name="usb_offer_body">Turn on USB tethering — a steady link that costs no battery and needs no Wi‑Fi.</string>
+    <string name="usb_offer_title">Is this phone plugged into your PC?</string>
+    <string name="usb_offer_body">Turn on USB tethering and the PC can connect over the cable, with no Wi‑Fi.</string>
     <string name="usb_offer_action">Turn on</string>
     <string name="usb_offer_dismiss">Not now</string>
     <string name="usb_carrying">Over USB</string>
@@ -95,28 +94,28 @@
     <!-- Foreground-service notification -->
     <string name="notification_channel">Sharing status</string>
     <string name="notification_starting">Starting…</string>
-    <string name="notification_waiting">Sharing is on — waiting for your PC</string>
+    <string name="notification_waiting">Sharing is on. Waiting for your PC</string>
     <plurals name="notification_connected">
-        <item quantity="one">Sharing with your PC</item>
-        <item quantity="other">Sharing with your PC</item>
+        <item quantity="one">Your PC is online through this phone</item>
+        <item quantity="other">Your PC is online through this phone</item>
     </plurals>
-    <string name="notification_error">Sharing stopped — open Relay for details</string>
+    <string name="notification_error">Sharing stopped. Tap to see why.</string>
     <string name="notification_reconnecting">Reconnecting…</string>
     <string name="short_code_label">Type this on your PC</string>
-    <string name="short_code_hint">Open Relay on your PC and enter these two digits.</string>
+    <string name="short_code_hint">Open Relay on your PC and type these two digits.</string>
     <string name="or_scan_qr">or scan the QR code</string>
-    <string name="approve_title">Allow this computer?</string>
-    <string name="approve_body">%1$s wants to share your connection.</string>
+    <string name="approve_title">Allow this PC?</string>
+    <string name="approve_body">%1$s wants to use this phone’s internet.</string>
     <string name="approve_allow">Allow</string>
     <string name="approve_deny">Deny</string>
-    <string name="advanced_logs_share">Share report</string>
+    <string name="advanced_logs_share">Share a report</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="update_get">Get it</string>
-    <string name="update_manual_note">Android always asks before installing.</string>
+    <string name="update_manual_note">Android asks you before it installs.</string>
 
     <!-- Long-press the launcher icon -->
     <string name="shortcut_start_short">Start Sharing</string>
-    <string name="shortcut_start_long">Start sharing the connection on this phone</string>
+    <string name="shortcut_start_long">Share this phone’s internet</string>
 
     <!-- Quick Settings tile -->
     <string name="tile_idle">Not sharing</string>
@@ -125,45 +124,45 @@
     <string name="tile_code">Code %1$s</string>
     <string name="tile_error">Tap to try again</string>
     <plurals name="tile_connected">
-        <item quantity="one">Sharing with your PC</item>
-        <item quantity="other">Sharing with your PC</item>
+        <item quantity="one">PC is online</item>
+        <item quantity="other">PC is online</item>
     </plurals>
 
     <!-- Home screen widget -->
-    <string name="widget_description">Sharing state and the code to type on your PC.</string>
+    <string name="widget_description">Shows whether sharing is on, and the code to type on your PC.</string>
     <string name="widget_tap_to_start">Tap to start sharing</string>
 
     <!-- First run -->
-    <string name="onboarding_title">Keep Relay within reach</string>
-    <string name="onboarding_body">Two of these keep sharing running. The rest are shortcuts — add them now or any time later.</string>
+    <string name="onboarding_title">Before you start</string>
+    <string name="onboarding_body">Two permissions keep sharing running. The rest are shortcuts you can add now or later, from Settings.</string>
     <string name="onboarding_done">Done</string>
     <string name="onboarding_skip">Skip</string>
-    <string name="onboarding_notif_title">Let Relay show its status</string>
-    <string name="onboarding_notif_body">Sharing runs in a notification so Android keeps it alive and you can stop it from anywhere.</string>
+    <string name="onboarding_notif_title">Show a notification while sharing</string>
+    <string name="onboarding_notif_body">It keeps Relay running, asks you before a PC connects, and lets you stop from anywhere.</string>
     <string name="onboarding_notif_action">Allow notifications</string>
-    <string name="onboarding_battery_title">Keep sharing alive</string>
-    <string name="onboarding_battery_body">Without this, Android can stop sharing when the screen goes off.</string>
+    <string name="onboarding_battery_title">Keep sharing when the screen is off</string>
+    <string name="onboarding_battery_body">Without this, Android may stop Relay to save battery.</string>
     <string name="onboarding_battery_action">Allow</string>
-    <string name="onboarding_tile_title">Add the Quick Settings tile</string>
-    <string name="onboarding_tile_body">Start and stop sharing from the shade, without opening anything.</string>
+    <string name="onboarding_tile_title">Quick Settings tile</string>
+    <string name="onboarding_tile_body">Start and stop sharing from the top of the screen.</string>
     <string name="onboarding_tile_action">Add the tile</string>
-    <string name="onboarding_tile_manual">Pull down the shade, tap the pencil or + to edit, then drag Relay in.</string>
-    <string name="onboarding_widget_title">Add the home screen widget</string>
-    <string name="onboarding_widget_body">Shows the code to type on your PC, big enough to read across a desk.</string>
-    <string name="onboarding_widget_action">Add to home screen</string>
-    <string name="onboarding_widget_manual">Long-press the home screen, choose Widgets, then find Relay.</string>
-    <string name="onboarding_shortcut_title">Long-press the Relay icon</string>
-    <string name="onboarding_shortcut_body">Start Sharing is already there — nothing to set up.</string>
+    <string name="onboarding_tile_manual">Pull down from the top of the screen, tap the pencil or +, then drag Relay in.</string>
+    <string name="onboarding_widget_title">Home screen widget</string>
+    <string name="onboarding_widget_body">Shows the code for your PC in large digits.</string>
+    <string name="onboarding_widget_action">Add the widget</string>
+    <string name="onboarding_widget_manual">Touch and hold the home screen, choose Widgets, then find Relay.</string>
+    <string name="onboarding_shortcut_title">Touch and hold the Relay icon</string>
+    <string name="onboarding_shortcut_body">Start Sharing is already there.</string>
     <string name="update_channel">Updates</string>
     <string name="update_notice_body">Tap to open Relay and install it.</string>
     <string name="approval_channel">Connection requests</string>
-    <string name="approval_title">Allow this computer?</string>
-    <string name="approval_body">%1$s wants to share your connection.</string>
+    <string name="approval_title">Allow this PC?</string>
+    <string name="approval_body">%1$s wants to use this phone’s internet.</string>
     <string name="approval_allow">Allow</string>
     <string name="approval_deny">Deny</string>
 
     <!-- 2.11 UX pass (docs/ux-audit.md) -->
-    <string name="approve_body_named">%1$s (%2$s) wants to share your connection.</string>
+    <string name="approve_body_named">%1$s (%2$s) wants to use this phone’s internet.</string>
     <string name="status_word_idle">Off</string>
     <string name="status_word_starting">Starting</string>
     <string name="status_word_waiting">Waiting</string>
@@ -175,87 +174,222 @@
     <string name="connected_up">Upload</string>
     <string name="traffic_rate">%1$s/s</string>
     <string name="connected_totals">Total: %1$s down · %2$s up</string>
-    <string name="connected_show_code">Show the pairing code</string>
-    <string name="connected_hide_code">Hide the pairing code</string>
+    <string name="connected_show_code">Connect another PC</string>
+    <string name="connected_hide_code">Hide the code</string>
     <string name="preparing_hint">Looking for Wi‑Fi, a hotspot or a USB link…</string>
     <string name="error_action_network">Open network settings</string>
-    <string name="error_tried_link">Relay waited about 8 seconds for a usable network first.</string>
-    <string name="error_tried_lost">Relay kept trying to reconnect before it stopped.</string>
-    <string name="error_tried_tunnel">Relay tried to start its tunnel and the phone refused.</string>
+    <string name="error_tried_link">Relay waited about 8 seconds for a network first.</string>
+    <string name="error_tried_lost">Relay tried to reconnect before it stopped.</string>
+    <string name="error_tried_tunnel">Relay tried to start and the phone refused.</string>
     <string name="error_details">Technical details</string>
     <string name="error_details_code">Code: %1$s</string>
     <string name="onboarding_section_needed">Needed for sharing</string>
-    <string name="onboarding_section_optional">Shortcuts — optional</string>
-    <string name="advanced_section_connection">Connection</string>
-    <string name="advanced_section_diagnostics">Diagnostics</string>
-    <string name="advanced_route_hint">Automatic shares the phone\'s VPN whichever way works, and checks again every few seconds.</string>
-    <string name="advanced_upstream_manual">Use a specific proxy</string>
+    <string name="onboarding_section_optional">Shortcuts, optional</string>
+    <string name="advanced_route_hint">Automatic uses the phone’s VPN whenever Relay can reach it. Choose the other only if Automatic picks the wrong way.</string>
+    <string name="advanced_upstream_manual">Always use this proxy</string>
 
     <!-- Trusted computers (ADR-0012) -->
     <string name="approve_always">Always allow</string>
-    <string name="approve_always_hint">Relay will stop asking about this computer. You can remove it later in Advanced.</string>
-    <string name="advanced_section_trusted">Trusted computers</string>
-    <string name="trusted_empty">None yet. Choose “Always allow” when a computer asks to connect.</string>
-    <string name="trusted_hint">These computers connect without asking. Remove one and it is asked about again.</string>
-    <string name="trusted_unnamed">Unnamed computer</string>
+    <string name="approve_always_hint">Relay will not ask about this PC again. You can remove it in Settings, Privacy and protection.</string>
+    <string name="trusted_empty">None yet. When a PC asks to connect, choose “Always allow” to add it.</string>
+    <string name="trusted_hint">These PCs connect without asking. Remove one and Relay asks again.</string>
+    <string name="trusted_unnamed">Unnamed PC</string>
     <string name="trusted_added">Added %1$s</string>
     <string name="trusted_used">Last used %1$s</string>
     <string name="trusted_remove">Remove</string>
-    <string name="trusted_remove_named">Remove %1$s from trusted computers</string>
+    <string name="trusted_remove_named">Remove %1$s from trusted PCs</string>
     <string name="trusted_remove_all">Remove all</string>
 
-    <!-- Multi-peer, fallback transports, pre-flight VPN & power-user controls -->
-    <string name="connected_devices_count">%1$d device(s) connected</string>
-    <string name="connected_quota_used">Quota: %1$s / %2$s</string>
-    <string name="connected_quota_exceeded">Session quota reached, so Relay has stopped carrying traffic</string>
-    <string name="monitor_toggle_show">Live connection monitor</string>
-    <string name="monitor_toggle_hide">Hide live monitor</string>
-    <string name="monitor_peers_heading">Connected peers</string>
-    <string name="monitor_flows_heading">Active flows (%1$d)</string>
-    <string name="monitor_empty">No active flows right now.</string>
-    <string name="preflight_lockdown_title">Your PC can\'t get in</string>
-    <string name="preflight_lockdown_body">“Block connections without VPN” is on, and it blocks your PC on Wi‑Fi and hotspot. Plug in a USB cable and turn on USB debugging, or turn on Shizuku in Advanced and start sharing again. Your VPN stays on either way.</string>
-    <string name="preflight_outside_vpn_body">Your VPN is on, but Relay is outside it and no VPN proxy answered on this phone. Your PC would get the phone\'s ordinary connection. Turn on the local proxy in your VPN app, or let the VPN cover Relay and turn on its LAN access.</string>
-    <string name="transport_adb_button">USB cable</string>
-    <string name="transport_wifi_direct_button">Wi-Fi Direct</string>
-    <string name="adb_bridge_hint">Works past a VPN that blocks your PC. Needs USB debugging on this phone and adb on the PC. Open only while a cable is plugged in, and Relay still asks before letting a PC in.</string>
-    <string name="adb_bridge_toggle">Let a PC in over a USB cable</string>
-    <string name="path_helper">Shizuku is letting your PC past the VPN.</string>
-    <string name="path_network_or_cable">Your VPN may block the PC on Wi‑Fi. The USB cable is ready if it does.</string>
-    <string name="path_vpn_may_block">If your PC can\'t connect, your VPN is probably blocking it. Turn on LAN access in the VPN app, plug in a USB cable with USB debugging on, or turn on Shizuku in Advanced.</string>
-    <string name="path_cable">Your VPN blocks the PC on Wi‑Fi and hotspot. The USB cable is ready.</string>
+    <!-- Multi-peer, fallback transports, pre-flight VPN & expert controls -->
+    <string name="connected_devices_count">PCs connected: %1$d</string>
+    <string name="connected_quota_used">Data limit: %1$s of %2$s used</string>
+    <string name="connected_quota_exceeded">The data limit is reached, so the PC is offline. Raise it in Settings, or stop and start sharing.</string>
+    <string name="monitor_toggle_show">Connection details</string>
+    <string name="monitor_peers_heading">Connected PCs</string>
+    <string name="monitor_flows_heading">Open connections (%1$d)</string>
+    <string name="monitor_empty">No open connections right now.</string>
+    <string name="preflight_vpn_blocks_title">Your VPN is blocking your PC</string>
+    <string name="preflight_vpn_blocks_body">While the VPN is on like this, your PC cannot reach this phone over Wi‑Fi or a hotspot. Relay can show you ways around it, and the PC still gets your VPN.</string>
+    <string name="preflight_outside_vpn_body">Your VPN is on, but it does not cover Relay. Your PC would use the phone’s ordinary connection.</string>
+    <string name="transport_adb_button">Share over the USB cable only</string>
+    <string name="transport_wifi_direct_button">Share over Wi‑Fi Direct</string>
+    <string name="adb_bridge_hint">For when Wi‑Fi does not work or a VPN is in the way. Needs USB debugging on this phone and adb, a free tool from Google, on the PC. Relay still asks before it lets a PC in.</string>
+    <string name="adb_bridge_toggle">Let a PC connect over a USB cable</string>
+    <string name="path_helper">Your PC can get in past the VPN.</string>
+    <string name="path_network_or_cable">If your VPN blocks the PC on Wi‑Fi, the USB cable is ready.</string>
+    <string name="path_vpn_may_block">PC can’t connect? Your VPN is probably blocking it.</string>
+    <string name="path_cable">Your VPN blocks the PC on Wi‑Fi, but the USB cable works. On the PC, choose “Connect by USB cable”.</string>
     <string name="path_cable_only">Sharing over the USB cable only. On the PC, choose “Connect by USB cable”.</string>
-    <string name="path_cable_missing">Waiting for the USB cable. Plug this phone into the PC and turn on USB debugging in Developer options.</string>
+    <string name="path_cable_missing">Plug this phone into the PC. USB debugging must be on in Android’s developer options.</string>
     <string name="approve_from_cable">the USB cable, or an app on this phone</string>
-    <string name="lan_helper_toggle">Use Shizuku when a VPN blocks the PC</string>
-    <string name="lan_helper_hint">Some VPNs stop your PC\'s packets before they reach Relay. With Shizuku (or Shevery) running, a small part of Relay can receive them instead. It only carries the PC\'s connection and does not change your VPN.</string>
+    <string name="helper_ask_title">Let your PC past the VPN?</string>
+    <string name="helper_ask_a_pc">a PC</string>
+    <string name="helper_ask_body">Your VPN seems to keep %1$s out. If you allow it, the PC starts Relay’s helper on this phone over the cable. The helper only carries the PC’s connection. You can change your answer in Settings, VPN help.</string>
+    <string name="own_helper_toggle">Let a PC start Relay’s helper</string>
+    <string name="own_helper_hint">The helper is a small part of Relay that runs beside the VPN and only carries your PC’s connection. If the PC drops when you unplug: plug in, set USB to “No data transfer”, and only then connect on the PC again. Changing the USB mode ends the helper.</string>
+    <string name="own_helper_active">Your PC is connected through Relay’s helper.</string>
+    <string name="phone_start_button">Start on this phone</string>
+    <string name="phone_start_hint">Relay leads you through it. It needs a Wi‑Fi network while it starts; the cable does not. Each time the phone has been turned off and on, press this again and turn on Wireless debugging. Android usually does not ask for the code again.</string>
+    <string name="phone_start_paired">This phone is paired, so no code is needed. After a restart of the phone, turn on Wireless debugging and press the button once.</string>
+    <string name="phone_helper_toggle">Use Relay’s helper</string>
+    <string name="phone_helper_hint">Relay starts its helper by itself when you share with a strict VPN on. Turn this off to use Shizuku or the cable, or none of them. The pairing is kept.</string>
+    <string name="phone_helper_running">The helper is running.</string>
+    <string name="phone_keep_toggle">Keep the helper until the phone restarts</string>
+    <string name="phone_keep_hint">Android ends the helper when a cable is pulled out or the USB mode changes. With this on, Relay starts it again by itself, without Wi‑Fi. For that, the phone’s debugging port (5555) stays open on its networks until it restarts. Only devices you have allowed get in. If Android asks about one you do not know, refuse.</string>
+    <string name="phone_start_open_settings">Open Android settings</string>
+    <string name="phone_start_forget">Forget the wireless debugging key</string>
+    <string name="phone_start_notifications">Allow Relay’s notifications first. You type Android’s code in one.</string>
+    <string name="phone_start_developer">Turn on developer options: in About phone, tap Build number seven times.</string>
+    <string name="phone_start_wifi">Connect this phone to a Wi‑Fi network. Its own hotspot does not count. No Wi‑Fi? Use the USB cable.</string>
+    <string name="phone_start_switches">In developer options, turn on USB debugging, then Wireless debugging. If both are on, turn Wireless debugging off and on again.</string>
+    <string name="phone_start_pair">Open Wireless debugging and tap “Pair device with pairing code”. Leave the code on the screen and type it in Relay\'s notification.</string>
+    <string name="phone_start_code">Type the six-digit code here. Leave the screen with the code open.</string>
+    <string name="phone_start_wrong_code">That code did not match. Tap “Pair device with pairing code” again and type the new code here.</string>
+    <string name="phone_start_working">Working…</string>
+    <string name="phone_start_ready">The helper is ready until the phone restarts. You can turn Wireless debugging off, but leave USB debugging on: without it the helper ends.</string>
+    <string name="phone_start_failed">The helper did not start. Turn Wireless debugging off and on again, or use the USB cable.</string>
+    <string name="phone_start_type_code">Enter code</string>
+    <string name="phone_start_code_label">Six-digit code</string>
+    <string name="phone_start_cancel">Cancel</string>
+    <string name="lan_helper_toggle">Use Shizuku</string>
+    <string name="lan_helper_hint">For people who already run Shizuku or Shevery. It does the same job as Relay’s helper and does not change your VPN.</string>
     <string name="lan_helper_not_running">Shizuku (or Shevery) is not running. Start it, then start sharing again.</string>
-    <string name="lan_helper_root">Shizuku is running as root. Relay uses it only when it was started with adb or wireless debugging.</string>
+    <string name="lan_helper_root">Shizuku is running as root, which Relay does not use. Start Shizuku with adb or wireless debugging instead.</string>
     <string name="lan_helper_needs_permission">Relay does not have permission yet. Allow it in Shizuku, or turn this off and on to be asked again.</string>
     <string name="lan_helper_ready">Ready. Relay uses it the next time you start sharing.</string>
-    <string name="lan_helper_active">In use: Shizuku is carrying your PC\'s connection.</string>
-    <string name="wifi_direct_credentials">Wi-Fi Direct: %1$s · Passphrase: %2$s · Host: %3$s</string>
-    <string name="advanced_section_power">Power-user controls</string>
-    <string name="power_dns_label">In-tunnel DNS server</string>
-    <string name="power_doh_label">DNS-over-HTTPS (DoH)</string>
+    <string name="lan_helper_active">Your PC is connected through Shizuku.</string>
+    <string name="wifi_direct_credentials">On the PC, join this Wi‑Fi: %1$s · Password: %2$s · Address: %3$s</string>
+    <string name="power_dns_label">Lookup server</string>
+    <string name="power_doh_label">Private website lookups</string>
     <string name="power_doh_off">Off</string>
+    <string name="power_doh_cloudflare">Cloudflare</string>
+    <string name="power_doh_google">Google</string>
+    <string name="power_doh_quad9">Quad9</string>
     <string name="power_doh_placeholder">https://cloudflare-dns.com/dns-query</string>
-    <string name="power_tether_ttl">Send the PC\'s traffic with TTL 65</string>
-    <string name="power_icmp_relay">Unprivileged ICMP echo relay (ping/traceroute)</string>
-    <string name="power_up_limit">Upload cap KB/s (0 = off)</string>
-    <string name="power_down_limit">Download cap KB/s (0 = off)</string>
-    <string name="power_quota_mb">Session quota MB (0 = off)</string>
-    <string name="power_forwards_label">Inbound LAN-to-PC port forwards</string>
-    <string name="power_forwards_hint">Format: tcp:8080-&gt;10.13.37.3:8080. The first PC paired by code is 10.13.37.3, the next 10.13.37.4. A PC that scanned the QR, or runs Relay 2.12 or older, is 10.13.37.2. The port opens only on the address Relay is sharing on.</string>
-    <string name="power_forwards_add">Add forward</string>
-    <string name="power_forwards_invalid">Use proto:port-&gt;10.13.37.x:port with a phone port of 1024 or higher (e.g. tcp:8080-&gt;10.13.37.3:8080)</string>
-    <string name="preflight_outside_vpn_title">Your PC won\'t get the VPN</string>
+    <string name="power_icmp_relay">Let the PC ping</string>
+    <string name="power_up_limit">Upload speed</string>
+    <string name="power_down_limit">Download speed</string>
+    <string name="power_quota_mb">Data limit each time you share</string>
+    <string name="power_forwards_label">Open a port to the PC</string>
+    <string name="power_forwards_hint">Lets other devices on your network reach a program on the PC, like a game server. Write tcp:8080-&gt;10.13.37.3:8080. The first PC connected by code is 10.13.37.3, the next 10.13.37.4; a PC that scanned the QR code, or has Relay 2.12 or older, is 10.13.37.2.</string>
+    <string name="power_forwards_add">Add</string>
+    <string name="power_forwards_invalid">Write it like tcp:8080-&gt;10.13.37.3:8080. The first port must be 1024 or higher.</string>
+    <string name="preflight_outside_vpn_title">Your PC will not get the VPN</string>
     <string name="monitor_peer_pending">not connected yet</string>
-    <string name="wifi_direct_denied">Wi-Fi Direct needs that permission. You can allow it in Android\'s settings for Relay.</string>
-    <string name="power_dns_invalid">That needs to be an address like 1.1.1.1. Until then Relay uses 1.1.1.1.</string>
-    <string name="power_doh_invalid">That needs to be a full https:// address. Until then DNS is not encrypted.</string>
-    <string name="power_yes">yes</string>
-    <string name="power_no">no</string>
-    <string name="power_accel_label">Root / kernel diagnostics</string>
-    <string name="power_accel_status">su: %1$s · kernel WG: %2$s</string>
+    <string name="wifi_direct_denied">Wi‑Fi Direct needs that permission. You can allow it for Relay in Android’s settings.</string>
+    <string name="power_dns_invalid">Type an address like 1.1.1.1. Until then Relay uses 1.1.1.1.</string>
+    <string name="power_doh_invalid">Type a full https:// address. Until then lookups are not encrypted.</string>
+
+    <!-- Cards on the home screen -->
+    <string name="vpn_help_open">Show me how</string>
+
+    <!-- Sharing -->
+    <string name="connected_quota_action">Change the limit</string>
+
+    <!-- Errors -->
+    <string name="error_other_ways">Other ways to share</string>
+
+    <!-- Notifications, tile, widget -->
+    <string name="notification_vpn_blocks">Your VPN is blocking your PC. Tap to fix it.</string>
+
+    <!-- Settings: shared parts -->
+    <string name="settings">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_general">General</string>
+    <string name="settings_general_hint">Language, appearance, running in the background</string>
+    <string name="settings_connection">Connection</string>
+    <string name="settings_connection_hint">USB cable and Wi‑Fi Direct</string>
+    <string name="settings_vpn">VPN help</string>
+    <string name="settings_vpn_hint">When a VPN on this phone keeps your PC out</string>
+    <string name="settings_privacy">Privacy and protection</string>
+    <string name="settings_privacy_hint">Trusted PCs and private lookups</string>
+    <string name="settings_limits">Limits</string>
+    <string name="settings_limits_hint">Speed and data your PC may use</string>
+    <string name="settings_expert">Expert</string>
+    <string name="settings_expert_hint">Most people never need these</string>
+    <string name="settings_help">Help and report</string>
+    <string name="settings_help_hint">Version, activity log, reporting a problem</string>
+    <string name="setting_on">On</string>
+    <string name="setting_off">Off</string>
+    <string name="setting_no_limit">No limit</string>
+    <string name="setting_default">Default: %1$s</string>
+    <string name="setting_reset">Reset</string>
+    <string name="setting_reset_named">Reset %1$s to its default</string>
+    <string name="setting_reset_page">Reset this page</string>
+    <string name="setting_reset_page_ask">Put every option on this page back to its default?</string>
+
+    <!-- Settings: General -->
+    <string name="language_title">Language</string>
+    <string name="language_hint">Changes right away. Sharing keeps running.</string>
+    <string name="language_system">Same as the phone</string>
+    <string name="language_english">English</string>
+    <string name="language_persian">فارسی</string>
+    <string name="theme_hint">Light, dark, or the same as the phone.</string>
+    <string name="background_title">Run with the screen off</string>
+    <string name="background_hint">Stops Android closing Relay to save battery. Everyone who shares for more than a few minutes needs it.</string>
+    <string name="background_allowed">Allowed</string>
+    <string name="setup_title">Setup and shortcuts</string>
+    <string name="setup_hint">Permissions, the Quick Settings tile and the home screen widget.</string>
+
+    <!-- Settings: Connection -->
+    <string name="transport_adb_hint">For when this phone has no Wi‑Fi or hotspot.</string>
+    <string name="transport_wifi_direct_hint">The phone makes a small Wi‑Fi network just for your PC. For when there is no Wi‑Fi and no hotspot.</string>
+    <string name="transport_stop_first">Stop sharing first.</string>
+
+    <!-- Settings: VPN help -->
+    <string name="vpn_state_none">No VPN is on. You do not need this page now.</string>
+    <string name="vpn_state_idle">Your VPN is on. Start sharing, and this page will say whether it is in the way.</string>
+    <string name="vpn_state_ok">Your VPN is on, and Relay sees nothing blocking your PC. Try to connect on the PC now.</string>
+    <string name="vpn_state_connected">Solved: your PC is connected.</string>
+    <string name="vpn_state_no_reply">A PC tried to connect and got no answer. If a VPN is on, it is the likely reason. Do the first step that suits you, then connect again on the PC.</string>
+    <string name="vpn_state_may_block">Your VPN is on and may block your PC. Try to connect on the PC. If it can’t, do the first step that suits you and try again.</string>
+    <string name="vpn_state_blocks">Your VPN is blocking your PC. Do the first step that suits you. The PC still gets your VPN.</string>
+    <string name="vpn_state_helper">Relay’s helper is ready to let your PC past the VPN. Connect on the PC now.</string>
+    <string name="vpn_state_shizuku">Shizuku is ready to let your PC past the VPN. Connect on the PC now.</string>
+    <string name="vpn_state_cable">Your VPN blocks Wi‑Fi, but the USB cable is ready. On the PC, choose “Connect by USB cable”.</string>
+    <string name="vpn_state_outside">Your VPN is on, but not for Relay, so your PC would not get it. Open your VPN app, find its list of apps, and add Relay.</string>
+    <string name="vpn_step_lan_title">Allow the local network in your VPN app</string>
+    <string name="vpn_step_lan_body">Look in the VPN app’s own settings for “LAN access”, “Allow LAN” or “local network”. Not every VPN app has it.</string>
+    <string name="vpn_step_lockdown_body">If “Block connections without VPN” is on in Android, turn it off too.</string>
+    <string name="vpn_step_lockdown_on">“Block connections without VPN” is on. Open VPN settings, tap the gear beside your VPN’s name and turn it off.</string>
+    <string name="vpn_step_cable_title">Or plug the phone into the PC once</string>
+    <string name="vpn_step_cable_keep_title">Or connect the PC with a USB cable</string>
+    <string name="vpn_step_cable_body">The PC needs adb, a free tool from Google. Installing it takes internet once.\nTo unplug later, first put the PC on the phone’s hotspot or the same Wi‑Fi.\nStart sharing and plug the phone in.\nSet USB to “No data transfer”. With “File transfer”, unplugging may end Relay’s helper.\nOn the PC, choose “Connect by USB cable”.\nOnce connected, unplug only if the PC is on that hotspot or Wi‑Fi. If not, leave the cable in.\nDo this again after each phone restart.</string>
+    <string name="vpn_step_cable_keep_body">The PC needs adb, a free tool from Google. Installing it takes internet once.\nStart sharing and plug the phone in.\nOn the PC, choose “Connect by USB cable”.\nLeave the cable in.</string>
+    <string name="vpn_step_cable_needs">Turn on USB debugging: in About phone, tap Build number seven times, then turn it on in Developer options.</string>
+    <string name="vpn_step_phone_title">Or start Relay’s helper on this phone, without a cable</string>
+    <string name="vpn_step_shizuku_title">Or use Shizuku, if you already have it</string>
+    <string name="own_helper_default">ask me the first time</string>
+    <string name="own_helper_unplug">You can unplug the cable.</string>
+    <string name="phone_start_forget_hint">Relay uses it to start its helper here. Without it, Android asks for a code next time.</string>
+
+    <!-- Settings: Privacy and protection -->
+    <string name="trusted_title">Trusted PCs</string>
+    <string name="power_doh_term">DNS over HTTPS (DoH)</string>
+    <string name="power_doh_hint">Encrypts the lookups your PC makes to find websites, so networks on the way cannot read them. The provider you pick still can. If it is unreachable, websites will not open.</string>
+    <string name="power_doh_own">Own address</string>
+
+    <!-- Settings: Limits -->
+    <string name="limits_hint">For a small data plan, or to keep some speed for the phone. Counts all PCs together.</string>
+    <string name="power_speed_unit">KB/s</string>
+    <string name="power_quota_unit">MB</string>
+    <string name="power_quota_hint">When it is used up, the PC goes offline until you raise it or start sharing again.</string>
+    <string name="limits_invalid">Type a whole number, or leave it empty for no limit.</string>
+
+    <!-- Settings: Expert -->
+    <string name="advanced_upstream_term">Upstream route</string>
+    <string name="advanced_upstream_manual_term">SOCKS5 proxy</string>
+    <string name="power_dns_term">DNS server</string>
+    <string name="power_dns_hint">Finds website addresses for your PC. With private lookups on, it is asked only for the provider’s own address. Change it only if websites do not open.</string>
+    <string name="power_icmp_term">ICMP echo</string>
+    <string name="power_icmp_hint">For testing a connection. Browsing, calls and games do not need it. Does not work through a VPN’s proxy, and some phones do not allow it.</string>
+    <string name="power_forwards_term">Port forwarding</string>
+    <string name="power_forwards_none">None</string>
+
+    <!-- Settings: Help and report -->
+    <string name="advanced_logs_hint">Stays on this phone unless you share it.</string>
+    <string name="report_hint">For when something does not work. You choose where it goes.</string>
+    <string name="monitor_hint">Which PCs are connected and what they are talking to, live. Only this phone sees it.</string>
+    <string name="licences_title">Licences</string>
+    <string name="licences_hint">Relay is GPL-3.0. The Persian typeface, Estedad, is under the SIL Open Font License.</string>
 </resources>

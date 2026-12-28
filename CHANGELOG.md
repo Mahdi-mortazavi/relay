@@ -9,6 +9,75 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-28
+
+A PC gets past a strict VPN on the phone without Shizuku and, from Android 11, without a cable; and both apps have
+a new look. One tester has used it on a real phone, a Galaxy A73; `docs/testing.md` lists what is still open.
+
+### Added
+
+- **A Settings place, behind the gear, on both apps.** It replaces the Advanced list. Every option
+  has a plain name, says what it is for and what its default is, and can be put back.
+  Settings from an older version are kept.
+- **VPN help, on both apps.** It gives the ways past the phone's VPN as numbered steps, and the
+  errors a VPN causes lead there. On the phone it also says how things stand now, and the home
+  screen and the notification lead to it.
+- **Relay's language can be chosen**, Persian or English, apart from the system's. A running
+  session goes on. From Android 13 it is also in the system's own app settings.
+- **Relay brings its own typeface for Persian**, Estedad (SIL Open Font License 1.1).
+- **Android: the setup checklist and the connection details** can be opened again from Settings.
+
+- **Android: Relay's helper has a switch of its own** once the phone is paired, so it can be
+  turned off without losing the pairing. The key can be removed with a button under it.
+- **Android: the helper can be kept until the phone restarts.** Off by default. It then comes back
+  by itself after a cable is pulled out or Wi-Fi goes, for which Android's debugging port stays
+  open. The option says what that means.
+- **Android: the helper starts by itself.** Once this phone's wireless debugging has been paired
+  with Relay, starting to share under a VPN also starts the helper, as long as Wireless debugging
+  is on. The code is not asked for again.
+
+### Changed
+
+- **New READMEs and pictures**, made from the real screens of this version.
+- **A new look, on both apps.** The icon's arc stands on the main screen, between phone and PC, and
+  is drawn in the state the connection is really in. Solid grounds and lines take the place of
+  the glass cards. On Android, Start Sharing and Stop stay at the bottom, under the thumb.
+- **In Persian, speeds and totals have Persian digits.** The code stays as it was. The PC also takes
+  a code typed with a Persian keyboard.
+- **Windows: an option that works only with another one is disabled until that one is on.** It could
+  be switched on and silently did nothing. Its value is kept.
+- **Windows: the phone's address moved** from the connected screen to Settings, Help and report.
+- **Android: the home screen shows one card at a time**, the one that matters most, instead
+  of up to six.
+
+### Removed
+
+- **Android: the option that sent the PC's traffic with a fixed TTL of 65.** A phone that
+  had it on goes back to the normal value after the update.
+
+### Fixed
+
+- **Some sites failed after a VPN was turned on under a connected PC**, often with
+  `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`. Windows and the browser kept the addresses they had been
+  given without the VPN. The PC now looks names up again when the phone's network changes.
+- **A connection could come up and carry nothing**, or not come up at all, right after an attempt
+  that had failed. The failed attempt's request arrived late and took the new connection's key.
+- **Stopping on one side left the other one "connected"** for up to three minutes. Each side now
+  tells the other, and the PC says that the phone stopped sharing.
+- **Android: turning a VPN on while a PC was connected cut the PC off** until sharing was stopped
+  and started. The helper, or Shizuku, is now called in the middle of a session too, and the PC
+  follows. Connections of the PC that were open on the old network are opened again on the new one.
+- **Android: a PC that went quiet kept its last speed on the screen.** It now falls to zero.
+- **Android: a reached data limit said "online"** above the sentence that said the opposite.
+- **Windows: a setting that Windows refused to save said so only in the log.** It now says so under
+  the option.
+- **Android: the helper that lets a PC past a strict VPN could not start** when another
+  app happened to hold UDP port 51822, for as long as that app ran. It now takes the
+  next free port.
+- **Windows: the first connection after a tunnel that had died could fail** with
+  `ERR_WG_START_FAILED`, when Windows took more than fifteen seconds to replace the
+  adapter. It is now tried once more.
+
 ## [2.13.1] — 2026-12-26
 
 ### Fixed

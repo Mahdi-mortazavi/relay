@@ -3,6 +3,7 @@ module github.com/Mahdi-mortazavi/relay/wg
 go 1.25.0
 
 require (
+	filippo.io/edwards25519 v1.2.0
 	golang.org/x/crypto v0.54.0
 	golang.org/x/mobile v0.0.0-20260811163000-1769bbc171f0
 	golang.zx2c4.com/wireguard v0.0.0-20231211153847-12269c276173

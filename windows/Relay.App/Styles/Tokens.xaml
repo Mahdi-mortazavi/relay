@@ -1,180 +1,179 @@
 <!--
-    The design system. Every value the UI uses lives here; components reference
-    tokens and never literals, so the whole app re-tunes from one file.
+    The design system on Windows (DESIGN.md). The colours are "dark" in shared/design-tokens.json,
+    and DesignTokensTests holds this file to that one: change it there first. Components reference
+    tokens and never literals.
 
-    Relay's window is a floating popover over DesktopAcrylic. That material is
-    the glass layer, and it is the ONLY glass in the app — nothing nested, no
-    glass on content. Everything drawn on top is opaque-enough surface or text,
-    which is what keeps it legible over an arbitrary wallpaper.
+    Dark only, and solid. The popover stands on an arbitrary wallpaper and has to read as one
+    object, and over a wallpaper nobody can promise a contrast.
 
-    The palette is deliberately dark-only. The window floats over a translucent
-    backdrop with its own scrim, so it reads as one consistent object regardless
-    of the desktop theme, and every foreground pair below was chosen against
-    that scrim rather than against a system background that can change.
+    No style here names a typeface or a line height: both follow the language, which can change
+    while the window is open. MainWindow.Typeset sets them.
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- ===== Color ==========================================================
-         Labels and fills at four levels each. One accent, used only for the
-         single most important interactive thing on screen. -->
+    <!-- ===== Colour ===== -->
+    <SolidColorBrush x:Key="GroundBrush" Color="#091111" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#131D1C" />
+    <SolidColorBrush x:Key="WellBrush" Color="#050909" />
+    <SolidColorBrush x:Key="TrackBrush" Color="#263332" />
+    <SolidColorBrush x:Key="InkBrush" Color="#EAF0EF" />
+    <SolidColorBrush x:Key="Ink2Brush" Color="#C0C9C9" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#9BA8A6" />
+    <SolidColorBrush x:Key="RuleBrush" Color="#26302F" />
+    <SolidColorBrush x:Key="EdgeBrush" Color="#6A7876" />
+    <SolidColorBrush x:Key="ReadyBrush" Color="#C0C9C9" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#4ADFBF" />
+    <SolidColorBrush x:Key="AccentInkBrush" Color="#05201B" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#EFB656" />
+    <SolidColorBrush x:Key="WarnSoftBrush" Color="#31240E" />
+    <SolidColorBrush x:Key="BadBrush" Color="#F87D7C" />
+    <SolidColorBrush x:Key="CodeBrush" Color="#F6F9F9" />
+    <SolidColorBrush x:Key="CodeInkBrush" Color="#091111" />
 
-    <Color x:Key="ScrimTopColor">#40101318</Color>
-    <Color x:Key="ScrimBottomColor">#59080A0E</Color>
-
-    <!-- The solid fallback for the one glass surface in the app. Every glass
-         token needs one: with transparency effects turned off there is no
-         backdrop behind the scrim, and a 25%-alpha gradient over nothing is a
-         window you can see the desktop through. Darker than the scrim on
-         purpose, so the same foreground pairs keep their contrast. -->
-    <SolidColorBrush x:Key="WindowSolidBrush" Color="#FF12161D" />
-
-    <SolidColorBrush x:Key="LabelPrimary"   Color="#F5FFFFFF" />
-    <SolidColorBrush x:Key="LabelSecondary" Color="#B8FFFFFF" />
-    <SolidColorBrush x:Key="LabelTertiary"  Color="#8AFFFFFF" />
-    <SolidColorBrush x:Key="LabelQuaternary" Color="#5CFFFFFF" />
-
-    <SolidColorBrush x:Key="FillPrimary"    Color="#1FFFFFFF" />
-    <SolidColorBrush x:Key="FillSecondary"  Color="#14FFFFFF" />
-    <SolidColorBrush x:Key="FillTertiary"   Color="#0DFFFFFF" />
-    <SolidColorBrush x:Key="FillSunken"     Color="#26000000" />
-
-    <SolidColorBrush x:Key="SeparatorBrush" Color="#1FFFFFFF" />
-    <SolidColorBrush x:Key="HairlineBrush"  Color="#2EFFFFFF" />
-
-    <!-- One accent. If two things on a screen are accented, one of them is wrong. -->
-    <Color x:Key="AccentColor">#4ADFBF</Color>
-    <SolidColorBrush x:Key="AccentBrush"        Color="#4ADFBF" />
-    <SolidColorBrush x:Key="AccentSoftBrush"    Color="#334ADFBF" />
-    <SolidColorBrush x:Key="AccentFaintBrush"   Color="#1A4ADFBF" />
-    <SolidColorBrush x:Key="OnAccentBrush"      Color="#05201B" />
-
-    <SolidColorBrush x:Key="WarningBrush"     Color="#F5B95F" />
-    <SolidColorBrush x:Key="WarningSoftBrush" Color="#1FF5B95F" />
-    <SolidColorBrush x:Key="DangerBrush"      Color="#FF7A75" />
-    <SolidColorBrush x:Key="DangerSoftBrush"  Color="#1FFF7A75" />
-
-    <!-- Interaction overlays, applied over whatever the control's own fill is. -->
-    <SolidColorBrush x:Key="OverlayHover"   Color="#1FFFFFFF" />
-    <SolidColorBrush x:Key="OverlayPressed" Color="#26000000" />
-    <SolidColorBrush x:Key="FocusRingBrush" Color="#CC4ADFBF" />
-
-    <!-- ===== Type ===========================================================
-         Segoe UI Variable is the Windows system face; Display is drawn for
-         large sizes and Text for small, which is the same optical-size idea as
-         SF Pro Display / Text. Tracking tightens as size grows. -->
-
-    <FontFamily x:Key="FontDisplay">Segoe UI Variable Display</FontFamily>
-    <FontFamily x:Key="FontText">Segoe UI Variable Text</FontFamily>
+    <!-- ===== Type and shape ===== -->
     <FontFamily x:Key="FontMono">Cascadia Mono, Consolas</FontFamily>
+    <FontFamily x:Key="FontIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-    <x:Double x:Key="SizeTitle">21</x:Double>
-    <x:Double x:Key="SizeHeadline">17</x:Double>
-    <x:Double x:Key="SizeBody">14.5</x:Double>
-    <x:Double x:Key="SizeCallout">13.5</x:Double>
-    <x:Double x:Key="SizeFootnote">12.5</x:Double>
-    <x:Double x:Key="SizeCaption">11.5</x:Double>
-    <x:Double x:Key="SizeCode">25</x:Double>
+    <x:Double x:Key="SizeFigure">32</x:Double>
+    <x:Double x:Key="SizeTitle">20</x:Double>
+    <x:Double x:Key="SizeHeading">16</x:Double>
+    <x:Double x:Key="SizeBody">14</x:Double>
+    <x:Double x:Key="SizeSmall">13</x:Double>
+    <x:Double x:Key="SizeCaption">12</x:Double>
 
-    <!-- Tracking is in 1/1000 em. Negative on display sizes, ~0 at body,
-         positive on the smallest text so it does not clot. -->
-    <x:Int32 x:Key="TrackTitle">-15</x:Int32>
-    <x:Int32 x:Key="TrackHeadline">-8</x:Int32>
-    <x:Int32 x:Key="TrackBody">0</x:Int32>
-    <x:Int32 x:Key="TrackCaption">12</x:Int32>
+    <CornerRadius x:Key="ControlCorner">10</CornerRadius>
+    <CornerRadius x:Key="PanelCorner">14</CornerRadius>
+    <CornerRadius x:Key="CaptionButtonCorner">7</CornerRadius>
 
-    <!-- ===== Shape ==========================================================
-         Concentricity: a child's radius is the parent's minus the padding
-         between them, so curves stay parallel instead of drifting. -->
+    <!-- ===== The framework's own controls, in these colours ===== -->
+    <CornerRadius x:Key="ControlCornerRadius">10</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
+    <StaticResource x:Key="SystemControlFocusVisualPrimaryBrush" ResourceKey="AccentBrush" />
+    <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
 
-    <x:Double x:Key="RadiusWindow">12</x:Double>
-    <x:Double x:Key="RadiusCard">16</x:Double>
-    <x:Double x:Key="RadiusControl">12</x:Double>
-    <x:Double x:Key="RadiusPill">24</x:Double>
-    <CornerRadius x:Key="CardCorner">16</CornerRadius>
-    <CornerRadius x:Key="ControlCorner">12</CornerRadius>
-    <CornerRadius x:Key="PillCorner">24</CornerRadius>
-    <CornerRadius x:Key="SunkenCorner">10</CornerRadius>
+    <!-- WinUI moves between these six as colours. A brush here is no error, and draws nothing. -->
+    <StaticResource x:Key="ToggleSwitchFillOff" ResourceKey="WellBrush" />
+    <Color x:Key="ToggleSwitchFillOffPointerOver">#131D1C</Color> <!-- Panel -->
+    <Color x:Key="ToggleSwitchFillOffPressed">#263332</Color> <!-- Track -->
+    <Color x:Key="ToggleSwitchFillOffDisabled">#091111</Color> <!-- Ground -->
+    <StaticResource x:Key="ToggleSwitchStrokeOff" ResourceKey="EdgeBrush" />
+    <Color x:Key="ToggleSwitchStrokeOffPointerOver">#C0C9C9</Color> <!-- Ink2 -->
+    <Color x:Key="ToggleSwitchStrokeOffPressed">#C0C9C9</Color> <!-- Ink2 -->
+    <Color x:Key="ToggleSwitchStrokeOffDisabled">#6A7876</Color> <!-- Edge -->
+    <StaticResource x:Key="ToggleSwitchKnobFillOff" ResourceKey="Ink2Brush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOffPointerOver" ResourceKey="InkBrush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOffPressed" ResourceKey="InkBrush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOffDisabled" ResourceKey="EdgeBrush" />
+    <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="AccentBrush" />
+    <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="AccentBrush" />
+    <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="AccentBrush" />
+    <StaticResource x:Key="ToggleSwitchFillOnDisabled" ResourceKey="EdgeBrush" />
+    <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="AccentBrush" />
+    <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="AccentBrush" />
+    <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="AccentBrush" />
+    <StaticResource x:Key="ToggleSwitchStrokeOnDisabled" ResourceKey="EdgeBrush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="AccentInkBrush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="AccentInkBrush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="AccentInkBrush" />
+    <StaticResource x:Key="ToggleSwitchKnobFillOnDisabled" ResourceKey="GroundBrush" />
 
-    <!-- ===== Spacing: 4pt grid ============================================== -->
-    <x:Double x:Key="Space1">4</x:Double>
-    <x:Double x:Key="Space2">8</x:Double>
-    <x:Double x:Key="Space3">12</x:Double>
-    <x:Double x:Key="Space4">16</x:Double>
-    <x:Double x:Key="Space5">20</x:Double>
-    <x:Double x:Key="Space6">24</x:Double>
-    <x:Double x:Key="Space8">32</x:Double>
+    <StaticResource x:Key="TextControlBackground" ResourceKey="WellBrush" />
+    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="WellBrush" />
+    <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="WellBrush" />
+    <StaticResource x:Key="TextControlForeground" ResourceKey="InkBrush" />
+    <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="InkBrush" />
+    <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="InkBrush" />
+    <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="MutedBrush" />
+    <StaticResource x:Key="TextControlPlaceholderForegroundPointerOver" ResourceKey="MutedBrush" />
+    <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="MutedBrush" />
+    <StaticResource x:Key="TextControlBorderBrush" ResourceKey="EdgeBrush" />
+    <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="Ink2Brush" />
+    <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="AccentBrush" />
 
-    <Thickness x:Key="WindowPadding">20,16,20,18</Thickness>
+    <StaticResource x:Key="ComboBoxBackground" ResourceKey="WellBrush" />
+    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="PanelBrush" />
+    <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="TrackBrush" />
+    <StaticResource x:Key="ComboBoxForeground" ResourceKey="InkBrush" />
+    <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="EdgeBrush" />
+    <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="Ink2Brush" />
+    <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="Ink2Brush" />
+    <StaticResource x:Key="ComboBoxDropDownGlyphForeground" ResourceKey="MutedBrush" />
+    <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="PanelBrush" />
+    <StaticResource x:Key="ComboBoxDropDownBorderBrush" ResourceKey="EdgeBrush" />
+    <StaticResource x:Key="ComboBoxItemPillFillBrush" ResourceKey="AccentBrush" />
+    <!-- A step of VPN help: a row like the others, with no card around it. -->
+    <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderPointerOverBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderHeaderBorderPressedBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderContentBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="Transparent" />
+    <Thickness x:Key="ExpanderHeaderPadding">0,10</Thickness>
+    <Thickness x:Key="ExpanderContentPadding">0,0,0,16</Thickness>
+    <StaticResource x:Key="FlyoutPresenterBackground" ResourceKey="PanelBrush" />
+    <StaticResource x:Key="FlyoutBorderThemeBrush" ResourceKey="EdgeBrush" />
 
-    <!-- Pointer targets never go below 44px, whatever the label size. -->
-    <x:Double x:Key="TargetMin">44</x:Double>
-    <x:Double x:Key="ButtonHeight">46</x:Double>
-
-    <!-- ===== Controls =======================================================
-         Two button roles only, and they must not look interchangeable: the
-         accent one is the thing to do, the plain one is the way out. A third
-         "quiet" role carries destructive/secondary text actions. -->
-
+    <!-- ===== Buttons =====
+         Filled is the one next step, outlined another way, quiet the way out. At most one filled
+         button on a screen. -->
     <Style x:Key="ButtonBase" TargetType="Button">
-        <Setter Property="CornerRadius" Value="{StaticResource PillCorner}" />
-        <!-- A floor, not a fixed height: Windows' Text size setting scales the
-             label, and a fixed 46 clipped it (docs/ux-audit.md P-30). -->
-        <Setter Property="MinHeight" Value="{StaticResource ButtonHeight}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCorner}" />
+        <!-- A floor, not a height: Windows' Text size setting scales the label. -->
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="Padding" Value="16,8" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
-        <Setter Property="FontFamily" Value="{StaticResource FontText}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FontSize" Value="{StaticResource SizeBody}" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <!-- Focus indication is the framework's own visual, re-coloured to the
-             accent and pushed outside the fill. Drawing a ring inside the
-             template instead would depend on Button raising a "Focused" visual
-             state, and a keyboard user losing their place is not something to
-             stake on that: this path is rendered by the focus manager itself. -->
         <Setter Property="UseSystemFocusVisuals" Value="True" />
-        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource FocusRingBrush}" />
+        <!-- For a label that is only words: a long one wraps, and its lines stay centred. -->
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextAlignment="Center" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="FocusVisualPrimaryBrush" Value="{StaticResource AccentBrush}" />
         <Setter Property="FocusVisualPrimaryThickness" Value="2" />
-        <Setter Property="FocusVisualSecondaryBrush" Value="Transparent" />
         <Setter Property="FocusVisualSecondaryThickness" Value="0" />
         <Setter Property="FocusVisualMargin" Value="-3" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Grid>
-                        <Border x:Name="Bd"
-                                CornerRadius="{TemplateBinding CornerRadius}"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <Grid>
-                                <Border x:Name="Overlay"
-                                        CornerRadius="{TemplateBinding CornerRadius}"
-                                        Background="Transparent" />
-                                <ContentPresenter x:Name="Content"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center"
-                                                  Foreground="{TemplateBinding Foreground}"
-                                                  Content="{TemplateBinding Content}" />
-                            </Grid>
-                        </Border>
+                    <Grid x:Name="Bd"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border x:Name="Overlay" Background="{StaticResource InkBrush}" Opacity="0" />
+                        <ContentPresenter Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          TextWrapping="Wrap"
+                                          Content="{TemplateBinding Content}" />
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Overlay.Background" Value="{StaticResource OverlayHover}" />
+                                        <Setter Target="Overlay.Opacity" Value="0.08" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Overlay.Background" Value="{StaticResource OverlayPressed}" />
+                                        <Setter Target="Overlay.Opacity" Value="0.14" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
-                                        <Setter Target="Bd.Opacity" Value="0.35" />
-                                        <Setter Target="Content.Opacity" Value="0.5" />
+                                        <Setter Target="Bd.Opacity" Value="0.5" />
                                     </VisualState.Setters>
                                 </VisualState>
                             </VisualStateGroup>
@@ -185,110 +184,94 @@
         </Setter>
     </Style>
 
-    <!-- The one thing to do on this screen. -->
-    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+    <Style x:Key="FilledButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
         <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource AccentInkBrush}" />
     </Style>
 
-    <!-- The way out, or the lesser of two paths. Visibly recessive. -->
-    <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
-        <Setter Property="Background" Value="{StaticResource FillPrimary}" />
-        <Setter Property="Foreground" Value="{StaticResource LabelPrimary}" />
-        <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
-        <Setter Property="FontWeight" Value="Normal" />
+    <Style x:Key="OutlinedButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
+        <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource EdgeBrush}" />
     </Style>
 
-    <!-- Text-weight action: no fill at all, so it cannot compete with either. -->
     <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource LabelSecondary}" />
         <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="FontSize" Value="{StaticResource SizeCallout}" />
-        <Setter Property="MinHeight" Value="{StaticResource TargetMin}" />
     </Style>
 
-    <!--
-        Caption controls. Relay draws its own: the window is created with
-        SetBorderAndTitleBar(true, false), so there is no system caption and
-        therefore no close button — which is exactly how a user came to report
-        that the window could not be closed. Escape worked; nothing on screen
-        said so.
+    <!-- A row of a list: as wide as the page, and its hover reaches past the text on both sides. -->
+    <Style x:Key="RowButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="ContentTemplate" Value="{x:Null}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="MinHeight" Value="48" />
+        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="Margin" Value="-12,0" />
+        <Setter Property="FocusVisualMargin" Value="0" />
+    </Style>
 
-        Small, quiet, and 32x28 rather than the 44pt touch minimum used
-        elsewhere: these are pointer-only affordances on a pointer-only surface,
-        and sizing them like primary actions would make the header shout.
-    -->
-    <Style x:Key="CaptionButton" TargetType="Button">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{StaticResource LabelTertiary}" />
+    <!-- Relay draws its own caption: the window has no system title bar. Small, because they are for
+         a pointer only: Escape and Ctrl+comma do the same from the keyboard. -->
+    <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+        <Setter Property="ContentTemplate" Value="{x:Null}" />
+        <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="28" />
+        <Setter Property="MinHeight" Value="28" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="CornerRadius" Value="7" />
-        <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
-        <Setter Property="FontSize" Value="11" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="CornerRadius" Value="{StaticResource CaptionButtonCorner}" />
+        <Setter Property="FocusVisualMargin" Value="0" />
     </Style>
 
-    <!-- ===== Text roles ===================================================== -->
+    <!-- ===== Text ===== -->
+    <Style x:Key="TextBase" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource SizeBody}" />
+        <!-- Said, or a hint in a row would take the weight of the button around it. -->
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{StaticResource Ink2Brush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <!-- By the layout and not by the first letter: "{0} is connected" with a Latin name would
+             otherwise run left to right in Persian. -->
+        <Setter Property="TextReadingOrder" Value="UseFlowDirection" />
+    </Style>
 
-    <Style x:Key="TitleText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
+    <Style x:Key="TitleText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
         <Setter Property="FontSize" Value="{StaticResource SizeTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CharacterSpacing" Value="{StaticResource TrackTitle}" />
-        <Setter Property="Foreground" Value="{StaticResource LabelPrimary}" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
     </Style>
 
-    <Style x:Key="HeadlineText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontDisplay}" />
-        <Setter Property="FontSize" Value="{StaticResource SizeHeadline}" />
+    <Style x:Key="FigureText" TargetType="TextBlock" BasedOn="{StaticResource TitleText}">
+        <Setter Property="FontSize" Value="{StaticResource SizeFigure}" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+
+    <Style x:Key="HeadingText" TargetType="TextBlock" BasedOn="{StaticResource TitleText}">
+        <Setter Property="FontSize" Value="{StaticResource SizeHeading}" />
+    </Style>
+
+    <Style x:Key="NameText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CharacterSpacing" Value="{StaticResource TrackHeadline}" />
-        <Setter Property="Foreground" Value="{StaticResource LabelPrimary}" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
     </Style>
 
-    <Style x:Key="BodyText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SizeBody}" />
-        <Setter Property="Foreground" Value="{StaticResource LabelSecondary}" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="TextAlignment" Value="Center" />
-        <Setter Property="LineHeight" Value="21" />
+    <Style x:Key="BodyText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}" />
+
+    <Style x:Key="SmallText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
+        <Setter Property="FontSize" Value="{StaticResource SizeSmall}" />
     </Style>
 
-    <Style x:Key="FootnoteText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SizeFootnote}" />
-        <Setter Property="Foreground" Value="{StaticResource LabelTertiary}" />
-        <Setter Property="TextWrapping" Value="Wrap" />
-        <Setter Property="TextAlignment" Value="Center" />
-        <Setter Property="LineHeight" Value="18" />
+    <Style x:Key="HintText" TargetType="TextBlock" BasedOn="{StaticResource SmallText}">
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
     </Style>
 
-    <Style x:Key="CaptionText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontText}" />
+    <Style x:Key="CaptionText" TargetType="TextBlock" BasedOn="{StaticResource TextBase}">
         <Setter Property="FontSize" Value="{StaticResource SizeCaption}" />
-        <Setter Property="CharacterSpacing" Value="{StaticResource TrackCaption}" />
-        <!-- Tertiary, not quaternary. 36% white at 11.5px composited to 3.3:1,
-             and this style carries the status word and every Advanced label;
-             54% is 6.0:1 (docs/ux-audit.md P-22). Quaternary stays for
-             decoration that is not text. -->
-        <Setter Property="Foreground" Value="{StaticResource LabelTertiary}" />
+        <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
     </Style>
 
-    <Style x:Key="MonoText" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontMono}" />
-        <Setter Property="FontSize" Value="{StaticResource SizeFootnote}" />
-        <Setter Property="Foreground" Value="{StaticResource LabelTertiary}" />
+    <Style x:Key="Rule" TargetType="Border">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{StaticResource RuleBrush}" />
     </Style>
-
 </ResourceDictionary>

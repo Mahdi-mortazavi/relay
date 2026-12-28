@@ -473,22 +473,20 @@ func TestTcpBridgeStopWithIdleClient(t *testing.T) {
 	}
 }
 
-func TestTetherTTLAppliesToDirectUpstream(t *testing.T) {
+func TestDirectUpstreamDials(t *testing.T) {
 	tunDev, err := newNetTun(mtu)
 	if err != nil {
 		t.Fatalf("newNetTun: %v", err)
 	}
 	defer tunDev.Close()
 
-	// Simulate StartVia("", "") and SetUpstream("") both storing direct{ttl: nil}.
+	// Simulate StartVia("", "") and SetUpstream("") both storing direct{}.
 	out, err := newUpstream("")
 	if err != nil {
 		t.Fatalf("newUpstream: %v", err)
 	}
 	tunDev.setUpstream(out)
-	tunDev.tetherTTL.Store(65)
 
-	// Verify dial preserves d.tetherTTL on direct{}.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -504,12 +502,8 @@ func TestTetherTTLAppliesToDirectUpstream(t *testing.T) {
 	if ref == nil {
 		t.Fatal("expected non-nil out")
 	}
-	d, ok := ref.upstream.(direct)
-	if !ok {
+	if _, ok := ref.upstream.(direct); !ok {
 		t.Fatalf("expected direct upstream, got %T", ref.upstream)
-	}
-	if d.ttl != nil {
-		t.Fatal("expected stored direct{} to have nil ttl before netTun.dial wraps it")
 	}
 	c, err := tunDev.dial("tcp", ln.Addr().String())
 	if err != nil {
@@ -695,4 +689,62 @@ func freeTCPPort(t *testing.T) int {
 	port := ln.Addr().(*net.TCPAddr).Port
 	_ = ln.Close()
 	return port
+}
+
+// The phone hands the PC two resolvers, 1.1.1.1 and its own fd13:37::1, and
+// Windows asks both. One that never answers costs every name a full timeout.
+func TestTheTunnelsOwnResolverAnswersOnBothOfItsAddresses(t *testing.T) {
+	socket, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := socket.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if n > 2 {
+				_, _ = socket.WriteTo(buildMockDNSReply(binary.BigEndian.Uint16(buf), net.IPv4(93, 184, 216, 34)), from)
+			}
+		}
+	}()
+
+	for _, side := range []struct{ client, resolver string }{
+		{"10.13.37.2", tunnelAddress},
+		{"fd13:37::2", tunnelAddressV6},
+	} {
+		serverPriv, serverPub := keyPair(t)
+		clientPriv, clientPub := keyPair(t)
+		port := freeUDPPort(t)
+		endpoint, err := Start(fmt.Sprintf(
+			"private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\nallowed_ip=fd13:37::2/128\n",
+			serverPriv, port, clientPub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer endpoint.Stop()
+		if err := endpoint.SetTunnelDNS(socket.LocalAddr().String(), ""); err != nil {
+			t.Fatal(err)
+		}
+		_, clientNet := wireguardClientAt(t, clientPriv, serverPub, side.client, port)
+
+		conn, err := clientNet.Dial("udp", net.JoinHostPort(side.resolver, "53"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		answered := false
+		for try := 0; try < 5 && !answered; try++ {
+			_, _ = conn.Write(buildSimpleAQuery("example.com", 0x1234))
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			n, err := conn.Read(make([]byte, 512))
+			answered = err == nil && n > 12
+		}
+		if !answered {
+			t.Errorf("%s did not answer a name", side.resolver)
+		}
+	}
 }

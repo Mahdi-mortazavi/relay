@@ -2,6 +2,7 @@ package io.relay.app.service
 
 import android.content.Context
 import android.os.PowerManager
+import android.os.SystemClock
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.HandshakeWatch
 import io.relay.app.core.PcPath
@@ -9,7 +10,7 @@ import io.relay.app.core.WarningCode
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnStatus
 import io.relay.app.net.WifiDirectLink
-import io.relay.app.net.lan.ShizukuLink
+import io.relay.app.net.lan.LanSession
 import io.relay.app.net.wg.WgForwarder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,7 +32,7 @@ class PeerWatch(
     private val settings: Settings,
     private val scope: CoroutineScope,
     private val onTick: (WgForwarder) -> Unit,
-    private val lan: () -> ShizukuLink.Session?,
+    private val lan: () -> LanSession?,
     private val path: () -> PcPath,
     private val wifiDirect: () -> WifiDirectLink?,
     private val cable: () -> Boolean,
@@ -61,6 +62,11 @@ class PeerWatch(
     /** Whether a connected PC is on the cable, as the last tick saw it. */
     @Volatile
     var pcOnCable = false
+        private set
+
+    /** How long a connected PC has not been heard from, or 0 when none is connected. */
+    @Volatile
+    var silentMs = 0L
         private set
 
     @Volatile
@@ -98,6 +104,8 @@ class PeerWatch(
             var sayFailedAt = FAILED_DIALS_WORTH_SAYING
             var raised: WarningCode? = null
             var heardBeforeMove = emptyMap<String, Long>()
+            var heardBytes = 0L
+            var heardAt = SystemClock.elapsedRealtime()
             while (isActive) {
                 delay(PEER_POLL_MS)
                 onTick(forwarder)
@@ -148,6 +156,12 @@ class PeerWatch(
                 val alive = EndpointStats.alive(peers, nowSec, heardBeforeMove)
                 // The helper's PCs were given their own address above.
                 pcOnCable = cable() && alive.any { it.endpoint.startsWith("127.") }
+                val bytes = peers.sumOf { it.rxBytes }
+                if (bytes != heardBytes || alive.isEmpty()) {
+                    heardBytes = bytes
+                    heardAt = SystemClock.elapsedRealtime()
+                }
+                silentMs = SystemClock.elapsedRealtime() - heardAt
                 val activePeers = if (peers.isNotEmpty()) {
                     alive.size
                 } else {
@@ -190,6 +204,7 @@ class PeerWatch(
                         path = path(),
                         pcOnCable = pcOnCable,
                         lanHelper = lan() != null,
+                        ownHelper = lan()?.own == true,
                         wifiDirect = wifiDirect()?.state?.value ?: WifiDirectLink.State.Inactive,
                     ),
                 )
@@ -216,6 +231,7 @@ class PeerWatch(
      */
     fun reset() {
         pcOnCable = false
+        silentMs = 0L
         moved = false
         configuredAtMs = null
         pcWentUnanswered = false

@@ -6,14 +6,16 @@ import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.WarningCode
-import io.relay.app.net.AccelHelper
 import io.relay.app.net.ProxyScan
 import io.relay.app.net.UsbLink
 import io.relay.app.net.VpnLockdown
 import io.relay.app.net.VpnPreFlight
+import io.relay.app.net.lan.LocalAdb
+import io.relay.app.net.lan.OwnHelper
 import io.relay.app.net.lan.ShizukuLink
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.service.ConnectionRepository
+import io.relay.app.service.HelperSetupService
 import io.relay.app.service.InstallSource
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
@@ -22,7 +24,9 @@ import io.relay.app.service.SharingService
 import io.relay.app.core.UpdateCheck
 import io.relay.app.service.UpdateFetcher
 import io.relay.app.service.UpdateNotice
+import io.relay.app.service.VpnWatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +34,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -61,8 +66,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val preFlight: StateFlow<VpnPreFlight.Report?> = ConnectionRepository.preFlight
     val logs: StateFlow<List<LocalLog.Entry>> = LocalLog.entries
 
-    val accelCapabilities: AccelHelper.Capabilities by lazy { AccelHelper.probe() }
-
     private val _customDns = MutableStateFlow(settings.customDns)
     val customDns: StateFlow<String> = _customDns.asStateFlow()
 
@@ -77,14 +80,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDohUrl(value: String) {
         settings.dohUrl = value
         _dohUrl.value = value.trim()
-    }
-
-    private val _tetherTtl65 = MutableStateFlow(settings.tetherTtl65)
-    val tetherTtl65: StateFlow<Boolean> = _tetherTtl65.asStateFlow()
-
-    fun setTetherTtl65(enabled: Boolean) {
-        settings.tetherTtl65 = enabled
-        _tetherTtl65.value = enabled
     }
 
     private val _icmpRelay = MutableStateFlow(settings.icmpRelay)
@@ -132,6 +127,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun clearInboundForwards() {
+        settings.inboundForwardsSpec = ""
+        _inboundForwardsSpec.value = ""
+    }
+
     fun removeInboundForwardRule(proto: String, listenPort: Int) {
         val updated = Settings.parseInboundForwards(settings.inboundForwardsSpec)
             .filterNot { it.proto == proto && it.listenPort == listenPort }
@@ -159,11 +159,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled) ShizukuLink.requestPermission()
     }
 
-    fun refreshPreFlight() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val report = VpnPreFlight.inspect(getApplication(), settings.upstreamProxy)
-            ConnectionRepository.setPreFlight(report)
+    private val _ownHelper = MutableStateFlow(settings.ownHelper)
+    val ownHelper: StateFlow<OwnHelper.Consent> = _ownHelper.asStateFlow()
+
+    init {
+        // The answer to a PC's question changes it from outside this screen.
+        viewModelScope.launch { OwnHelper.consent.collect { _ownHelper.value = settings.ownHelper } }
+    }
+
+    /** Anything but yes also ends what is waiting for Relay as the shell (ADR-0017). */
+    fun setOwnHelper(answer: OwnHelper.Consent) {
+        settings.ownHelper = answer
+        _ownHelper.value = answer
+        if (answer != OwnHelper.Consent.ALLOWED) {
+            HelperSetupService.cancel(getApplication())
+            OwnHelper.dismiss()
+            if (settings.keepHelper) closeDebugging()
         }
+    }
+
+    private val _keepHelper = MutableStateFlow(settings.keepHelper)
+    val keepHelper: StateFlow<Boolean> = _keepHelper.asStateFlow()
+
+    /** Turning it on takes effect when the helper is next started; turning it off closes the port (ADR-0020). */
+    fun setKeepHelper(enabled: Boolean) {
+        settings.keepHelper = enabled
+        _keepHelper.value = enabled
+        if (!enabled) closeDebugging()
+    }
+
+    /** Relay can no longer start its helper here, and leaves nothing open behind it. */
+    fun forgetPairing() {
+        HelperSetupService.cancel(getApplication())
+        val kept = settings.keepHelper
+        settings.keepHelper = false
+        _keepHelper.value = false
+        val adb = LocalAdb(getApplication())
+        // The key is what closes it, so it goes last.
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            if (kept) adb.stopKeeping()
+            adb.forget()
+        }
+    }
+
+    private fun closeDebugging() {
+        val adb = LocalAdb(getApplication())
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) { adb.stopKeeping() }
+    }
+
+    /** Runs while the screen is in front of someone. */
+    suspend fun watchVpn() = VpnWatch.run(getApplication(), settings)
+
+    private val _closedCards = MutableStateFlow<Set<HomeCard>>(emptySet())
+
+    /** The cards that were closed, until sharing stops or Relay is opened again without sharing. */
+    val closedCards: StateFlow<Set<HomeCard>> = _closedCards.asStateFlow()
+
+    init {
+        viewModelScope.launch { state.collect { if (it.stopped) reopenCards() } }
+    }
+
+    fun closeCard(card: HomeCard) {
+        // The cable has its own rule: plugged in again, it is a new question.
+        if (card == HomeCard.USB) dismissUsbOffer() else _closedCards.update { it + card.closes }
+    }
+
+    /** Relay came back to the front. */
+    fun cameBack() {
+        if (state.value.stopped) reopenCards()
+    }
+
+    private fun reopenCards() {
+        _closedCards.value = emptySet()
+        offer = UsbLink.Offer()
     }
 
     fun startWifiDirect() = SharingService.startWifiDirect(getApplication())
@@ -218,10 +286,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun dismissUpdate() {
-        _updateAvailable.value = null
-    }
-
     /** True while an update is being fetched, so the button cannot be tapped twice. */
     private val _updating = MutableStateFlow(false)
     val updating: StateFlow<Boolean> = _updating
@@ -274,7 +338,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cable: StateFlow<UsbLink.Cable> = _cable.asStateFlow()
 
     /** Applies the dismissal rule; see [UsbLink.Offer]. */
-    private val offer = UsbLink.Offer()
+    private var offer = UsbLink.Offer()
 
     /**
      * Polls the cable for as long as the screen is in front of someone.
@@ -307,7 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * on a wall charger should not lose the feature on the day they actually
      * plug into their PC.
      */
-    fun dismissUsbOffer() {
+    private fun dismissUsbOffer() {
         offer.dismiss()
         _cable.value = UsbLink.Cable.Absent
     }
@@ -341,7 +405,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setUpstreamProxy(value: String) {
         settings.upstreamProxy = value
-        _upstreamProxy.value = value.trim()
+        _upstreamProxy.value = settings.upstreamProxy
     }
 
     private val _automaticRoute = MutableStateFlow(settings.automaticRoute)
@@ -375,7 +439,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * reroute someone's traffic because they opened a section.
      *
      * Re-entrant calls are dropped rather than queued. The screen runs this on
-     * its own when Advanced opens with the field empty, and a recomposition
+     * its own when Expert opens with the field empty, and a recomposition
      * must not start a second scan on top of the first.
      */
     fun scanForProxy() {
@@ -427,8 +491,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ConnectionRepository.dispatch("dismiss") { ConnectionState.Idle }
         startSharing()
     }
-
-    fun dismissWarning(code: WarningCode) = ConnectionRepository.setWarning(code, active = false)
 
     fun setThemeMode(mode: String) {
         settings.themeMode = mode
