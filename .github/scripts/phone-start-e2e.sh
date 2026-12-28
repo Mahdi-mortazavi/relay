@@ -70,9 +70,14 @@ press_start() {
 }
 # Android's own switch, and the question it asks about the network.
 wireless_on() {
-  adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
   # A tap can be lost, and Android 14 has asked about the network already on the first screen.
-  for _ in 1 2 3 4; do
+  for _ in 1 2 3 4 5; do
+    # Just after a restart Android can fail to bring its settings up, and Relay's own screen,
+    # which stays in front then, says "Off" as well.
+    for _ in 1 2 3 4; do
+      adb shell dumpsys window | grep 'mCurrentFocus' | grep -q 'com.android.settings' && break
+      adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 4
+    done
     ui see 'Use wireless debugging|Off|Allow' 3 2>/dev/null || need tap 'Wireless debugging' 90 --scroll
     sleep 1
     ui tap 'Use wireless debugging|Off|Allow' 8 2>/dev/null
