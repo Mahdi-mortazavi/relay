@@ -144,8 +144,9 @@ packet that went out through the VPN.
 | Lockdown | the PC cannot pair | works |
 | Lockdown, on a link in Android's own "local" network, as tethering is | the PC cannot pair | works |
 
-That last link is a virtual pair, not a real hotspot or cable. No real phone and
-no real VPN app was measured, so this is not a promise about either. Port
+That last link is a virtual pair, not a real hotspot or cable. On a real phone, one
+tester got a PC in with Shizuku under strict VPN apps (Samsung Galaxy A73, 2.14.0-beta.2;
+VPN names and Android version not given). That is one phone, not a promise about others. Port
 forwards into the PC do not go through the helper, and the VPN still blocks them.
 
 ### Relay's own helper (ADR-0017)
@@ -165,7 +166,9 @@ On Android 11 and later the same helper can be started on the phone, with no PC 
 "Or start Relay’s helper on this phone, without a cable".
 It needs a Wi-Fi network while it starts, because Android turns on wireless debugging only
 then, and USB debugging has to stay on. `.github/scripts/phone-start-e2e.sh` measures it on
-the two emulators, under the same VPN and lockdown.
+the two emulators, under the same VPN and lockdown. The same tester got a PC in this way on the
+Galaxy A73. Pulling out the cable there ended the helper, for which
+[ADR-0020](adr/0020-keeping-the-helper.md) adds an option; that option has run on an emulator only.
 
 ### The USB cable (ADR-0014)
 

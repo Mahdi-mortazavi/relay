@@ -9,6 +9,11 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-28
+
+A PC gets past a strict VPN on the phone without Shizuku and, from Android 11, without a cable; and both apps have
+a new look. One tester has used it on a real phone, a Galaxy A73; `docs/testing.md` lists what is still open.
+
 ### Added
 
 - **A Settings place, behind the gear, on both apps.** It replaces the Advanced list. Every option
@@ -33,6 +38,7 @@ Artifacts for every version are on the
 
 ### Changed
 
+- **New READMEs and pictures**, made from the real screens of this version.
 - **A new look, on both apps.** The icon's arc stands on the main screen, between phone and PC, and
   is drawn in the state the connection is really in. Solid grounds and lines take the place of
   the glass cards. On Android, Start Sharing and Stop stay at the bottom, under the thumb.

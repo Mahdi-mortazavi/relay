@@ -1,0 +1,8 @@
+• Gets your PC past strict VPNs with Relay's own helper. No Shizuku needed, and no cable from Android 11
+• A new, simpler look, and a real Settings page
+• VPN help, step by step
+• Turning a VPN on no longer cuts the PC off
+• Stop on one side and the other knows
+• Choose Persian or English
+
+Update Relay on the PC too.

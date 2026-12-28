@@ -162,8 +162,8 @@ the only mode), *leak protection*, *diagnostic report*. Connection states are
 - **Bilingual, neither language an afterthought.** English-first with a Persian
   companion; both languages appear together in the cover art and the roadmap.
 - **Assets:** `docs/assets/` — `icon.svg`, `cover.svg` / `cover-mobile.svg`,
-  download buttons in both languages, `android-sharing.png`, `windows-idle.png`,
-  `relay-demo.gif`. The launcher icon is themed on Android 13+.
+  download buttons in both languages, `screens/` (the real screens, from the
+  device tests), `relay-demo.gif`, `steps-*.jpg`, `online-*.jpg`. `scripts/readme-media.py` draws them all. The launcher icon is themed on Android 13+.
 - **Trademark note that must survive:** "WireGuard" is a registered trademark of
   Jason A. Donenfeld.
 

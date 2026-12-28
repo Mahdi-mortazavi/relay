@@ -34,8 +34,9 @@ SOCKS5 proxy port, Relay can send the PC's traffic through it — so the PC gets
 the VPN too, rather than only the phone's own connection. Relay will look for
 that port for you.
 
-If the VPN blocks the PC altogether, a USB cable with USB debugging on, or the
-optional Shizuku helper, can still let it in.
+If the VPN blocks the PC altogether, Relay's own helper can carry the PC's
+connection past it: started on the phone through wireless debugging (Android 11
+and later), or over a USB cable. Shizuku works too.
 
 UPDATES
 

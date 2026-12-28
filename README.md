@@ -11,20 +11,17 @@
 &nbsp;
 [<img src="docs/assets/btn-android.svg" alt="Download Relay for Android" height="46">](https://github.com/Mahdi-mortazavi/relay/releases/latest/download/Relay-android-arm64-v8a.apk)
 &nbsp;
-[<img src="docs/assets/btn-film.svg" alt="Watch Relay work" height="46">](#see-it-work)
-&nbsp;
 [<img src="docs/assets/btn-guide-fa.svg" alt="راهنمای فارسی" height="46">](README.fa.md)
 
 [![Latest release](https://img.shields.io/github/v/release/Mahdi-mortazavi/relay?sort=semver&color=4ADFBF&label=release)](https://github.com/Mahdi-mortazavi/relay/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Mahdi-mortazavi/relay/total?color=4ADFBF&label=downloads)](https://github.com/Mahdi-mortazavi/relay/releases)
 [![Stars](https://img.shields.io/github/stars/Mahdi-mortazavi/relay?color=4ADFBF)](https://github.com/Mahdi-mortazavi/relay/stargazers)
-[![CI](https://github.com/Mahdi-mortazavi/relay/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahdi-mortazavi/relay/actions/workflows/ci.yml)
 [![Device lab](https://github.com/Mahdi-mortazavi/relay/actions/workflows/e2e.yml/badge.svg)](https://github.com/Mahdi-mortazavi/relay/actions/workflows/e2e.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-4ADFBF)](LICENSE)
 
-**Share your Android phone's internet — mobile data, Wi-Fi or its VPN — with your Windows PC.**<br>
-Every app on the PC, TCP and UDP, through one encrypted WireGuard tunnel.<br>
-*Free and open source · No root · No account · No server · Nothing leaves your two devices*
+**Your laptop has no internet. Your phone does. Relay fixes that in three taps.**<br>
+Mobile data, Wi-Fi or the phone's VPN, for every app on the PC, through one encrypted WireGuard tunnel.<br>
+Free and open source. No root, no account, no server.
 
 [**Download**](#download) · [**How it works**](#how-it-works) · [**With a VPN**](#share-your-phones-vpn) · [**Compare**](#relay-vs-tethering-hotspot-and-proxy-apps) · [**FAQ**](#faq) · [**Developers**](#for-developers)
 
@@ -37,13 +34,11 @@ Every app on the PC, TCP and UDP, through one encrypted WireGuard tunnel.<br>
 
 <div align="center">
 
-| 1 · Phone | 2 · PC | 3 · Phone |
-|:---:|:---:|:---:|
-| Tap **Start Sharing** | Click your phone in the list<br>or type the two digits it shows | Tap **Allow** |
+<img src="docs/assets/relay-demo.gif" alt="Relay in three steps: tap Start Sharing on the phone, click the phone in Relay on the PC, tap Allow on the phone, and both screens show the PC online" width="760">
 
-<img src="docs/assets/android-sharing.png" alt="Relay on Android while sharing: a two-digit pairing code and a QR code" width="250">
-&nbsp;&nbsp;&nbsp;
-<img src="docs/assets/windows-idle.png" alt="Relay on Windows: a compact tray window that finds the phone, takes the code or scans the QR" width="290">
+| 1. Phone | 2. PC | 3. Phone |
+|:---:|:---:|:---:|
+| Tap **Start Sharing** | Click your phone in the list,<br>or type its two digits | Tap **Allow** |
 
 </div>
 
@@ -63,23 +58,17 @@ the keys are destroyed when sharing stops. There is no server in the middle — 
 make one necessary.
 
 <a name="see-it-work"></a>
-## See it work
-
-<div align="center">
-<img src="docs/assets/relay-film.gif" alt="Relay pairing and coming online: the phone shows a two-digit code, the PC moves from Ready to online, and a download keeps running while the phone switches from Wi-Fi to LTE" width="760">
-</div>
-
-https://github.com/user-attachments/assets/fcfbc7ec-e61f-48c0-96b8-cd4713abb49b
-
-The loop above is drawn; the video has sound. For the unedited real thing, **[KASRA MAX's four-minute walkthrough](https://raw.githubusercontent.com/Mahdi-mortazavi/relay/main/docs/assets/relay-demo-kasra.mp4)** goes from install to browsing (Persian narration, English subtitles) — thank you, Kasra, for that and for the bugs you found.
+**Want to watch someone use it?** [KASRA MAX's four-minute walkthrough](https://raw.githubusercontent.com/Mahdi-mortazavi/relay/main/docs/assets/relay-demo-kasra.mp4)
+goes from install to browsing, in Persian with English subtitles. It was recorded on an earlier version, so
+the screens look different now. Thank you, Kasra, for that and for the bugs you keep finding.
 
 <a name="features"></a>
 ## What you get
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/assets/readme/icon-apps.svg" width="44" alt=""><br><b>Every app, not just the browser</b><br>One WireGuard tunnel carries TCP <i>and</i> UDP — games, calls, installers and updates all work.</td>
-<td width="33%" valign="top"><img src="docs/assets/readme/icon-status.svg" width="44" alt=""><br><b>Status you can trust</b><br>"Connected" means a real handshake happened. Live speed on the phone; speed, totals and latency on the PC.</td>
+<td width="33%" valign="top"><img src="docs/assets/readme/icon-apps.svg" width="44" alt=""><br><b>Every app, not just the browser</b><br>One tunnel carries TCP <i>and</i> UDP: games, calls, installers and updates.</td>
+<td width="33%" valign="top"><img src="docs/assets/readme/icon-status.svg" width="44" alt=""><br><b>Status you can trust</b><br>The arc is whole only after a real handshake. Stop on one side and the other one says so.</td>
 <td width="33%" valign="top"><img src="docs/assets/readme/icon-roam.svg" width="44" alt=""><br><b>Keeps going</b><br>Follows the phone to a new address and rides out packet loss and a switch from Wi-Fi to LTE.</td>
 </tr>
 <tr>
@@ -100,18 +89,24 @@ itself, re-checking every ten seconds:
 | Lets local traffic through (most do) | Nothing. It just works. |
 | Has **"local network access"** / **"LAN access"** | Turn it on. |
 | Has a **per-app list** or a **proxy-only mode** | Exclude Relay, or switch to proxy-only, then turn the VPN off and on. Relay finds the VPN's local proxy, and the PC still gets the VPN. |
+| Has none of these, or Android's **"Block connections without VPN"** is on | Use **Relay's helper**, below. |
 
-**A VPN with none of those three options** stops the PC on the network, and with "Block connections
-without VPN" on, so does any VPN. There are two ways in that such a VPN does not cover, and Relay says
-which one is ready:
+### Relay's helper: for the strict ones
 
-- **A USB cable** with USB debugging on, and `adb` on the PC: press **Connect by USB cable**. The PC tries it
-  by itself when the phone it heard does not answer.
-- **Shizuku or Shevery** on the phone, started after each reboot: turn on **Use Shizuku** in
-  **Settings → VPN help**.
+New in 2.14. The helper is a small part of Relay that carries only the PC's connection past the VPN. It doesn't
+change the VPN, and the PC's traffic still leaves through it. **Settings → VPN help** walks you through it:
 
-Both are proved on Android emulators with a test VPN, not yet on a real phone with a real VPN app.
-[The full compatibility notes →](docs/vpn-compat.md)
+- **On the phone alone** (Android 11 and later): pair once with Android's *Wireless debugging*. After that Relay
+  starts the helper by itself when a strict VPN is on. Android wants Wireless debugging switched on once after
+  each restart of the phone.
+- **With a USB cable** (Android 10 and later): needs USB debugging, and `adb` on the PC. **Connect by USB cable**
+  also works without any helper, for as long as the cable is in.
+- **With Shizuku or Shevery**, if you already run one.
+
+**What is proved:** a tester got a PC past strict VPN apps on a Samsung Galaxy A73, with the helper started on the phone
+and with Shizuku. Everything else has run on Android emulators with a test VPN. If the cable started the helper, pulling
+it out can still end the connection; **Keep the helper until the phone restarts** is there for that and hasn't been
+confirmed on a real phone yet. [The full compatibility notes →](docs/vpn-compat.md)
 
 <a name="relay-vs-tethering-hotspot-and-proxy-apps"></a>
 ## Relay vs. tethering, hotspot and proxy apps
@@ -150,7 +145,7 @@ Put both on the same Wi-Fi (or connect a USB cable), tap <b>Start Sharing</b> in
 <details>
 <summary><b>Can I share my phone's VPN with my PC?</b></summary>
 <br>
-Yes, with most VPN apps — see <a href="#share-your-phones-vpn">Share your phone's VPN</a>. Ordinary USB tethering and hotspots usually skip the phone's VPN; Relay is built to go through it.
+Yes. Most VPN apps need nothing, and strict ones need Relay's helper. See <a href="#share-your-phones-vpn">Share your phone's VPN</a>. Ordinary USB tethering and hotspots usually skip the phone's VPN; Relay is built to go through it.
 </details>
 
 <details>
@@ -199,6 +194,14 @@ Relay's error screens say what it already tried and what to do next — <a href=
 - The Windows installer is unsigned for now; signing is next on the [roadmap](ROADMAP.md).
 - What real hardware hasn't proved yet is listed in [`docs/testing.md`](docs/testing.md), not hidden.
 
+<a name="contribute"></a>
+## Help Relay grow
+
+- **Star it**, and send it to the friend whose laptop never has internet.
+- **Tell us about your VPN app.** Which one, which phone, and did it work? [Open an issue](https://github.com/Mahdi-mortazavi/relay/issues/new/choose); real phones are what the test lab lacks.
+- **Build the [Linux client](https://github.com/Mahdi-mortazavi/relay/issues/74).** The phone's side is ready and the protocol is written down.
+- **Translate it**, or ask in [Discussions](https://github.com/Mahdi-mortazavi/relay/discussions).
+
 <a name="for-developers"></a>
 ## For developers
 
@@ -229,7 +232,7 @@ and Persian, and read [`CONTRIBUTING.md`](CONTRIBUTING.md).
 <img src="https://avatars.githubusercontent.com/u/127998145?v=4" width="88" alt="Mahdi Mortazavi">
 
 **Mahdi Mortazavi** · built because a laptop kept having no internet while the phone did.<br>
-If Relay helps you, a ⭐ helps it. If it breaks, [tell me](https://github.com/Mahdi-mortazavi/relay/issues/new/choose) — I read everything.
+If Relay got your PC online, a ⭐ helps the next person find it. If it breaks, [tell me](https://github.com/Mahdi-mortazavi/relay/issues/new/choose). I read everything.
 
 [![Telegram](https://img.shields.io/badge/Telegram-@Mahdi__mortazavi1-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/Mahdi_mortazavi1)
 [![Community](https://img.shields.io/badge/Community-Startup_Legend-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/Startup_legend)
