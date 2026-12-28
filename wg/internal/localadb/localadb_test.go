@@ -478,3 +478,48 @@ func TestGooglesAdbPairsWithThisCode(t *testing.T) {
 		t.Fatalf("adb's own key has another layout: %d bytes, %v", len(b), err)
 	}
 }
+
+// dropping is a phone whose daemon hangs up on the first drops connections, as adbd on
+// Android 11 was seen to do right after letting one in, and then serves each with next.
+func dropping(t *testing.T, drops int, next ...func(net.Conn) error) (port int) {
+	t.Helper()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for i := 0; ; i++ {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			if i >= drops && i-drops < len(next) {
+				_ = next[i-drops](c)
+			}
+			c.Close()
+		}
+	}()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func TestAConnectionThePhoneDropsIsAskedAgain(t *testing.T) {
+	der := stored(t)
+	key, _ := parseKey(der)
+	var read, asked string
+	port := dropping(t, 1, oldPhone(&key.PublicKey, &read, "\n"), oldPhone(&key.PublicKey, &asked, ""))
+	said, err := askToKeep(port, der)
+	if err != nil || !said {
+		t.Fatalf("asked %v, %v", said, err)
+	}
+}
+
+func TestAPhoneThatCannotBeAskedToKeepListeningStillGetsItsHelper(t *testing.T) {
+	der := stored(t)
+	key, _ := parseKey(der)
+	var command string
+	port := dropping(t, keepTries, oldPhone(&key.PublicKey, &command, "relay:0\n"))
+	if err := StartHelper(port, der, apk, true); err != nil {
+		t.Fatal(err)
+	}
+}

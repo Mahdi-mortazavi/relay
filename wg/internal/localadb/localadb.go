@@ -49,6 +49,7 @@ const (
 	// Relay's own process starts twice on the way, on a phone that may be slow.
 	startPatience = 60 * time.Second
 	keptPatience  = 30 * time.Second
+	keepTries     = 3
 	askPatience   = 10 * time.Second
 	// How long a port has to refuse before it counts as closed.
 	closedPatience = 3 * time.Second
@@ -315,9 +316,12 @@ func StartHelper(port int, der []byte, apk string, keep bool) error {
 	if !keep {
 		return start(port, der, apk)
 	}
-	asked, err := keepListening(port, der)
-	if err != nil {
+	asked, err := askToKeep(port, der)
+	if errors.Is(err, ErrNotPaired) {
 		return err
+	}
+	if err != nil {
+		return start(port, der, apk)
 	}
 	// The daemon restarts to do that. One that was listening there before may answer
 	// once more on its way out.
@@ -389,6 +393,18 @@ func listening(port int, der []byte) (string, error) {
 	defer c.Close()
 	said, err := shell(c, "getprop service.adb.tcp.port")
 	return strings.TrimSpace(said), err
+}
+
+// askToKeep is keepListening, again when the connection fails: a daemon can drop one right
+// after letting it in (seen on Android 11), and asking twice does no harm.
+func askToKeep(port int, der []byte) (asked bool, err error) {
+	for try := 1; ; try++ {
+		asked, err = keepListening(port, der)
+		if err == nil || errors.Is(err, ErrNotPaired) || try == keepTries {
+			return asked, err
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // keepListening reports whether the daemon had to be asked.
