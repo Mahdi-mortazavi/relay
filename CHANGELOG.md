@@ -9,6 +9,15 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.14.1] — 2026-12-28
+
+The same app as 2.14.0, with newer libraries. A 2.14.0 beta counts itself as 2.14.0, so it was never offered
+that version; it is offered this one.
+
+### Changed
+
+- **Android: newer libraries**: Compose 2026.12.00, AndroidX Core 1.20.0 and ZXing 3.6.0, which draws the QR code.
+
 ## [2.14.0] — 2026-12-28
 
 A PC gets past a strict VPN on the phone without Shizuku and, from Android 11, without a cable; and both apps have

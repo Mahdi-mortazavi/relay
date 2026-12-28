@@ -15,8 +15,13 @@ fail() {
   if [ "$FAILED" = 0 ]; then
     timeout 30 adb shell "su 0 ss -anutp || ss -anut" > "${OUT}/first-fault-sockets.txt" 2>&1
     timeout 30 adb shell dumpsys dropbox --print data_app_anr > "${OUT}/first-fault-anr.txt" 2>&1
+<<<<<<< HEAD
     # The log kept at the end has lost the first minutes by then.
     timeout 60 adb logcat -d -t 6000 > "${OUT}/first-fault-logcat.txt" 2>&1
+=======
+    # A later section clears logcat, so what led here is kept now.
+    timeout 30 adb logcat -d > "${OUT}/first-fault-logcat.txt" 2>&1
+>>>>>>> pr222
   fi
   FAILED=1
 }
@@ -94,7 +99,8 @@ session() {
   grep -q '^OK (' "${WORK}/device" || { cat "${WORK}/device"; fail "$label: the phone's half did not pass"; }
   grep -q "$want" "$said" || fail "$label: the PC should have ended in '$want'"
   if [ "$want" = "ANSWERED THROUGH THE VPN" ]; then
-    vpn SEEN | grep -q '>203\.0\.113\.7:7007 ' || fail "$label: what the PC sent did not enter the VPN"
+    local seen; seen="$(vpn SEEN)"
+    grep -q '>203\.0\.113\.7:7007 ' <<< "$seen" || fail "$label: what the PC sent did not enter the VPN: $seen"
     [ "$helper" = false ] || grep -q '^beacon: .*"port":51822' "$said" || fail "$label: the helper did not answer the PC's probe"
   fi
   # daemon(false): it must not outlive the session it served.
