@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -378,6 +379,74 @@ func TestThePhoneIsToldOnceToKeepListening(t *testing.T) {
 		if commands[0] != "shell:getprop service.adb.tcp.port\x00" || (commands[1] == "tcpip:5555\x00") != asks {
 			t.Errorf("after %q the phone was asked %q", said, commands)
 		}
+	}
+}
+
+// keptPhone listens at a kept port. It loses the first request that it is asked to close it,
+// and closes nothing for one who hangs up before it has spoken.
+func keptPhone(t *testing.T, key *rsa.PublicKey, losing int, after string) (port int, asked *atomic.Int32) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	asked = new(atomic.Int32)
+	listens := "5555"
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = receive(c)
+			token := []byte("twenty random bytes!")
+			_ = send(c, message{cmdAUTH, authToken, 0, token})
+			if m, err := receive(c); err != nil || rsa.VerifyPKCS1v15(key, crypto.SHA1, token, m.data) != nil {
+				c.Close()
+				continue
+			}
+			_ = send(c, message{cmdCNXN, adbVersion, 4096, []byte("device::")})
+			open, _ := receive(c)
+			_ = send(c, message{command: cmdOKAY, arg0: 7, arg1: open.arg0})
+			if string(open.data) != "usb:\x00" {
+				_ = send(c, message{cmdWRTE, 7, open.arg0, []byte(listens + "\n")})
+				_, _ = receive(c)
+				_ = send(c, message{command: cmdCLSE, arg0: 7, arg1: open.arg0})
+				c.Close()
+				continue
+			}
+			_ = c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+			_, err = receive(c)
+			waits := errors.Is(err, os.ErrDeadlineExceeded)
+			if n := asked.Add(1); waits && int(n) > losing {
+				_ = send(c, message{cmdWRTE, 7, open.arg0, []byte("restarting in USB mode\n")})
+				if listens = after; after == "" {
+					l.Close()
+				}
+			}
+			c.Close()
+		}
+	}()
+	return l.Addr().(*net.TCPAddr).Port, asked
+}
+
+func TestTheKeptPortIsClosedAlsoWhenThePhoneLosesTheFirstRequest(t *testing.T) {
+	der := stored(t)
+	key, _ := parseKey(der)
+	for _, after := range []string{"", "0"} { // A phone stops listening, an emulator goes on.
+		for losing := range 3 {
+			port, asked := keptPhone(t, &key.PublicKey, losing, after)
+			if err := stopKeeping(port, der, 200*time.Millisecond); err != nil {
+				t.Errorf("%d lost, then %q: %v", losing, after, err)
+			}
+			if n := int(asked.Load()); n != losing+1 {
+				t.Errorf("%d lost, then %q: asked %d times", losing, after, n)
+			}
+		}
+	}
+	port, _ := keptPhone(t, &key.PublicKey, 99, "")
+	if err := stopKeeping(port, der, 200*time.Millisecond); err == nil {
+		t.Error("a port that stays open counts as closed")
 	}
 }
 

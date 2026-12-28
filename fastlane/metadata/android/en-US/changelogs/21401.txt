@@ -1,4 +1,5 @@
-• Newer libraries, the same app as 2.14.0
+• Turning off "Keep the helper until the phone restarts" now always closes the debugging port
+• Newer libraries
 • Brings everyone on a 2.14 beta to the final version
 
 New in 2.14: your PC gets past strict VPNs with Relay's own helper, a new look, and a real Settings page.

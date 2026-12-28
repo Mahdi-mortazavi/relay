@@ -258,12 +258,14 @@ else
   port_before="$(adb shell getprop service.adb.tcp.port | tr -d '\r')"
   need tap 'Keep the helper until the phone restarts' 60 --scroll
   sleep 8; timeout 60 adb wait-for-device
-  # With no USB of its own it goes on listening whatever it is told, so what it was told counts.
-  # It writes that down and then sets this property, which is what closes the port on a phone. The
-  # log can lose a line, so the property is looked at too. It said 5555 before.
-  port_now="$(adb shell getprop service.adb.tcp.port | tr -d '\r')"
+  # With no USB of its own it goes on listening whatever it is told, so what it was told counts:
+  # this property, which closes the port on a phone. The daemon can restart without doing it.
+  for _ in $(seq 1 20); do
+    port_now="$(adb shell getprop service.adb.tcp.port | tr -d '\r')"
+    [ "$port_now" = 0 ] && break; sleep 1
+  done
   echo "the daemon's port: ${port_before} before, ${port_now} after"
-  daemon_said 'restarting in USB mode' || { [ "$port_before" = 5555 ] && [ "$port_now" = 0 ]; } || fail "turning it off did not close the port"
+  [ "$port_before" = 5555 ] && [ "$port_now" = 0 ] || fail "turning it off did not close the port"
   [ -z "$(starter)" ] || fail "the starter stayed without it"
 fi
 adb shell am force-stop "$PKG"

@@ -11,8 +11,15 @@ Artifacts for every version are on the
 
 ## [2.14.1] — 2026-12-28
 
-The same app as 2.14.0, with newer libraries. A 2.14.0 beta counts itself as 2.14.0, so it was never offered
-that version; it is offered this one.
+Update from 2.14.0 if you have used "Keep the helper until the phone restarts". A 2.14.0 beta counts itself as
+2.14.0, so it was never offered that version; it is offered this one.
+
+### Fixed
+
+- **Android: turning off "Keep the helper until the phone restarts" could leave the debugging port open** until the
+  phone restarted. Relay hung up too early, and Android's debugging then sometimes restarted without closing it.
+  Relay now waits, looks whether the port is closed, and asks again if it is not. A computer still needed a key
+  that the phone trusts to get in there.
 
 ### Changed
 
