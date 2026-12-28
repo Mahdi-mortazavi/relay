@@ -125,6 +125,10 @@ class ScreensTest(private val look: Look) {
         ConnectionRepository.trustedDevices.clear()
         AppLanguage.set(context, AppLanguage.SYSTEM)
         shell("settings put system font_scale 1.0")
+        // The system applies it later. If the next look asks for its own size before this one
+        // has landed, the late 1.0 can win, and that look then opens with ordinary text.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (context.resources.configuration.fontScale != 1f && System.currentTimeMillis() < deadline) Thread.sleep(100)
         shell("wm density reset")
         shell("wm size reset")
         shell("dumpsys deviceidle whitelist -${context.packageName}")
