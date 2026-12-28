@@ -9,6 +9,12 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android: with "Keep the helper until the phone restarts" on, one dropped connection could stop the helper
+  from starting.** Android's debugging sometimes hangs up right after it lets Relay in. Relay now asks again, and
+  starts the helper without keeping it if the phone still cannot be asked.
+
 ## [2.14.1] — 2026-12-28
 
 Update from 2.14.0 if you have used "Keep the helper until the phone restarts". A 2.14.0 beta counts itself as
