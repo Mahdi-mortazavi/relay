@@ -30,6 +30,10 @@ an ADR. (Testing on *your own* hardware is the deliberate exception — see
 is also green. `device-tests.sh` names the classes that must have run and fails
 if one silently skipped; keep that list current when adding a test that matters.
 
+**A red test is about Relay until its evidence says otherwise.** Read the artifact
+before running a job again. "The log lost a line" was once a debugging port that
+stayed open, and it shipped.
+
 **Nothing leaves the device.** No accounts, no servers, no telemetry. A change
 that adds a network call to anything but the user's own phone needs a very good
 reason and an ADR.
@@ -48,6 +52,11 @@ reason and an ADR.
 
 `shared/test-vectors.json` is consumed by the Android, Windows and Go suites at
 once. Adding a vector there is usually worth more than adding a test to one side.
+
+## Before it ships
+
+`relay-reviewer` (`.claude/agents/`) reads a diff for the faults this project has had.
+`/release` is the order of a release.
 
 ## Testing on real hardware
 

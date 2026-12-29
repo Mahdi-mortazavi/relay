@@ -413,8 +413,12 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         // Out of reach for a moment, and the session goes on.
         await Tell("mute");
         Assert.False(await OwnInternet(), "traffic went around the tunnel");
+        await Eventually("the app says that it is reconnecting", 40,
+            () => Task.FromResult((bool)Controller.Reconnecting));
         await Tell("unmute");
-        await Eventually("the same session carries traffic again", 60, () => Reaches("198.51.100.7", 80));
+        await Eventually("the same session carries traffic again", 40, () => Reaches("198.51.100.7", 80));
+        await Eventually("the app says that the phone is back", 10,
+            () => Task.FromResult(!(bool)Controller.Reconnecting));
         Assert.Equal("Connected", (string)Controller.StateName);
 
         // The person presses Stop on the phone.
@@ -429,8 +433,9 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
 
         // Its battery runs out, and it says nothing.
         await Tell("mute");
-        // The client calls a peer gone three minutes after its last handshake.
-        await Eventually("the app says that the phone is gone", 230,
+        await Eventually("the app says that it is reconnecting", 40,
+            () => Task.FromResult((bool)Controller.Reconnecting));
+        await Eventually("the app says that the phone is gone", 75,
             () => Task.FromResult((string)Controller.StateName == "Error"));
         Assert.Equal("ERR_CONNECTION_LOST", (string)Controller.ErrorCode);
         await NothingIsLeft();
@@ -493,7 +498,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         SetSwitch("KillSwitch", true);
         await Connect();
         await Tell("mute");
-        await Eventually("the app says that it is reconnecting", 230,
+        await Eventually("the app says that it is reconnecting", 40,
             () => Task.FromResult((bool)Controller.Reconnecting));
         Assert.Equal("Connected", (string)Controller.StateName);
         Assert.False(await OwnInternet(), "traffic went around the tunnel");

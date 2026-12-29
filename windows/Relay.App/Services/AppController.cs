@@ -537,10 +537,10 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// </summary>
     private void StartTunnelWatch()
     {
-        // With the kill switch on the tunnel outlives a quiet phone, so the
-        // process is still there and the loop below has nothing to see. This is
-        // how that state reaches the screen instead: as Reconnecting, which is
-        // what it is -- WireGuard keeps trying, and the same session coming
+        // The tunnel outlives a quiet phone, for a minute and with the kill switch on
+        // for good, so the process is still there and the loop below has nothing to
+        // see. This is how that state reaches the screen instead: as Reconnecting,
+        // which is what it is -- WireGuard keeps trying, and the same session coming
         // back resumes with nothing pressed.
         if (Interlocked.Exchange(ref _peerEventsWired, 1) == 0)
         {
@@ -548,7 +548,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             {
                 if (StateName != "Connected") return;
                 LocalLog.Add(lost
-                    ? "The phone stopped answering — kill switch holding traffic until it is back"
+                    ? "The phone stopped answering — waiting for it to come back"
                     : "The phone is answering again");
                 SetReconnecting(lost);
             };

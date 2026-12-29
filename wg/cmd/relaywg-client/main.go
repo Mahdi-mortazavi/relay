@@ -41,7 +41,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -92,13 +91,13 @@ const (
 	// How long to wait for the first handshake before giving up on the peer.
 	handshakeTimeout = 20 * time.Second
 
-	// How stale the last handshake may get before the peer counts as gone.
+	// How stale the last handshake may get before a peer that does not answer on the
+	// line (ADR-0019) counts as gone.
 	handshakeStale = 3 * time.Minute
 
 	handshakePoll = 250 * time.Millisecond
 
-	// Printed with -hold-on-loss when the peer goes quiet and again when it
-	// answers. See [watchPeer].
+	// Printed when the peer goes quiet and again when it answers. See [watchPeer].
 	peerLostLine = "PEER-LOST"
 	peerBackLine = "PEER-BACK"
 
@@ -466,25 +465,10 @@ func run(cfg runConfig) (failure error) {
 	})
 	// Before the device closes, and only heard while the phone is still there.
 	defer phone.Leave()
-	var stoppedAt atomic.Int64
-	go func() {
-		<-phone.Stopped()
-		stoppedAt.Store(time.Now().Unix())
-	}()
-
-	var gone <-chan struct{}
-	if cfg.holdOnLoss {
-		go watchPeer(dev, handshakeStale, &stoppedAt, func(lost bool) {
-			line := peerBackLine
-			if lost {
-				line = peerLostLine
-			}
-			fmt.Fprintf(os.Stderr, "peer %s\n", strings.ToLower(line))
-			io.WriteString(channel, line+"\n")
-		})
-	} else {
-		gone = peerLost(dev, phone.Stopped(), func() { io.WriteString(channel, peerStoppedLine+"\n") })
-	}
+	gone := watchPeer(dev, phone, cfg.holdOnLoss, func(line string) {
+		fmt.Fprintln(os.Stderr, strings.ToLower(line))
+		io.WriteString(channel, line+"\n")
+	})
 
 	stopBg := make(chan struct{})
 	defer close(stopBg)
@@ -582,48 +566,81 @@ func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan 
 	}
 }
 
-// peerLost closes when the peer stops handshaking, or at once when it says goodbye.
-func peerLost(dev *device.Device, stopped <-chan struct{}, onStopped func()) <-chan struct{} {
-	lost := make(chan struct{})
+// watchPeer says when the phone stops answering and when it is back. The channel closes
+// once it counts as gone, which with the kill switch on (hold) it never does.
+//
+// A phone that answers on the line is found out in seconds. For an older one there is only
+// the age of its last handshake.
+func watchPeer(dev *device.Device, phone *phoneline.PC, hold bool, say func(line string)) <-chan struct{} {
+	gone := make(chan struct{})
 	go func() {
-		defer close(lost)
-		for {
+		var pulse phoneline.Pulse
+		var stoppedAt int64
+		lost, stopped := false, phone.Stopped()
+		for beat := time.NewTicker(phoneline.Beat); ; {
 			select {
 			case <-stopped:
-				fmt.Fprintln(os.Stderr, "the peer stopped sharing; tearing down")
-				onStopped()
-				return
-			case <-time.After(time.Second):
+				if !hold {
+					say(peerStoppedLine)
+					close(gone)
+					return
+				}
+				stopped, stoppedAt = nil, time.Now().Unix()
+			case <-beat.C:
 			}
-			if peerIsStale(lastHandshakeUnix(dev), time.Now(), handshakeStale) {
-				fmt.Fprintln(os.Stderr, "the peer stopped handshaking; tearing down")
+			last := lastHandshakeUnix(dev)
+			silent, ask := pulse.Take(peerBytes(dev))
+			if !phone.Answers() {
+				silent, ask = 0, false
+			}
+			if ask {
+				phone.Speak()
+			}
+			stale := peerIsStale(last, time.Now(), handshakeStale)
+			if !hold && (stale || silent >= phoneline.GoneAfter) {
+				fmt.Fprintln(os.Stderr, "the peer stopped answering; tearing down")
+				close(gone)
 				return
+			}
+			if now := stale || silent >= phoneline.QuietAfter || (stoppedAt != 0 && last <= stoppedAt); now != lost {
+				lost = now
+				if lost {
+					say(peerLostLine)
+				} else {
+					say(peerBackLine)
+				}
 			}
 		}
 	}()
-	return lost
+	return gone
 }
 
-// watchPeer reports the peer going quiet and coming back, for the kill switch.
-// stoppedAt is when the peer said goodbye, or 0.
-func watchPeer(dev *device.Device, stale time.Duration, stoppedAt *atomic.Int64, report func(lost bool)) {
-	lost := false
-	for {
-		time.Sleep(time.Second)
-		last, stopped := lastHandshakeUnix(dev), stoppedAt.Load()
-		if nowLost := peerIsStale(last, time.Now(), stale) || (stopped != 0 && last <= stopped); nowLost != lost {
-			lost = nowLost
-			report(lost)
-		}
-	}
-}
-
-// peerIsStale is the rule [peerLost] and [watchPeer] share.
+// peerIsStale is the rule for a phone that does not answer on the line.
 func peerIsStale(lastHandshake int64, now time.Time, stale time.Duration) bool {
 	if lastHandshake == 0 {
 		return false
 	}
 	return now.Sub(time.Unix(lastHandshake, 0)) > stale
+}
+
+// peerBytes is what WireGuard has let in from the peer and sent to it.
+func peerBytes(dev *device.Device) (rx, tx int64) {
+	status, err := dev.IpcGet()
+	if err != nil {
+		return 0, 0
+	}
+	for _, line := range strings.Split(status, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "rx_bytes="); ok {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				rx += n
+			}
+		} else if v, ok := strings.CutPrefix(strings.TrimSpace(line), "tx_bytes="); ok {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				tx += n
+			}
+		}
+	}
+	return rx, tx
 }
 
 func lastHandshakeUnix(dev *device.Device) int64 {
@@ -731,22 +748,7 @@ func emitTunnelStats(dev *device.Device, channel io.Writer, done <-chan struct{}
 		case <-done:
 			return
 		case <-ticker.C:
-			status, err := dev.IpcGet()
-			if err != nil {
-				return
-			}
-			var rx, tx int64
-			for _, line := range strings.Split(status, "\n") {
-				if v, ok := strings.CutPrefix(strings.TrimSpace(line), "rx_bytes="); ok {
-					if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-						rx += n
-					}
-				} else if v, ok := strings.CutPrefix(strings.TrimSpace(line), "tx_bytes="); ok {
-					if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-						tx += n
-					}
-				}
-			}
+			rx, tx := peerBytes(dev)
 			if _, err := fmt.Fprintf(channel, "STATS rx=%d tx=%d\n", rx, tx); err != nil {
 				return
 			}

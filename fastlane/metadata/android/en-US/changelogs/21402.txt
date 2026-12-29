@@ -1,0 +1,5 @@
+• When the connection is lost, both sides now say so in seconds, not minutes
+• The connection goes on by itself if the phone is back within a minute
+• "Keep the helper until the phone restarts" starts more reliably
+
+Update Relay on the PC too.

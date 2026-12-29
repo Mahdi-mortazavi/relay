@@ -270,6 +270,45 @@ func TestEachEndHearsThatTheOtherOneLeft(t *testing.T) {
 	}
 }
 
+// The same report again, for a PC that is gone without a word: its lid was closed.
+func TestAPcThatIsGoneWithoutAWordIsNoticed(t *testing.T) {
+	if testing.Short() {
+		t.Skip("takes most of a minute")
+	}
+	serverPrivate, serverPublic := keyPair(t)
+	clientPrivate, clientPublic := keyPair(t)
+	port := freeUDPPort(t)
+	endpoint, err := Start(fmt.Sprintf(
+		"private_key=%s\nlisten_port=%d\npublic_key=%s\nallowed_ip=10.13.37.2/32\n",
+		serverPrivate, port, clientPublic))
+	if err != nil {
+		t.Fatalf("endpoint did not start: %v", err)
+	}
+	defer endpoint.Stop()
+	client, clientNet := wireguardClient(t, clientPrivate, serverPublic, port)
+	pc := phoneline.Open(func() (net.Conn, error) {
+		return clientNet.Dial("udp", fmt.Sprintf("10.13.37.1:%d", phoneline.Port))
+	}, func() {})
+	left := func() bool { p := endpoint.peersStats(); return len(p) == 1 && p[0].Left }
+	for deadline := time.Now().Add(20 * time.Second); !pc.Answers(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the phone does not answer on the line")
+		}
+	}
+	for range 30 { // One that has nothing to say but its hello stays.
+		if left() {
+			t.Fatal("a PC that is connected was taken for one that is gone")
+		}
+		time.Sleep(time.Second)
+	}
+	client.Close()
+	for deadline := time.Now().Add(75 * time.Second); !left(); time.Sleep(time.Second) {
+		if time.Now().After(deadline) {
+			t.Fatal("the phone still counts it as connected")
+		}
+	}
+}
+
 func udpEchoServer(t *testing.T) string {
 	t.Helper()
 	conn, err := net.ListenPacket("udp", nonLoopbackAddress(t)+":0")
