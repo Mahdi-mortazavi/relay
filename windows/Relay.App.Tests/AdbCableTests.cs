@@ -155,6 +155,10 @@ public class AdbCableTests
 
         /// <summary>What the phone's shell says to a command.</summary>
         public Func<string, byte[]>? Shell { get; init; }
+
+        /// <summary>Told what adb's daemon on the phone is asked, which then restarts.</summary>
+        public Action<string>? Daemon { get; init; }
+
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
         public FakeAdb(string phones, int port = 0, string? then = null)
@@ -178,6 +182,13 @@ public class AdbCableTests
                     {
                         stream.Write("OKAY"u8);
                         request = Read(stream, Convert.ToInt32(Read(stream, 4), 16));
+                        if (Daemon is not null && request.StartsWith("tcpip:"))
+                        {
+                            Daemon(request);
+                            Forwards.Clear(); // As adb does when the phone goes.
+                            stream.Write("OKAYrestarting in TCP mode"u8);
+                            continue;
+                        }
                         Assert.StartsWith("exec:", request);
                         stream.Write([.. "OKAY"u8, .. Shell(request["exec:".Length..])]);
                         continue;

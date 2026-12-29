@@ -9,6 +9,16 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+### Fixed
+
+- **With "Keep the helper until the phone restarts" on, pulling out the cable still ended the connection** if the
+  phone had restarted since. A restart closes what the switch opens, and a PC that then started the helper over the
+  cable did not open it again. Now it does. Update both the phone and the PC.
+
+### Added
+
+- **Android: that switch now says whether the helper can really come back by itself.**
+
 ## [2.14.2] — 2026-12-29
 
 Relay notices a lost connection in seconds. Update both the phone and the PC.

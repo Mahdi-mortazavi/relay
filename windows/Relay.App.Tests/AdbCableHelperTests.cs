@@ -26,6 +26,8 @@ public class AdbCableHelperTests
         Assert.Equal(Command("ask"), AdbCable.AskCommand("LAPTOP-7", "192.168.1.14"));
         Assert.Equal(Command("askWithoutHost"), AdbCable.AskCommand("LAPTOP-7", null));
         Assert.Equal(Command("start"), AdbCable.StartCommand(Path));
+        Assert.Equal(Command("keptPort"), AdbCable.KeptPortCommand);
+        Assert.Equal(Command("keep"), AdbCable.KeepRequest);
     }
 
     [Fact]
@@ -38,7 +40,8 @@ public class AdbCableHelperTests
             var wanted = new AdbCable.HelperAnswer(
                 a.GetProperty("answer").GetString()!,
                 a.TryGetProperty("host", out var host) ? host.GetString() : null,
-                a.TryGetProperty("port", out var port) ? port.GetInt32() : 0);
+                a.TryGetProperty("port", out var port) ? port.GetInt32() : 0,
+                a.TryGetProperty("keep", out var keep) && keep.GetBoolean());
             Assert.Equal(wanted, AdbCable.ParseAnswer(a.GetProperty("line").GetString()!));
         }
     }
@@ -88,6 +91,34 @@ public class AdbCableHelperTests
     }
 
     [Fact]
+    public void AHelperThatIsToBeKeptIsStartedAfterThePhoneWasToldToListen()
+    {
+        var phone = new Phone(Certificate, "start, keep=yes", "running 192.168.1.14 51822");
+        using var adb = phone.Adb();
+        adb.Forwards[40001] = "tcp:47655";
+        adb.Forwards[40002] = "tcp:51821";
+        adb.Forwards[40003] = "tcp:8080"; // somebody else's
+
+        Assert.Equal(new AdbCable.HelperAnswer("running", "192.168.1.14", 51822, Keep: true), Cable(adb).StartHelper(Serial, "LAPTOP-7"));
+
+        Assert.Equal(
+            [Command("path"), Command("owner"), Command("askWithoutHost"), Command("keptPort"), Command("keep"), "true", Command("start"), Command("await")],
+            phone.Ran);
+        Assert.Equal("tcp:47655", adb.Forwards[40001]);
+        Assert.Equal("tcp:51821", adb.Forwards[40002]);
+        Assert.Equal(2, adb.Forwards.Count);
+    }
+
+    [Fact]
+    public void APhoneThatListensAlreadyIsNotRestarted()
+    {
+        var phone = new Phone(Certificate, "start, keep=yes", "running 192.168.1.14 51822") { Listens = "5555" };
+        using var adb = phone.Adb();
+        Assert.True(Cable(adb).StartHelper(Serial, "LAPTOP-7").Keep);
+        Assert.DoesNotContain(Command("keep"), phone.Ran);
+    }
+
+    [Fact]
     public void AnAppThatOnlyHasRelaysNameIsNeitherAskedNorRun()
     {
         var phone = new Phone(Encoding.ASCII.GetBytes("somebody else's"), "start", "running 192.168.1.14 51822");
@@ -133,7 +164,7 @@ public class AdbCableHelperTests
         Assert.Equal(0, starts);
     }
 
-    private static AdbCable Cable(AdbCableTests.FakeAdb adb) => new(adb.Port, certificate: Sha);
+    private static AdbCable Cable(AdbCableTests.FakeAdb adb) => new(adb.Port, look: TimeSpan.FromMilliseconds(1), certificate: Sha);
 
     /// <summary>A phone whose Relay is signed with <paramref name="certificate"/>.</summary>
     private sealed class Phone(byte[] certificate, string ask, string await)
@@ -141,10 +172,13 @@ public class AdbCableHelperTests
         /// <summary>Every command but the reading of the APK.</summary>
         public List<string> Ran { get; } = [];
 
+        /// <summary>The port its debugging says it was told to keep.</summary>
+        public string Listens { get; init; } = "";
+
         public string Owner { get; init; } =
             "ContentProvider Authorities:\n  [io.relay.app.helper]:\n    Provider{1f2e3d4 io.relay.app/.net.lan.HelperProvider}\n";
 
-        public AdbCableTests.FakeAdb Adb() => new("R58M123 device model:Pixel_7\n") { Shell = Run };
+        public AdbCableTests.FakeAdb Adb() => new("R58M123 device model:Pixel_7\n") { Shell = Run, Daemon = Ran.Add };
 
         private byte[] Run(string command)
         {
@@ -152,6 +186,7 @@ public class AdbCableHelperTests
             Ran.Add(command);
             if (command == "pm path io.relay.app") return Encoding.ASCII.GetBytes($"package:{Path}\n");
             if (command.StartsWith("dumpsys ")) return Encoding.ASCII.GetBytes(Owner);
+            if (command == Command("keptPort")) return Encoding.ASCII.GetBytes(Listens + "\n");
             if (command.Contains("--method ask")) return Bundle(ask);
             return command.Contains("--method await") ? Bundle(await) : [];
         }

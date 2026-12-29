@@ -19,6 +19,9 @@ A switch in VPN help, **off by default**: "Keep the helper until the phone resta
   the cable, and not a restart of the phone.
 - When the helper is gone while sharing needs it, Relay connects to `127.0.0.1:5555` with the key
   it is paired by, and starts it. A PC that is connected is led back to it by the beacon.
+- A restart of the phone closes the port and leaves the switch on. So a PC that starts the helper
+  over the cable (ADR-0017) has the daemon listen again first, when the phone says that the switch
+  is on and it holds the key that closes the port. *(Added 2026-12-29.)*
 - Turning the switch off, turning the helper off, or forgetting the pairing closes the port.
 
 ## What it opens

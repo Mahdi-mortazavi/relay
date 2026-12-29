@@ -42,6 +42,25 @@ public sealed class HelperTests(ITestOutputHelper output)
     }
 }
 
+/// <summary>
+/// "Keep the helper" is on, and the phone has restarted since, so nothing listens there any
+/// more. `.github/scripts/phone-start-e2e.sh` runs this, and then takes the cable away.
+/// </summary>
+[Trait("Category", "Kept")]
+public sealed class KeptHelperTests(ITestOutputHelper output)
+{
+    [Fact]
+    public void ThePhoneIsToldToListenBeforeItsHelperIsStarted()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var answer = new AdbCable(certificate: Environment.GetEnvironmentVariable("RELAY_CABLE_CERT")!)
+            .StartHelper("emulator-5554", "CABLE-LAB");
+        output.WriteLine($"{answer} after {watch.Elapsed.TotalSeconds:F1} s");
+        Assert.Equal("running", answer.Answer);
+        Assert.True(answer.Keep);
+    }
+}
+
 /// <summary>The refusal first, while there is still nothing running.</summary>
 public sealed class ByName : Xunit.Sdk.ITestCaseOrderer
 {

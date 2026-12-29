@@ -192,14 +192,20 @@ object OwnHelper {
         }
     }
 
-    private fun touch(): Boolean = runCatching {
-        Socket().use { it.connect(InetSocketAddress(PairingServer.LOOPBACK, STARTER_PORT), TOUCH_MS) }
+    /** Whether the way back that ADR-0020 keeps is open. The switch alone does not say: a restart closes it. */
+    fun canComeBack(): Boolean = touch(KEPT_PORT)
+
+    private fun touch(port: Int = STARTER_PORT): Boolean = runCatching {
+        Socket().use { it.connect(InetSocketAddress(PairingServer.LOOPBACK, port), TOUCH_MS) }
     }.isSuccess
 
     /** Before Android 10 the phone has no `nc` for the starter to wait in. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
     const val STARTER_PORT = 47656
+
+    /** adb's own, as `KeptPort` in /wg/internal/localadb. */
+    const val KEPT_PORT = 5555
     const val AUTHORITY = "io.relay.app.helper"
 
     const val START = "start"

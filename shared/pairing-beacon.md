@@ -585,7 +585,10 @@ first that does not go as written. The exact commands and answers are in
    Relay's. An older Relay has none, and another app could then answer in its place.
 3. `ask`, with the PC's name and, when the PC knows it, the address the phone announced.
    Relay answers when the person has: up to a minute.
-4. `start`, only after the answer `start`.
+4. `start`, only after the answer `start`. When that answer also has `keep=yes`, the PC first
+   has the phone's debugging listen on 5555 (`tcpip:5555`), unless `getprop` says that it
+   does. That restarts it and ends what it had started, so it comes before `start`, and the PC
+   waits for the phone to be back and makes its forwards again.
 5. `await`, which answers when the helper stands on the network, or after 15 s.
 
 | Answer | Means | The PC |
@@ -600,6 +603,9 @@ Anything else, an older Relay included, means `no`.
 - The commands reach a provider that only the shell and the system may call. Relay MUST
   check that the caller's UID is the shell's.
 - Relay MUST NOT answer `start` before the person has allowed it on the phone.
+- Relay MUST NOT say `keep=yes` unless the person has turned on "Keep the helper until the
+  phone restarts" and Relay holds the key that closes the port again
+  ([ADR-0020](../docs/adr/0020-keeping-the-helper.md)). The PC MUST NOT open it without that.
 - The PC still goes through the pairing exchange, and the phone still asks about it.
 - On the phone, `127.0.0.1:47656` belongs to the script that starts the helper. A
   connection to it means "look now" and carries nothing.

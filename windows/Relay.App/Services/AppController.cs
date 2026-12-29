@@ -124,7 +124,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             var said = await Task.Run(() => _cable.StartHelper(serial, Environment.MachineName, host));
             LocalLog.Add(said.Host is null
                 ? $"The phone's helper was not started: {said.Answer}"
-                : $"The phone's helper stands at {said.Host}:{said.Port}");
+                : $"The phone's helper stands at {said.Host}:{said.Port}{(said.Keep ? ", and is kept until the phone restarts" : "")}");
             if (said.Host is null) return null;
             // It may stand on a network this PC is not on.
             var reachable = await Task.Run(() => Answers(said.Host, AdbCable.PhonePairingPort));
