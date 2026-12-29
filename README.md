@@ -130,6 +130,7 @@ confirmed on a real phone yet. [The full compatibility notes →](docs/vpn-compa
 | Android, any CPU | [Relay-android-universal.apk](https://github.com/Mahdi-mortazavi/relay/releases/latest/download/Relay-android-universal.apk) | If the one above says *App not installed* |
 | Windows 32-bit | [Relay-Setup-x86.exe](https://github.com/Mahdi-mortazavi/relay/releases/latest/download/Relay-Setup-x86.exe) | Only if you know you need it |
 
+- **No internet on the PC yet?** In Relay on the phone, **Settings → Connection → Put Relay on a PC** fetches the installer and gives the PC an address to open it from.
 - **Updates:** Windows updates itself while you're not connected. Android offers each update (the platform never allows a silent one), or add Relay to [**Obtainium**](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Mahdi-mortazavi/relay) to get them automatically.
 - **Check what you downloaded:** every release carries [`SHA256SUMS.txt`](https://github.com/Mahdi-mortazavi/relay/releases/latest/download/SHA256SUMS.txt).
 
@@ -175,7 +176,7 @@ The installer isn't code-signed yet, so SmartScreen warns about any unsigned fil
 <details>
 <summary><b>It doesn't connect. What now?</b></summary>
 <br>
-Relay's error screens say what it already tried and what to do next — <a href="docs/errors.md">every error is explained here</a>. Install problems on Android are covered in <a href="docs/install-troubleshooting.md">install troubleshooting</a>. Still stuck? <a href="https://github.com/Mahdi-mortazavi/relay/issues/new/choose">Open an issue</a> with the log (<a href="docs/diagnostics.md">how to get it</a>).
+Relay's error screens say what it already tried and what to do next — <a href="docs/errors.md">every error is explained here</a>. Install problems on Android are covered in <a href="docs/install-troubleshooting.md">install troubleshooting</a>. <b>Check the connection</b>, in Settings on both apps, looks at every step and says which one fails. Still stuck? <a href="https://github.com/Mahdi-mortazavi/relay/issues/new/choose">Open an issue</a> with the log (<a href="docs/diagnostics.md">how to get it</a>).
 </details>
 
 <a name="privacy"></a>
@@ -183,7 +184,8 @@ Relay's error screens say what it already tried and what to do next — <a href=
 
 - **No accounts, no servers, no telemetry, no analytics.** There is nowhere for your data to go.
 - **Keys are made per pairing and destroyed when sharing stops.** They are never broadcast. A computer pairing by code gets nothing until you tap **Allow** on the phone, which shows its name.
-- **Nothing outlives the app**, unless you ask for it. A crash can't leave your PC broken. The one exception is **Keep kill switch across crashes**, off by default, which goes on blocking until you press Disconnect or start Relay again.
+- **Relay asks a server only when you do.** It looks on GitHub for updates. **Check now** and **Show address and country** ask Cloudflare (on the PC also Quad9 and Google) once, like opening a site, and the answer stays on that page.
+- **Nothing outlives the app**, unless you ask for it. A crash can't leave your PC broken. There are two exceptions, both off by default: **Keep kill switch across crashes** goes on blocking until you press Disconnect or start Relay again, and **Ask for permission only once** leaves a small Windows service that does nothing until Relay starts it.
 - **DNS over HTTPS is off by default.** Turned on, the phone sends the PC's DNS questions to the provider you chose.
 
 ## Known limits

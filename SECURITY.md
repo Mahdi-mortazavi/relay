@@ -59,7 +59,14 @@ While it is still in force Relay cannot be uninstalled, because nothing else wou
   Code signing is tracked in [`docs/release.md`](docs/release.md); until then,
   verify the checksums published with each release.
 - **The installer never asks for administrator rights.** Connecting does, once each
-  time, for the one process that makes the adapter and the filters.
+  time, for the one process that makes the adapter and the filters. **Ask for permission
+  only once** (off by default) leaves a Windows service that only your account can start,
+  running a copy only an administrator can change. While it is on, a program running as you
+  can start a Relay tunnel to a machine on the local network without a prompt, or cut the
+  internet off. [ADR-0022](docs/adr/0022-permission-once.md) says what it can and cannot do.
+- **The phone can hand the Windows installer to a PC over plain HTTP** on the local network,
+  only while you share and have fetched it. The phone checks it against the release; the way
+  from the phone to the PC is not protected, so use your own hotspot or a Wi-Fi you trust.
 
 ## Supported versions
 

@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     private void ShowCheck(Result result, Exit? exit)
     {
         // Which part failed, and never the address: a report is posted where everybody reads it.
-        LocalLog.Add($"Connection check: {result.Finding["CheckFound".Length..]} " +
+        LocalLog.Add($"Connection check: {result.Finding["Check".Length..]} " +
             $"({string.Join(", ", result.Steps.Select(s => $"{s.Name["Check".Length..]} {s.Verdict}"))})");
 
         var found = _checkFound!.Children;
@@ -121,14 +121,20 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private static Grid FactLine(string name, string value, bool technical)
+    /// <summary>One under the other: an IPv6 address is wider than what is left beside its name.</summary>
+    private static StackPanel FactLine(string name, string value, bool technical)
     {
         var said = Text("BodyText", value);
         said.IsTextSelectionEnabled = true;
         said.TextWrapping = TextWrapping.Wrap;
-        if (technical) said.FlowDirection = FlowDirection.LeftToRight;
-        var row = Sides(Text("NameText", Strings.Get(name)), said);
-        row.Padding = new Thickness(0, 12, 0, 12);
+        if (technical)
+        {
+            said.FlowDirection = FlowDirection.LeftToRight;
+            said.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+        var row = new StackPanel { Padding = new Thickness(0, 12, 0, 12) };
+        row.Children.Add(Text("NameText", Strings.Get(name)));
+        row.Children.Add(said);
         return row;
     }
 
