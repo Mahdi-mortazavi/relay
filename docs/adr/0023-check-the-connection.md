@@ -37,5 +37,6 @@ This tests the PC and not the browser: an extension or a browser's own proxy can
 ## Not done
 
 - **A verdict from Windows' or Android's own connectivity check.** Both ask one company's server, which
-  some networks block while everything else works. It is shown on the phone as a hint.
+  some networks block while everything else works. It is shown on the phone as a hint, and with a PC
+  connected the sentence on top says no more than that.
 - **Changing what a site sees as the location.** Relay shows it and does not disguise it.

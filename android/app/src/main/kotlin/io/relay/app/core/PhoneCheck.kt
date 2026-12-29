@@ -10,7 +10,7 @@ object PhoneCheck {
 
     enum class Part { LINK, WAY_IN, INTERNET, PC }
 
-    enum class Finding { NOTHING, NOT_SHARING, NO_LINK, VPN_BLOCKS, VPN_MAY_BLOCK, NO_INTERNET, PC_SILENT, NO_PC }
+    enum class Finding { NOTHING, NOT_SHARING, NO_LINK, VPN_BLOCKS, VPN_MAY_BLOCK, NO_INTERNET, INTERNET_UNSURE, PC_SILENT, NO_PC }
 
     data class Facts(
         val sharing: Boolean,
@@ -51,7 +51,8 @@ object PhoneCheck {
             parts[Part.WAY_IN] == Verdict.BAD -> Finding.VPN_BLOCKS
             !facts.sharing -> Finding.NOT_SHARING
             facts.reconnecting -> Finding.PC_SILENT
-            !facts.internet -> Finding.NO_INTERNET
+            // Some networks close only Android's own test, and then all is well (ADR-0023).
+            !facts.internet -> if (pc) Finding.INTERNET_UNSURE else Finding.NO_INTERNET
             pc -> Finding.NOTHING
             facts.vpnMayBlock -> Finding.VPN_MAY_BLOCK
             else -> Finding.NO_PC

@@ -33,7 +33,8 @@ object WindowsInstaller {
     private val _state = MutableStateFlow<State>(State.None)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** One thing at a time: a folder still being deleted is not the one to download into. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     /** What a browser may be given now. */
     fun offer(): InstallerPage.Offer? = (_state.value as? State.Ready)?.offer
@@ -45,10 +46,13 @@ object WindowsInstaller {
         if (_state.value !is State.None) return
         val folder = folder(context.applicationContext)
         scope.launch {
+            arriving(folder).deleteRecursively() // Left when Relay was ended in the middle of it.
             val kept = kept(folder) ?: return@launch
             _state.compareAndSet(State.None, State.Ready(kept))
         }
     }
+
+    private fun arriving(folder: File) = File(folder.path + "-arriving")
 
     private fun kept(folder: File): InstallerPage.Offer? = runCatching {
         val file = File(folder, InstallerPage.FILE_NAME)
@@ -64,17 +68,29 @@ object WindowsInstaller {
     }
 
     private fun fetch(folder: File): State {
+        // Somewhere else until it is checked: a browser may still be asking for the one before.
+        val arriving = arriving(folder)
         folder.deleteRecursively()
-        folder.mkdirs()
-        val file = File(folder, InstallerPage.FILE_NAME)
+        arriving.deleteRecursively()
+        arriving.mkdirs()
+        return try {
+            receive(arriving, folder)
+        } finally {
+            arriving.deleteRecursively()
+        }
+    }
+
+    private fun receive(arriving: File, folder: File): State {
+        val file = File(arriving, InstallerPage.FILE_NAME)
         val got = UpdateFetcher.fetchAsset(file) { percent -> _state.value = State.Getting(percent) }
-            ?: return State.Failed(altered = false).also { folder.deleteRecursively() }
+            ?: return State.Failed(altered = false)
         return when (UpdateDownload.verify(file, got.checksums)) {
             is UpdateDownload.Result.Ready -> {
                 val sha256 = UpdateDownload.hashFor(got.checksums, file.name).orEmpty()
-                File(folder, NOTE).writeText("${got.version}\n$sha256")
+                File(arriving, NOTE).writeText("${got.version}\n$sha256")
+                if (!arriving.renameTo(folder)) return State.Failed(altered = false)
                 LocalLog.info(LocalLog.Area.UPDATE, "The Windows installer is on this phone", "version" to got.version)
-                State.Ready(InstallerPage.Offer(file, got.version, sha256))
+                State.Ready(InstallerPage.Offer(File(folder, file.name), got.version, sha256))
             }
             UpdateDownload.Result.Unavailable -> State.Failed(altered = false)
             else -> {

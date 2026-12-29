@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         _checkButton!.IsEnabled = false;
         _checkButton.Content = Strings.Get("CheckRunning");
         _checkFound!.Children.Clear();
-        Readings readings;
+        Readings? readings = null;
         try
         {
             readings = _controller.StateName == "Connected"
@@ -51,10 +51,19 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             LocalLog.Add($"The check could not be made: {ex.GetBaseException().Message}");
-            readings = new Readings();
         }
         if (turn != _checks || _page != Page.Check) return;
-        ShowCheck(Judge(readings), readings.Exit);
+        if (readings is not null)
+        {
+            ShowCheck(Judge(readings), readings.Exit);
+        }
+        else
+        {
+            var failed = Text("NameText", Strings.Get("CheckFailed"));
+            _checkFound.Children.Add(failed);
+            Typeset(_checkFound);
+            Announce(failed);
+        }
         _checkButton.IsEnabled = true;
         _checkButton.Content = Strings.Get("CheckAgain");
     }
@@ -81,6 +90,10 @@ public sealed partial class MainWindow
             };
             // Without an attempt to repeat there is nothing that "Reconnect" could do.
             if (result.Fix == Fix.VpnHelp || _lastAttempt is not null) found.Add(Below(Wide("OutlinedButton", Strings.Get(label), act), 0, 16));
+            if (result.Fix != Fix.VpnHelp && _lastAttempt is not null && KillSwitch.IsEnabled())
+            {
+                found.Add(Below(Text("HintText", Strings.Get("CheckFixOpens")), 0, 16));
+            }
         }
         foreach (var step in result.Steps)
         {
@@ -172,6 +185,8 @@ public sealed partial class MainWindow
         LocalLog.Add("Connecting again from the check");
         ShowPage(null, back: true);
         await _controller.DisconnectAsync();
+        // What did not come down is on the screen now, with what to do about it.
+        if (MustUndoFirst || _controller.ErrorCode is "ERR_WG_STOP_FAILED" or "ERR_WG_LOCKDOWN_LEFT") return;
         _localError = null;
         _controller.DismissError();
         await again();

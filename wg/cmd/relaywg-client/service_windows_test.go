@@ -52,6 +52,32 @@ func TestOnlyAPhoneOnALocalNetworkIsNearby(t *testing.T) {
 	if peersNearby("private_key=aa\npublic_key=bb\nendpoint=192.168.1.4:51820\npublic_key=cc\nendpoint=8.8.8.8:1\n") == nil {
 		t.Error("a second peer far away was let in")
 	}
+	if err := peersNearby("private_key=aa\npublic_key=bb\nendpoint=192.168.1.4:51820\nallowed_ip=0.0.0.0/0\n"); err != nil {
+		t.Errorf("a phone on the local network: %v", err)
+	}
+	for _, config := range []string{
+		"private_key=aa\npublic_key=bb\nallowed_ip=0.0.0.0/0\n",
+		"private_key=aa\npublic_key=bb\npublic_key=cc\nendpoint=192.168.1.4:51820\n",
+	} {
+		if peersNearby(config) == nil {
+			t.Errorf("a peer that does not say where it is was let in: %q", config)
+		}
+	}
+}
+
+func TestOnlyAFolderOfOursIsTakenAway(t *testing.T) {
+	const name = "RelayTunnel-0123456789abcdef"
+	for command, want := range map[string]string{
+		`"C:\Program Files (x86)\Relay Tunnel\` + name + `\relaywg-client.exe" -service S-1-5-21-1-2-3-1001`: `C:\Program Files (x86)\Relay Tunnel\` + name,
+		`"C:\Windows\System32\svchost.exe" -k x`: "",
+		`"C:\Relay Tunnel\other\a.exe"`:          "",
+		`"Relay Tunnel\` + name + `\a.exe"`:      "",
+		"":                                       "",
+	} {
+		if got := folderOf(command, name); got != want {
+			t.Errorf("folderOf(%s) = %q", command, got)
+		}
+	}
 }
 
 func TestTheFirstLineTakesNothingOfWhatFollows(t *testing.T) {
@@ -117,6 +143,24 @@ func TestTheServiceIsInstalledForOnePersonAndRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// What another kind of Relay left: the service runs a copy somewhere else.
+	elsewhere := filepath.Join(t.TempDir(), serviceFolder, serviceName(me))
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config.BinaryPathName = commandLine(filepath.Join(elsewhere, "relaywg-client.exe"), me)
+	if err := service.UpdateConfig(config); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(client, installServiceFlag, me).CombinedOutput(); err != nil {
+		t.Fatalf("install over another copy: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(elsewhere); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the copy that is not used any more is still there: %v", err)
+	}
+	if config, err = service.Config(); err != nil {
+		t.Fatal(err)
+	}
 	// Unquoted, Windows would try C:\Program.exe first.
 	if want := fmt.Sprintf(`"%s" -service %s`, filepath.Join(directory, "relaywg-client.exe"), me); config.BinaryPathName != want {
 		t.Errorf("the service runs %s, not %s", config.BinaryPathName, want)
@@ -162,6 +206,22 @@ func TestTheServiceIsInstalledForOnePersonAndRemoved(t *testing.T) {
 	}
 	if out, err := exec.Command(client, removeServiceFlag, me).CombinedOutput(); err != nil {
 		t.Errorf("removing what is gone: %v\n%s", err, out)
+	}
+
+	// Taken away for everybody, by somebody who may be another account.
+	service.Close()
+	if out, err := exec.Command(client, installServiceFlag, me).CombinedOutput(); err != nil {
+		t.Fatalf("install once more: %v\n%s", err, out)
+	}
+	if out, err := exec.Command(client, removeServiceFlag, everybody).CombinedOutput(); err != nil {
+		t.Fatalf("remove for everybody: %v\n%s", err, out)
+	}
+	if left, err := manager.OpenService(serviceName(me)); err == nil {
+		left.Close()
+		t.Error("the service is still there")
+	}
+	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("%s is still there: %v", directory, err)
 	}
 }
 

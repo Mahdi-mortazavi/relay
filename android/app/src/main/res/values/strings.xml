@@ -401,6 +401,7 @@
     <string name="check_found_vpn_blocks">The VPN on this phone keeps PCs out.</string>
     <string name="check_found_vpn_may_block">The VPN on this phone may keep PCs out. If a PC cannot connect, that is why.</string>
     <string name="check_found_no_internet">Android could not reach the internet. Open a site on this phone. If that fails, turn the VPN off and on.</string>
+    <string name="check_found_internet_unsure">A PC is connected. Android could not confirm the internet, but if sites open on the PC, all is well.</string>
     <string name="check_found_pc_silent">The PC stopped answering. If it is awake and near, connect again on it.</string>
     <string name="check_found_no_pc">This phone is ready and waits for a PC.</string>
     <string name="check_link">Network for the PC</string>

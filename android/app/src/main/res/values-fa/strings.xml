@@ -398,6 +398,7 @@
     <string name="check_found_vpn_blocks">VPN این گوشی رایانه‌ها را راه نمی‌دهد.</string>
     <string name="check_found_vpn_may_block">شاید VPN این گوشی رایانه‌ها را راه ندهد. اگر رایانه‌ای وصل نمی‌شود، دلیلش همین است.</string>
     <string name="check_found_no_internet">اندروید به اینترنت نرسید. روی همین گوشی یک سایت باز کنید. اگر باز نشد، VPN را خاموش و روشن کنید.</string>
+    <string name="check_found_internet_unsure">یک رایانه متصل است. اندروید نتوانست اینترنت را تأیید کند، ولی اگر سایت‌ها روی رایانه باز می‌شوند مشکلی نیست.</string>
     <string name="check_found_pc_silent">رایانه دیگر جواب نمی‌دهد. اگر روشن و نزدیک است، روی آن دوباره وصل شوید.</string>
     <string name="check_found_no_pc">این گوشی آماده و منتظر رایانه است.</string>
     <string name="check_link">شبکه برای رایانه</string>

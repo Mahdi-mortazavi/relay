@@ -30,17 +30,28 @@ may start it is a list that Windows itself enforces, and it needs nothing that i
   own command line. The service checks that the process at the other end of the pipe belongs to that
   account, and lets nobody act in its name.
 - **It takes only what a tunnel to a phone needs.** The peer has to be on a private, link-local or
-  loopback address, both at the start and when the phone moves. The adapter's name is fixed.
+  loopback address, both at the start and when the phone moves. The adapter's name is fixed. This
+  keeps a mistaken or altered configuration near. It does not stop a program that forwards: one that
+  listens on this PC can carry the traffic from there to anywhere.
 - It runs only while there is a connection, and is started by hand, never with Windows.
 
 ## What it does open
 
-A program running as that person can now make a Relay tunnel without anybody being asked: send this
-PC's traffic to a machine on the local network, or cut its internet off. Before, Windows asked first.
-That is why it is off until someone chooses it, and the switch says so.
+A program running as that person can now make a Relay tunnel without anybody being asked. With it, it
+can send the traffic of every account on this PC where it wants, or cut the internet off, and with
+"Keep kill switch across crashes" that lasts until Relay is started or the switch is cleared, past a
+restart. It can also clear a kill switch that another account's Relay left. Before, Windows asked
+first. That is why it is off by default, and the switch says so.
 
-If the person refuses the question when Relay is uninstalled, the service stays, and does nothing
-until something of that account starts it.
+The switch is a setting of that account, so a program running as it can also turn it on. The service
+then comes with the next connection that the person says yes to. Such a program could already change
+the tunnel program that this yes starts, because Relay is installed where the person can write.
+
+It can only be turned off while nothing is connected, because that would end the tunnel under it.
+
+Uninstalling takes the service away, with one more question. A person who refuses it keeps a service
+that does nothing until something of that account starts it. Where Relay was installed for all users,
+the uninstaller is an administrator already and takes away the service of every account.
 
 ## Alternatives
 

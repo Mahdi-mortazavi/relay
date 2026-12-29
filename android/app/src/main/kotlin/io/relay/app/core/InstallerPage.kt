@@ -21,12 +21,12 @@ object InstallerPage {
     /** Whether the first line on the pairing port is a browser and not a PC with Relay. */
     fun isBrowser(line: String): Boolean = REQUEST.matches(line)
 
-    /** Reads the rest of the request and answers it. The caller closes the connection. */
+    /** Reads the rest of the request and answers it, telling [moved] of each piece. The caller closes the connection. */
     @Throws(IOException::class)
-    fun answer(line: String, rest: BufferedReader, to: OutputStream, offer: Offer) {
+    fun answer(line: String, rest: BufferedReader, to: OutputStream, offer: Offer, moved: () -> Unit = {}) {
         // To the end, or closing would throw away what is still on its way to the PC.
         var lines = 0
-        while (!rest.readLine().isNullOrEmpty()) if (++lines > MAX_HEADERS) return
+        while (!(rest.shortLine() ?: return).isEmpty()) if (++lines > MAX_HEADERS) return
         val (method, path) = REQUEST.matchEntire(line)?.destructured ?: return
         when (path.substringBefore('?')) {
             "/" -> {
@@ -41,7 +41,13 @@ object InstallerPage {
                         to, "200 OK", "application/octet-stream", offer.file.length(),
                         "Content-Disposition: attachment; filename=\"$FILE_NAME\"",
                     )
-                    if (method == "GET") installer.copyTo(to, 64 * 1024)
+                    val buffer = ByteArray(64 * 1024)
+                    while (method == "GET") {
+                        val count = installer.read(buffer)
+                        if (count < 0) break
+                        to.write(buffer, 0, count)
+                        moved()
+                    }
                 }
             }
             else -> head(to, "404 Not Found", "text/plain", 0)

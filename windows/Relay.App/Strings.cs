@@ -283,6 +283,7 @@ public static class Strings
         ["AdvancedLeakBlockTerm"] = "Leak protection",
         ["AdvancedKillSwitchTerm"] = "Kill switch",
         ["AdvancedNeedsLeakBlock"] = "Works only with “Keep everything on the phone's connection”.",
+        ["AdvancedNeedsNoConnection"] = "Disconnect first to change this.",
         ["AdvancedNeedsKillSwitch"] = "Works only with “Block the internet if the phone drops”.",
         ["AdvancedPersistKillSwitchTerm"] = "Persistent kill switch",
         // Settings: Expert
@@ -301,6 +302,8 @@ public static class Strings
         ["CheckStart"] = "Check now",
         ["CheckRunning"] = "Checking…",
         ["CheckAgain"] = "Check again",
+        ["CheckFailed"] = "The check itself did not work, so it says nothing about the connection. Try once more.",
+        ["CheckFixOpens"] = "Until it is connected again, this PC is not blocked, although that is on in Settings.",
         ["CheckNetwork"] = "This PC’s network",
         ["CheckNetworkGood"] = "This PC is on a network.",
         ["CheckNetworkBad"] = "This PC is on no network.",
@@ -561,6 +564,7 @@ public static class Strings
         ["AdvancedLeakBlockTerm"] = "محافظت از نشت",
         ["AdvancedKillSwitchTerm"] = "کلید قطع (Kill switch)",
         ["AdvancedNeedsLeakBlock"] = "فقط همراه «همه‌چیز فقط از راه گوشی برود» کار می‌کند.",
+        ["AdvancedNeedsNoConnection"] = "برای تغییر این، اول اتصال را قطع کنید.",
         ["AdvancedNeedsKillSwitch"] = "فقط همراه «قطع اینترنت اگر گوشی قطع شد» کار می‌کند.",
         ["AdvancedPersistKillSwitchTerm"] = "کلید قطع ماندگار",
         // Settings: Expert
@@ -579,6 +583,8 @@ public static class Strings
         ["CheckStart"] = "بررسی کن",
         ["CheckRunning"] = "در حال بررسی…",
         ["CheckAgain"] = "دوباره بررسی کن",
+        ["CheckFailed"] = "خود بررسی انجام نشد و این چیزی دربارهٔ اتصال نمی‌گوید. یک بار دیگر امتحان کنید.",
+        ["CheckFixOpens"] = "تا دوباره وصل شود، اینترنت این رایانه قطع نمی‌شود، با اینکه در تنظیمات روشن است.",
         ["CheckNetwork"] = "شبکهٔ این رایانه",
         ["CheckNetworkGood"] = "این رایانه به شبکه وصل است.",
         ["CheckNetworkBad"] = "این رایانه به هیچ شبکه‌ای وصل نیست.",

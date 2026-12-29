@@ -161,6 +161,7 @@ private fun textOf(finding: Finding): Int = when (finding) {
     Finding.VPN_BLOCKS -> R.string.check_found_vpn_blocks
     Finding.VPN_MAY_BLOCK -> R.string.check_found_vpn_may_block
     Finding.NO_INTERNET -> R.string.check_found_no_internet
+    Finding.INTERNET_UNSURE -> R.string.check_found_internet_unsure
     Finding.PC_SILENT -> R.string.check_found_pc_silent
     Finding.NO_PC -> R.string.check_found_no_pc
 }

@@ -30,6 +30,9 @@ const (
 	removeServiceFlag  = "-remove-service"
 	runServiceFlag     = "-service"
 
+	// With removeServiceFlag, instead of an account: what an uninstall for all users asks for.
+	everybody = "all"
+
 	// First on the pipe when the service runs the tunnel: the same line the app would have
 	// put on the command line. Must match ServiceTunnelHost.
 	argumentsPrefix = "ARGUMENTS "
@@ -45,6 +48,9 @@ const (
 // tunnelFiles are what the copy needs. WinTun is loaded from beside the program.
 var tunnelFiles = []string{"relaywg-client.exe", "wintun.dll"}
 
+// The names [serviceName] makes, and no others.
+var ourService = regexp.MustCompile(`\A` + servicePrefix + `[0-9a-f]{16}\z`)
+
 // The pipe names the app makes (ElevatedTunnelHost.Start).
 var pipeName = regexp.MustCompile(`\Arelay-wg-[0-9a-f]{32}\z`)
 
@@ -58,6 +64,9 @@ func runServiceCommand(args []string) (handled bool, err error) {
 	case installServiceFlag:
 		return true, installService(args[1])
 	case removeServiceFlag:
+		if args[1] == everybody {
+			return true, removeServices()
+		}
 		return true, removeService(args[1])
 	case runServiceFlag:
 		owner, err := person(args[1])
@@ -145,6 +154,22 @@ func installService(sid string) error {
 		return err
 	}
 	program := filepath.Join(directory, tunnelFiles[0])
+	if service != nil {
+		// Relay for 32-bit Windows, before this one, keeps its copy in another Program Files.
+		config, err := service.Config()
+		if err != nil {
+			return fmt.Errorf("asking what the service runs: %w", err)
+		}
+		if before := config.BinaryPathName; before != commandLine(program, sid) {
+			config.BinaryPathName = commandLine(program, sid)
+			if err := service.UpdateConfig(config); err != nil {
+				return fmt.Errorf("saying what the service runs: %w", err)
+			}
+			if old := folderOf(before, name); old != "" && !strings.EqualFold(old, directory) {
+				_ = removeFolder(old)
+			}
+		}
+	}
 	if service == nil {
 		service, err = manager.CreateService(name, program, mgr.Config{
 			ServiceType:  windows.SERVICE_WIN32_OWN_PROCESS,
@@ -165,6 +190,25 @@ func installService(sid string) error {
 	}
 	fmt.Fprintf(os.Stderr, "%s is ready in %s\n", name, directory)
 	return nil
+}
+
+// commandLine is what [mgr.Mgr.CreateService] makes of the same.
+func commandLine(program, sid string) string {
+	return windows.EscapeArg(program) + " " + runServiceFlag + " " + sid
+}
+
+// folderOf is where a service of ours has its copy, or nothing when that is not a folder
+// this program could have made. Only an administrator can have written it.
+func folderOf(command, name string) string {
+	args, err := windows.DecomposeCommandLine(command)
+	if err != nil || len(args) == 0 {
+		return ""
+	}
+	folder := filepath.Dir(args[0])
+	if !filepath.IsAbs(folder) || filepath.Base(folder) != name || filepath.Base(filepath.Dir(folder)) != serviceFolder {
+		return ""
+	}
+	return folder
 }
 
 func protect(access string, apply func(*windows.ACL) error) error {
@@ -240,18 +284,48 @@ func removeService(sid string) error {
 	if parsed, err := windows.StringToSid(sid); err != nil || parsed.String() != sid {
 		return fmt.Errorf("%q is not an account", sid)
 	}
-	directory, err := serviceDirectory(sid)
-	if err != nil {
-		return err
-	}
 	manager, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("reaching the services: %w", err)
 	}
 	defer manager.Disconnect()
-	service, err := manager.OpenService(serviceName(sid))
+	return removeNamed(manager, serviceName(sid))
+}
+
+// removeServices takes away what every account here left, for whoever takes Relay away from all of them.
+func removeServices() error {
+	manager, err := mgr.Connect()
+	if err != nil {
+		return fmt.Errorf("reaching the services: %w", err)
+	}
+	defer manager.Disconnect()
+	names, err := manager.ListServices()
+	if err != nil {
+		return fmt.Errorf("listing the services: %w", err)
+	}
+	var failed []error
+	for _, name := range names {
+		if ourService.MatchString(name) {
+			failed = append(failed, removeNamed(manager, name))
+		}
+	}
+	return errors.Join(failed...)
+}
+
+func removeNamed(manager *mgr.Mgr, name string) error {
+	programs, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return fmt.Errorf("finding Program Files: %w", err)
+	}
+	folders := []string{filepath.Join(programs, serviceFolder, name)}
+	service, err := manager.OpenService(name)
 	if err == nil {
 		defer service.Close()
+		if config, err := service.Config(); err == nil {
+			if folder := folderOf(config.BinaryPathName, name); folder != "" && !strings.EqualFold(folder, folders[0]) {
+				folders = append(folders, folder)
+			}
+		}
 		if err := stopService(service); err != nil {
 			return err
 		}
@@ -261,6 +335,14 @@ func removeService(sid string) error {
 	} else if !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
 		return fmt.Errorf("opening the service: %w", err)
 	}
+	var failed []error
+	for _, folder := range folders {
+		failed = append(failed, removeFolder(folder))
+	}
+	return errors.Join(failed...)
+}
+
+func removeFolder(directory string) (err error) {
 	// A process that has just ended can hold its file for a moment.
 	for try := 0; ; try++ {
 		if err = os.RemoveAll(directory); err == nil || try == 20 {
@@ -436,12 +518,27 @@ func nearby(endpoint string) bool {
 	return address.IsPrivate() || address.IsLoopback() || address.IsLinkLocalUnicast() || carrierGrade.Contains(address)
 }
 
-// peersNearby is the same for every endpoint in a configuration.
+// peersNearby is the same for every peer in a configuration. One that does not say where it is
+// would be found wherever it calls from.
 func peersNearby(config string) error {
+	placed := true
 	for _, line := range strings.Split(config, "\n") {
-		if endpoint, ok := strings.CutPrefix(strings.TrimSpace(line), "endpoint="); ok && !nearby(endpoint) {
-			return errors.New("the phone has to be on a local network")
+		key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
+		switch key {
+		case "public_key":
+			if !placed {
+				return errors.New("the phone has to have an address")
+			}
+			placed = false
+		case "endpoint":
+			if !nearby(value) {
+				return errors.New("the phone has to be on a local network")
+			}
+			placed = true
 		}
+	}
+	if !placed {
+		return errors.New("the phone has to have an address")
 	}
 	return nil
 }
