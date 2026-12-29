@@ -49,7 +49,8 @@ func keyPair(t testing.TB) (private, public string) {
 
 func freeUDPPort(t testing.TB) int {
 	t.Helper()
-	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	// On every address, as the endpoint listens. One that is free on loopback alone may be held on another.
+	c, err := net.ListenPacket("udp4", ":0")
 	if err != nil {
 		t.Fatalf("no free port: %v", err)
 	}

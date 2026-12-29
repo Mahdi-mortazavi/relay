@@ -593,7 +593,7 @@ public static class Strings
         ["CheckAgain"] = "دوباره بررسی کن",
         ["CheckLeakUdp"] = "از راه گوشی می‌رود، ولی با نشانی دیگری.",
         ["CheckFoundUdp"] = "ترافیک UDP (مثل WebRTC) با نشانی دیگری بیرون می‌رود. اگر نشانی دوم پایین مال اینترنت خودتان است، VPN گوشی UDP را رد نمی‌کند و سایت‌ها می‌توانند آن را ببینند.",
-        ["CheckFixUdp"] = "UDP را ببند و دوباره وصل شو",
+        ["CheckFixUdp"] = "بستن UDP و اتصال دوباره",
         ["CheckUdpAddress"] = "نشانی در UDP\u200F (WebRTC)",
         ["AdvancedBlockUdp"] = "بستن چیزی که شاید از VPN رد نشود",
         ["AdvancedBlockUdpTerm"] = "بستن UDP و WebRTC",
