@@ -168,6 +168,8 @@ public sealed partial class MainWindow
                 {
                     ShowCheck(ConnectionCheck.Judge(readings), readings.Exit);
                     await PageShot($"settings-check-{name}");
+                    if (readings.Exit is not null)
+                        Expect(Within<TextBlock>(_checkFound!).Any(t => t.Text == (Strings.IsPersian ? "آلمان" : "Germany")), $"{name}: the country is not in the app's language");
                     Expect(Within<Button>(_checkFound!).Any() == (ConnectionCheck.Judge(readings).Fix != ConnectionCheck.Fix.None), $"{name}: what can be done about it is not offered");
                 }
                 _lastAttempt = null;

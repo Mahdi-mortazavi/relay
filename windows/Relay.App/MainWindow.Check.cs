@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -138,23 +138,26 @@ public sealed partial class MainWindow
         return row;
     }
 
-    /// <summary>In the app's language, which need not be Windows' own.</summary>
+    [DllImport("icu.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int uloc_getDisplayCountry(
+        [MarshalAs(UnmanagedType.LPStr)] string locale, [MarshalAs(UnmanagedType.LPStr)] string language,
+        [Out] char[] name, int size, out int error);
+
+    /// <summary>In the app's language, which need not be Windows' own. .NET only knows Windows' and the country's.</summary>
     private static string CountryName(string code)
     {
-        var before = CultureInfo.CurrentUICulture;
         try
         {
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(Strings.IsPersian ? "fa" : "en");
-            return new RegionInfo(code).DisplayName;
+            var name = new char[128];
+            var length = uloc_getDisplayCountry($"und_{code}", Strings.IsPersian ? "fa" : "en", name, name.Length, out var error);
+            // Below zero are only remarks.
+            if (error <= 0 && length > 0 && length < name.Length) return new string(name, 0, length);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
-            return code;
+            // Windows before 1903.
         }
-        finally
-        {
-            CultureInfo.CurrentUICulture = before;
-        }
+        return code;
     }
 
     /// <summary>Puts right what can be, and connects again, because all of it is read while connecting.</summary>
