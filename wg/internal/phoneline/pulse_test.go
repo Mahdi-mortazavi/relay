@@ -8,11 +8,27 @@ import (
 func TestAPhoneWithNothingToSayIsNotSilent(t *testing.T) {
 	var p Pulse
 	p.Take(100, 100)
-	for range 300 {
-		if silent, ask := p.Take(100, 100); silent != 0 || ask {
-			t.Fatalf("nothing was sent to it, and it is %v silent, ask %v", silent, ask)
+	for beat := range 300 {
+		// The PC's hello and its answer.
+		sign := int64(100 + beat/int(speakEvery/Beat))
+		if silent, ask := p.Take(sign, sign); silent != 0 || ask {
+			t.Fatalf("it answers every hello, and it is %v silent, ask %v", silent, ask)
 		}
 	}
+}
+
+func TestAPcThatCannotEvenSendNoticesToo(t *testing.T) {
+	var p Pulse
+	p.Take(100, 100)
+	for beat := 1; beat <= 40; beat++ { // Its Wi-Fi is off: nothing is counted as sent.
+		if silent, _ := p.Take(100, 100); silent >= QuietAfter {
+			if beat < 30 {
+				t.Errorf("too soon, after %d s", beat)
+			}
+			return
+		}
+	}
+	t.Fatal("it was never noticed")
 }
 
 func TestAPhoneThatDoesNotAnswerIsAskedAndThenQuiet(t *testing.T) {
@@ -20,7 +36,7 @@ func TestAPhoneThatDoesNotAnswerIsAskedAndThenQuiet(t *testing.T) {
 	p.Take(100, 100)
 	asked, quietAt := 0, 0
 	tx := int64(101) // One packet, and then only what Relay asks.
-	for beat := 1; beat <= 60; beat++ {
+	for beat := 1; beat <= int(GoneAfter/Beat); beat++ {
 		silent, ask := p.Take(100, tx)
 		if ask {
 			asked++
@@ -32,7 +48,7 @@ func TestAPhoneThatDoesNotAnswerIsAskedAndThenQuiet(t *testing.T) {
 				t.Errorf("it was asked only %d times before it counted as quiet", asked)
 			}
 		}
-		if (silent >= GoneAfter) != (beat == 60) {
+		if (silent >= GoneAfter) != (beat == int(GoneAfter/Beat)) {
 			t.Errorf("after %d s: silent %v", beat, silent)
 		}
 	}

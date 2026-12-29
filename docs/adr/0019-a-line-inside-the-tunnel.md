@@ -51,13 +51,14 @@ Whatever WireGuard lets in from the other end now counts as a sign of life, and 
 
 | Who | Silent for | Then |
 |---|---|---|
-| PC | 3 s after it sent something | it says `hi`, and again every 2 s |
+| PC | 3 s after it sent something, or 23 s without anything | it says `hi`, and again every 2 s |
 | PC | 12 s | "Reconnecting". The tunnel stays, so nothing goes around it, and the same session goes on when the phone is back |
-| PC | 60 s | the phone is gone. With the kill switch on it goes on waiting |
+| PC | 90 s | the phone is gone. With the kill switch on it goes on waiting |
 | phone | 45 s without anything from a PC that speaks | it no longer counts as connected, until it is back |
 
 - **Only for an end that has answered on the line.** With an older Relay it is three minutes as before.
-- **A minute, not twelve seconds**, before a session ends: a phone whose helper has to start again under
-  a new VPN needs some of it, and ending it sooner would cost the person a new pairing.
+- **A minute and a half, not twelve seconds**, before a session ends: a phone that is not sure its new VPN is
+  in the way waits 35 s before it calls its helper, and ending sooner would cost the person a new pairing.
+  Read from the constants, not measured on a phone.
 - **Beats are counted, not the clock**, so a laptop or a phone that slept does not wake up to a
   session it takes for dead.

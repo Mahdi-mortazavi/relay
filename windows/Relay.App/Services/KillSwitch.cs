@@ -6,7 +6,7 @@ namespace Relay.App.Services;
 /// Whether the tunnel keeps blocking when the phone stops answering (#165).
 ///
 /// Without it, a phone that goes quiet — a lag, a screen-off kill, a hotspot
-/// that dropped — ends the tunnel after three minutes, its default route goes
+/// that dropped — ends the tunnel after a minute and a half, its default route goes
 /// with it, and every app on the laptop quietly carries on over the laptop's
 /// own connection. Most people want exactly that: the internet keeps working.
 /// Someone who uses Relay so that traffic goes <em>only</em> through the phone

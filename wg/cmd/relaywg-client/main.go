@@ -49,6 +49,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
+	"github.com/Mahdi-mortazavi/relay/wg/internal/phoneline"
 	"github.com/Mahdi-mortazavi/relay/wg/internal/tcpbridge"
 )
 
@@ -590,13 +591,16 @@ func watchPeer(dev *device.Device, phone *phoneline.PC, hold bool, say func(line
 			}
 			last := lastHandshakeUnix(dev)
 			silent, ask := pulse.Take(peerBytes(dev))
+			// The age of a handshake goes by the clock, and a PC that slept for three
+			// minutes would end a session that only had to be spoken to again.
+			stale := false
 			if !phone.Answers() {
 				silent, ask = 0, false
+				stale = peerIsStale(last, time.Now(), handshakeStale)
 			}
 			if ask {
 				phone.Speak()
 			}
-			stale := peerIsStale(last, time.Now(), handshakeStale)
 			if !hold && (stale || silent >= phoneline.GoneAfter) {
 				fmt.Fprintln(os.Stderr, "the peer stopped answering; tearing down")
 				close(gone)

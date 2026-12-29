@@ -435,7 +435,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         await Tell("mute");
         await Eventually("the app says that it is reconnecting", 40,
             () => Task.FromResult((bool)Controller.Reconnecting));
-        await Eventually("the app says that the phone is gone", 75,
+        await Eventually("the app says that the phone is gone", 105,
             () => Task.FromResult((string)Controller.StateName == "Error"));
         Assert.Equal("ERR_CONNECTION_LOST", (string)Controller.ErrorCode);
         await NothingIsLeft();
