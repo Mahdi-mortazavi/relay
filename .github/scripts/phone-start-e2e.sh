@@ -314,6 +314,9 @@ if [ "$(wireless)" != 1 ]; then wireless_on; fi
 starter_comes 60 "after a restart the switch alone did not start the helper"
 echo "::endgroup::"
 
+# Android 14's emulator listens on 5555 whatever it was told, so Relay there finds its own way
+# back before a PC can be asked. What comes after the cable is out is shown on it, above.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ]; then
 echo "::group::Kept, restarted, and started again by a PC on the cable"
 # The switch is still on after a restart, and what it opened is not. A PC on the cable has to
 # open it again, or the helper it starts ends for good when the cable comes out.
@@ -327,8 +330,6 @@ keep_is true
 adb shell settings put global adb_wifi_enabled 0
 adb usb; sleep 5; timeout 60 adb wait-for-device
 [ -z "$(starter)" ] && [ "$(kept_port)" != 5555 ] || fail "the phone is not as after a restart: port '$(kept_port)'"
-# Android 14 does not remember this over a restart.
-adb shell appops set "$VPN" ACTIVATE_VPN allow
 must up UP --es shape full; sleep 2
 adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
 need tap 'Start Sharing' 30 --scroll
@@ -345,20 +346,12 @@ timeout 60 adb wait-for-device
 echo "the daemon's port: $(kept_port)"
 [ "$(kept_port)" = 5555 ] || fail "the PC did not have the phone go on listening"
 [ -n "$(starter)" ] || fail "the starter is not there after that"
-if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" != 30 ]; then
-  # Android 11's emulator says that it listens and opens no port (see above).
-  first="$(starter)"
-  adb tcpip 5555; sleep 5; timeout 60 adb wait-for-device # as a cable pulled out does
-  [ "$(starter)" != "$first" ] || fail "the daemon did not restart, so what follows proves nothing"
-  starter_comes 60 "the helper did not come back when the cable was out"
-  for _ in $(seq 1 30); do adb shell ps -A -o NAME | grep -q "${PKG}:helper" && break; sleep 1; done
-  adb shell ps -A -o NAME | grep -q "${PKG}:helper" || fail "the helper that came back is not used"
-fi
 keep_is false
 adb usb; sleep 5; timeout 60 adb wait-for-device
 must down DOWN
 wireless_on
 echo "::endgroup::"
+fi
 
 echo "::group::A pairing that Android no longer knows"
 adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
