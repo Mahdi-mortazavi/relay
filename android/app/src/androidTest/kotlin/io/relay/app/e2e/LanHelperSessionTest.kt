@@ -19,6 +19,7 @@ import io.relay.app.service.Settings
 import io.relay.app.service.SharingService
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,11 +47,12 @@ class LanHelperSessionTest {
     private val wanted = helper == "true"
 
     /** What the person has said about Relay's own before this session (ADR-0017). */
-    private val said = when (helper) {
+    private val consent = when (helper) {
         // "own-absent": allowed as well, on a phone where nothing has started it.
         // "own-later": allowed, and the VPN comes up once the PC is connected.
         "own-allowed", "own-absent", "own-later" -> OwnHelper.Consent.ALLOWED
-        "own-denied" -> OwnHelper.Consent.DENIED
+        // "own-cut": turned off, and the VPN comes up once the PC is connected.
+        "own-denied", "own-cut" -> OwnHelper.Consent.DENIED
         else -> OwnHelper.Consent.UNASKED
     }
 
@@ -71,7 +73,7 @@ class LanHelperSessionTest {
         val ready = File(DeviceEvidence.directory, "ready").apply { delete() }
         val done = File(DeviceEvidence.directory, "host-done").apply { delete() }
         Settings(compose.activity).lanHelper = wanted
-        Settings(compose.activity).ownHelper = said
+        Settings(compose.activity).ownHelper = consent
         SharingService.start(compose.activity)
 
         var used: Boolean? = null
@@ -84,7 +86,8 @@ class LanHelperSessionTest {
                 Thread.sleep(2_500)
                 // Relay's own is called again and again, so it may be a little later.
                 val patience = System.currentTimeMillis() + 15_000
-                while (helper == "own-allowed" && !ConnectionRepository.telemetry.value.ownHelper &&
+                while ((helper == "own-allowed" && !ConnectionRepository.telemetry.value.ownHelper ||
+                        wanted && !ConnectionRepository.telemetry.value.lanHelper) &&
                     System.currentTimeMillis() < patience
                 ) Thread.sleep(200)
                 val running = ConnectionRepository.telemetry.value.lanHelper
@@ -118,6 +121,16 @@ class LanHelperSessionTest {
                 LocalLog.entries.value.joinToString("\n", postfix = "\n\n") { it.toString() },
         )
         assertEquals("the helper runs exactly when it was asked for", wanted || helper == "own-allowed", used)
+        val said = LocalLog.entries.value.map { it.message }
+        if (wanted || helper == "own-allowed") {
+            // The helper takes seconds on many a phone, and the person waits for the code.
+            val code = said.indexOf("Pairing code issued")
+            assertTrue("the code waited for the helper: $said", code >= 0 && code < said.indexOf("LAN helper carries the PC's packets"))
+        }
+        if (helper == "own-cut") {
+            assertTrue("a PC the VPN has cut off still counts as connected", ConnectionRepository.state.value is ConnectionState.Advertising)
+            assertTrue("$said", "The VPN on this phone keeps the connected PC out" in said)
+        }
         if (helper == "own-ask") {
             assertEquals("the answer is kept", OwnHelper.Consent.ALLOWED, Settings(compose.activity).ownHelper)
         }

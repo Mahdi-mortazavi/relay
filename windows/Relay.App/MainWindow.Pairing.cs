@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     /// </summary>
     private void UpdateProbing()
     {
-        try { _discovery.SetProbing(_shown || _controller.StateName == "Connected"); }
+        try { _discovery.SetProbing(_shown || _controller.StateName is "Connected" or "Preparing"); }
         catch (Exception ex) { LocalLog.Add($"Probe failed: {ex.Message}"); }
     }
 
@@ -536,6 +536,27 @@ public sealed partial class MainWindow
         {
             LocalLog.Add($"The phone's helper could not be started: {ex.Message}");
         }
+    }
+
+    /// <summary>How many looks in a row found the phone silent and saying that its VPN is why.</summary>
+    private int _blockedLooks;
+
+    /// <summary>
+    /// The phone does not answer, and says over the network that its VPN keeps this PC out: another VPN
+    /// was turned on there. Waiting a minute and a half for it would only hide the reason. A phone
+    /// that calls its helper does not say so, and with the kill switch on nothing may be ended.
+    /// </summary>
+    private async void EndBlockedSession()
+    {
+        var blocked = _controller.StateName == "Connected" && _controller.Reconnecting && _pairedCode is { } code &&
+            _controller.Payload?.Transport != QrPayload.TransportAdb && !KillSwitch.IsEnabled() &&
+            _discovery.Devices.Any(d => d.Code == code && d.RepliesBlocked && DateTimeOffset.UtcNow - d.Seen < LanDiscovery.Stale);
+        _blockedLooks = blocked ? _blockedLooks + 1 : 0;
+        if (_blockedLooks < 2) return;
+        _blockedLooks = 0;
+        LocalLog.Add("The phone says that its VPN keeps this PC out; the connection is over");
+        await _controller.DisconnectAsync();
+        if (_controller.StateName == "Idle") ShowLocalError("ERR_PHONE_REPLIES_BLOCKED");
     }
 
     private void OnDevicesChanged()

@@ -47,6 +47,7 @@ const (
 	thisMachine  = "192.168.213.1/24"
 	phoneAddress = "192.168.213.2"
 	tunnelPort   = 51820
+	helperPort   = 51822
 	pairingPort  = 47655 // shared/pairing-beacon.md
 	wifiMTU      = 1500
 	// Every name resolves to this. WindowsAppTests.cs knows it too.
@@ -62,6 +63,7 @@ type phone struct {
 	internet string       // the SOCKS5 address of the internet made here
 	port     atomic.Int32 // the endpoint's, on this machine
 	mute     atomic.Bool
+	helped   atomic.Bool
 	mu       sync.Mutex
 	answer   []byte // what a pairing request gets; nil when not sharing
 }
@@ -97,7 +99,13 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	go p.carry(radio)
+	go p.carry(radio, false)
+	// Where its helper would stand (ADR-0017).
+	helper, err := stack.ListenUDPAddrPort(at(helperPort))
+	if err != nil {
+		log.Fatal(err)
+	}
+	go p.carry(helper, true)
 
 	fmt.Fprintln(answers, "OK")
 	for commands := bufio.NewScanner(os.Stdin); commands.Scan(); {
@@ -119,6 +127,10 @@ func main() {
 			p.mute.Store(true)
 		case "unmute":
 			p.mute.Store(false)
+		case "helper": // its VPN keeps this PC out, and only the helper hears it
+			p.helped.Store(true)
+		case "home":
+			p.helped.Store(false)
 		default:
 			fmt.Fprintln(answers, "FAILED: unknown command")
 			continue
@@ -234,7 +246,7 @@ func (p *phone) pair(conn net.Conn) {
 
 // carry takes the tunnel's datagrams between the phone's address and the endpoint,
 // which listens on this machine's own sockets.
-func (p *phone) carry(radio net.PacketConn) {
+func (p *phone) carry(radio net.PacketConn, helper bool) {
 	lines := map[string]net.Conn{}
 	packet := make([]byte, 1<<16)
 	for {
@@ -242,7 +254,7 @@ func (p *phone) carry(radio net.PacketConn) {
 		if err != nil {
 			return
 		}
-		if p.mute.Load() {
+		if p.mute.Load() || p.helped.Load() != helper {
 			continue
 		}
 		port := int(p.port.Load())
@@ -258,7 +270,7 @@ func (p *phone) carry(radio net.PacketConn) {
 				reply := make([]byte, 1<<16)
 				for {
 					// An error here is the endpoint not listening just now.
-					if n, err := line.Read(reply); err == nil && !p.mute.Load() {
+					if n, err := line.Read(reply); err == nil && !p.mute.Load() && p.helped.Load() == helper {
 						_, _ = radio.WriteTo(reply[:n], from)
 					}
 				}

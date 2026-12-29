@@ -29,6 +29,7 @@ namespace Relay.E2E.Tests;
 public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLifetime
 {
     private const string PhoneAddress = "192.168.213.2";
+    private const int HelperPort = 51822; // helperPort in labphone
     private const string EveryNameIs = "203.0.113.80"; // everyName in labphone
     private const string Settings = @"Software\Relay";
     private const string ProxySettings = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
@@ -367,12 +368,26 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             {
                 await Connect();
                 Assert.StartsWith(copy, Runs());
+                // Its program is not beside the app's, and the app has to hear the phone all the same.
+                Assert.Contains("Relay: permit Relay beacon discovery outbound", Filters());
                 await Carries("198.51.100.7", 80, 1 << 20);
                 await ResolvesThroughThePhone();
                 Assert.False(await OwnInternet(), "traffic went around the tunnel");
                 await Disconnect();
                 await NothingIsLeft();
             }
+
+            // A phone that is cut off is noticed, and followed when its helper stands somewhere else.
+            await Connect();
+            await Task.Delay(TimeSpan.FromSeconds(8)); // Until the phone has answered on the line.
+            await Tell("helper");
+            await Eventually("the app says that it is reconnecting", 40, () => Task.FromResult((bool)Controller.Reconnecting));
+            await ((Task)Controller.RoamAsync(PhoneAddress, HelperPort)).WaitAsync(TimeSpan.FromSeconds(10));
+            await Eventually("the app says that the phone is back", 30, () => Task.FromResult(!(bool)Controller.Reconnecting));
+            await Carries("198.51.100.7", 80, 1 << 16);
+            await Disconnect();
+            await NothingIsLeft();
+            await Tell("home");
 
             // Killed, with a kill switch that outlives it. The service is also what removes that.
             SetSwitch("KillSwitch", true);
@@ -391,6 +406,64 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         }
         Assert.False(ServiceTunnel.Exists(me));
         Assert.False(Directory.Exists(copy));
+    }
+
+    /// <summary>
+    /// The phone's helper comes up while this PC is waiting for its first answer. That answer never
+    /// comes at the old port, and the attempt used to run out and have to be made again.
+    /// </summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task APhoneThatGoesOverToItsHelperIsFollowedWhileConnecting()
+    {
+        var payload = await Pair();
+        await Tell("helper");
+        var connecting = (Task)Controller.ConnectAsync(payload);
+        await Eventually("only the phone is still missing", 40, () => Task.FromResult(!(bool)Controller.WindowsMayAsk));
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        Assert.Equal("Preparing", (string)Controller.StateName);
+        await ((Task)Controller.RoamAsync(PhoneAddress, HelperPort)).WaitAsync(TimeSpan.FromSeconds(10));
+        await connecting.WaitAsync(TimeSpan.FromSeconds(40));
+        Assert.Equal("Connected", (string)Controller.StateName);
+        Assert.Equal(HelperPort, (int)Controller.Payload.Port);
+        await Carries("198.51.100.7", 80, 1 << 16);
+        await Disconnect();
+        await NothingIsLeft();
+    }
+
+    /// <summary>For a VPN on the phone that lets UDP out beside it: nothing but lookups may be sent, and all else goes on.</summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task WithUdpBlockedOnlyLookupsUseIt()
+    {
+        Save(new LeakExclusions { BlockUdp = true });
+        await Connect();
+        await Carries("198.51.100.7", 443, 1 << 20);
+        await ResolvesThroughThePhone();
+        foreach (var address in new[] { "198.51.100.8", "2001:db8::8" })
+        {
+            await Assert.ThrowsAnyAsync<Exception>(async () =>
+            {
+                using var client = new UdpClient(address, 3478);
+                await client.SendAsync(new byte[20]);
+                await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(3));
+            });
+        }
+        // The two ends of the tunnel still talk: that is how a phone that stops is told from one that is lost.
+        await Task.Delay(TimeSpan.FromSeconds(8));
+        await Tell("unshare");
+        await Eventually("the app says that the phone stopped sharing", 15,
+            () => Task.FromResult((string)Controller.StateName == "Error"));
+        Assert.Equal("ERR_PHONE_STOPPED", (string)Controller.ErrorCode);
+        await NothingIsLeft();
+        Controller.DismissError();
+
+        Save(new LeakExclusions());
+        await Tell("share");
+        await Connect();
+        await CarriesUdp("198.51.100.8", 3478);
+        await Disconnect();
+        await NothingIsLeft();
     }
 
     /// <summary>An excluded range goes around the tunnel, and a killed tunnel leaves no way there behind.</summary>

@@ -5,6 +5,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import io.relay.app.core.ConnectionState
 import io.relay.app.core.HandshakeWatch
+import io.relay.app.core.HelperCall
 import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
 import io.relay.app.net.VpnLockdown
@@ -36,6 +37,8 @@ class PeerWatch(
     private val path: () -> PcPath,
     private val wifiDirect: () -> WifiDirectLink?,
     private val cable: () -> Boolean,
+    /** Whether this phone knows that its VPN drops what a PC on the network sends. */
+    private val cutOff: () -> Boolean = { false },
 ) {
 
     private var watcher: Job? = null
@@ -162,8 +165,17 @@ class PeerWatch(
                     heardAt = SystemClock.elapsedRealtime()
                 }
                 silentMs = SystemClock.elapsedRealtime() - heardAt
+                // Silence alone can be a PC with nothing to say. With this known it is not, and the
+                // person would look at "Connected" for the three minutes a handshake counts.
+                val cut = alive.isNotEmpty() && !pcOnCable && silentMs >= HelperCall.CUT_OFF_MS && cutOff()
+                if (cut && lastCount > 0) {
+                    LocalLog.warn(
+                        LocalLog.Area.TUNNEL, "The VPN on this phone keeps the connected PC out",
+                        "silent_s" to (silentMs / 1000).toString(),
+                    )
+                }
                 val activePeers = if (peers.isNotEmpty()) {
-                    alive.size
+                    if (cut) 0 else alive.size
                 } else {
                     if (handshake > 0 && age in 0..PEER_ALIVE_SECONDS) 1 else 0
                 }

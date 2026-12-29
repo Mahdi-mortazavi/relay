@@ -32,6 +32,18 @@ A web page can ask a browser over WebRTC for the addresses a STUN server sees. T
 every adapter it has. Relay asks the same question by each of the PC's own adapters. An answer is a
 leak: it came around the tunnel. Leak protection refuses the question on its way out.
 
+It also asks once by the way Windows takes, which is the phone, and holds the address against the one
+the web request came from. A VPN app can carry the web and send UDP beside it, by the phone's own
+address. Nothing on the PC is leaking then, and a site still learns that address: a tester saw it in
+2.15.0 while this page said that all was well. Two addresses in one /24 count as one, because a VPN
+can have several. A different one is said as a warning and not as a fault: which of the two is the
+person's own, only they can tell.
+
+What Relay can do is not send UDP at all, except lookups and what the two apps say to each other
+("Block what a VPN may let out", off by default). Refusing only the STUN question would be less than
+that: a site can name a relay server of its own and learn the address there. Calls and some games
+need UDP, so it is for the person to choose.
+
 This tests the PC and not the browser: an extension or a browser's own proxy can behave differently.
 
 ## Not done

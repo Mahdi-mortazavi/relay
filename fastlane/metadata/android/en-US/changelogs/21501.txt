@@ -1,0 +1,6 @@
+• The code is on the screen at once; Relay's helper starts behind it
+• A VPN that shuts the PC out is noticed within seconds
+• The helper comes back over the cable after a phone restart
+• Its switch now says whether it can come back by itself
+
+Update Relay on the PC too.

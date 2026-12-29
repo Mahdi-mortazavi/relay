@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,9 @@ import io.relay.app.net.lan.HelperSetup.Step
 import io.relay.app.net.lan.OwnHelper
 import io.relay.app.service.HelperSetupService
 import io.relay.app.ui.theme.LocalColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Starts Relay's own helper with no PC and no cable (ADR-0018), one step at a time. */
 @Composable
@@ -104,6 +108,13 @@ internal fun HelperOnThisPhoneOptions(model: MainViewModel, onStart: () -> Unit,
         status = if (on && telemetry.ownHelper) stringResource(R.string.phone_helper_running) else null,
     )
     if (on) {
+        val ready by produceState<Boolean?>(null, keep) {
+            value = null
+            while (keep) {
+                value = withContext(Dispatchers.IO) { OwnHelper.canComeBack() }
+                delay(KEPT_LOOK_MS)
+            }
+        }
         SwitchOption(
             name = stringResource(R.string.phone_keep_toggle),
             hint = stringResource(R.string.phone_keep_hint),
@@ -114,6 +125,7 @@ internal fun HelperOnThisPhoneOptions(model: MainViewModel, onStart: () -> Unit,
                 if (it) onStart()
             },
             default = Default(stringResource(R.string.setting_off), keep) { model.setKeepHelper(false) },
+            status = ready?.let { stringResource(if (it) R.string.phone_keep_ready else R.string.phone_keep_not_ready) },
         )
     }
     Column(Modifier.padding(horizontal = Edge, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
@@ -128,3 +140,5 @@ internal fun HelperOnThisPhoneOptions(model: MainViewModel, onStart: () -> Unit,
         }
     }
 }
+
+private const val KEPT_LOOK_MS = 3_000L

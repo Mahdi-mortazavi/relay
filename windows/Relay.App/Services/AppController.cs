@@ -24,7 +24,11 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     internal static string TunnelExecutablePath =>
         Path.Combine(AppContext.BaseDirectory, "relaywg-client.exe");
 
-    private static TunnelHost NewTunnelHost() => new(TunnelExecutablePath, PermissionOnce.IsEnabled, LocalLog.Add);
+    private static TunnelHost NewTunnelHost() => new(TunnelExecutablePath, PermissionOnce.IsEnabled, why =>
+    {
+        LocalLog.Add(why);
+        Instance.SetWindowsMayAsk(true); // It is what this says.
+    });
 
     private static string PersistentKillSwitchMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -81,6 +85,18 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// </summary>
     public bool LeakProtectionUnavailable => _tunnel.LeakProtectionUnavailable;
 
+    /// <summary>Whether Windows may be asking the person something now. False once the tunnel runs, or when nobody is asked.</summary>
+    public bool WindowsMayAsk { get; private set; } = true;
+
+    private void SetWindowsMayAsk(bool may)
+    {
+        if (WindowsMayAsk == may) return;
+        WindowsMayAsk = may;
+        StateChanged?.Invoke();
+    }
+
+    private int _waitingWired;
+
     /// <summary>True while a tunnel the phone never answered is being tried again over the USB cable.</summary>
     public bool TryingCable { get; private set; }
 
@@ -125,7 +141,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             var said = await Task.Run(() => _cable.StartHelper(serial, Environment.MachineName, host));
             LocalLog.Add(said.Host is null
                 ? $"The phone's helper was not started: {said.Answer}"
-                : $"The phone's helper stands at {said.Host}:{said.Port}");
+                : $"The phone's helper stands at {said.Host}:{said.Port}{(said.Keep ? ", and is kept until the phone restarts" : "")}");
             if (said.Host is null) return null;
             // It may stand on a network this PC is not on.
             var reachable = await Task.Run(() => Answers(said.Host, AdbCable.PhonePairingPort));
@@ -407,9 +423,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (!Dispatch("start", payload)) return;
         CableError = null;
+        if (Interlocked.Exchange(ref _waitingWired, 1) == 0) _tunnel.WaitingForPhone += () => SetWindowsMayAsk(false);
         var attempt = new CancellationTokenSource();
         Volatile.Write(ref _attempt, attempt);
         bool Cancelled() => attempt.IsCancellationRequested;
+        SetWindowsMayAsk(await Task.Run(() => !PermissionOnce.IsEnabled() ||
+            ServiceTunnel.Me() is not { } me || !ServiceTunnel.IsReady(TunnelExecutablePath, me)));
 
         var overCable = string.Equals(payload.Transport, QrPayload.TransportAdb, StringComparison.OrdinalIgnoreCase)
             || payload.Host == "127.0.0.1";
@@ -670,7 +689,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// </summary>
     public async Task RoamAsync(string host, int port)
     {
-        if (StateName != "Connected" || Payload is null) return;
+        // Also before the first answer: a phone that just goes over to its helper gives none at its old port.
+        if (StateName is not ("Connected" or "Preparing") || Payload is null) return;
         if (Payload.Host == host && Payload.Port == port) return;
         // On the cable on purpose: the phone's beacons describe the network it left.
         if (Payload.Transport == QrPayload.TransportAdb) return;
@@ -679,7 +699,13 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         bool moved;
         try
         {
-            moved = await Task.Run(() => { lock (_sessionLock) return _tunnel.Roam(host, port); });
+            // While it connects the lock is held until the phone has answered, which this may be needed for.
+            var connecting = StateName == "Preparing";
+            moved = await Task.Run(() =>
+            {
+                if (connecting) return _tunnel.Roam(host, port);
+                lock (_sessionLock) return _tunnel.Roam(host, port);
+            });
         }
         catch (Exception ex)
         {
@@ -697,7 +723,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             // Re-checked under the lock: a Disconnect may have landed while the
             // write was in flight, and rewriting the payload afterwards would
             // leave the next screen describing a tunnel that is gone.
-            if (StateName != "Connected" || Payload is null) return;
+            if (StateName is not ("Connected" or "Preparing" or "Advertising") || Payload is null) return;
             Payload = Payload with { Host = host, Port = port };
         }
         LocalLog.Add($"The phone moved from {from} to {host}:{port}; the tunnel followed");

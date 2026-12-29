@@ -141,15 +141,19 @@ object OwnHelper {
     /**
      * Calls the helper, by touching the port its starter waits on, and waits for it to
      * introduce itself. Null when no starter is there, which costs one refused connection
-     * on loopback, and when something else holds the port and nobody comes.
+     * on loopback, and when something else holds the port and nobody comes. [coming] hears
+     * that a starter was there, which is some seconds before the helper is on a slow phone.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun call(patienceMs: Long = START_MS): ILanHelper? {
+    suspend fun call(patienceMs: Long = START_MS, coming: () -> Unit = {}): ILanHelper? {
         val slot = CompletableDeferred<ILanHelper>()
         synchronized(this) { expected = slot }
         var came: ILanHelper? = null
         try {
-            if (touch()) came = withTimeoutOrNull(patienceMs) { slot.await() }
+            if (touch()) {
+                coming()
+                came = withTimeoutOrNull(patienceMs) { slot.await() }
+            }
             return came
         } finally {
             // One that comes later is turned away.
@@ -192,14 +196,20 @@ object OwnHelper {
         }
     }
 
-    private fun touch(): Boolean = runCatching {
-        Socket().use { it.connect(InetSocketAddress(PairingServer.LOOPBACK, STARTER_PORT), TOUCH_MS) }
+    /** Whether the way back that ADR-0020 keeps is open. The switch alone does not say: a restart closes it. */
+    fun canComeBack(): Boolean = touch(KEPT_PORT)
+
+    private fun touch(port: Int = STARTER_PORT): Boolean = runCatching {
+        Socket().use { it.connect(InetSocketAddress(PairingServer.LOOPBACK, port), TOUCH_MS) }
     }.isSuccess
 
     /** Before Android 10 the phone has no `nc` for the starter to wait in. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
     const val STARTER_PORT = 47656
+
+    /** adb's own, as `KeptPort` in /wg/internal/localadb. */
+    const val KEPT_PORT = 5555
     const val AUTHORITY = "io.relay.app.helper"
 
     const val START = "start"

@@ -15,7 +15,7 @@ public static class ConnectionCheck
     public enum Verdict { Good, Warn, Bad, NotAsked }
 
     /// <summary>What a button under the answer can do about it.</summary>
-    public enum Fix { None, Reconnect, LeakProtection, NameServer, VpnHelp }
+    public enum Fix { None, Reconnect, LeakProtection, NameServer, VpnHelp, BlockUdp }
 
     /// <param name="Name">What was looked at, as a key of Strings.</param>
     /// <param name="Says">What was found, as a key of Strings.</param>
@@ -47,6 +47,8 @@ public static class ConnectionCheck
         public bool? Names { get; init; }
         /// <summary>Whether a program could reach a server around the tunnel, as WebRTC in a browser would.</summary>
         public bool? Leaks { get; init; }
+        /// <summary>The address a server sees when it is asked over UDP through the phone, as WebRTC asks. Null when none answered.</summary>
+        public string? UdpExit { get; init; }
         public bool LeakProtection { get; init; } = true;
         public bool OwnNameServer { get; init; }
     }
@@ -97,6 +99,7 @@ public static class ConnectionCheck
             return r.OwnNameServer ? new(steps, "CheckFoundOwnNameServer", Fix.NameServer) : new(steps, "CheckFoundNoNames", Fix.Reconnect);
         if (r.Leaks == true)
             return r.LeakProtection ? new(steps, "CheckFoundLeakAnyway", Fix.Reconnect) : new(steps, "CheckFoundLeak", Fix.LeakProtection);
+        if (LeavesElsewhere(r)) return new(steps, "CheckFoundUdp", r.LeakProtection ? Fix.BlockUdp : Fix.LeakProtection);
         return new(steps, "CheckFoundNothing", Fix.None);
     }
 
@@ -104,8 +107,21 @@ public static class ConnectionCheck
     {
         null => new("CheckLeak", Verdict.NotAsked, "CheckNotAsked"),
         true => new("CheckLeak", Verdict.Bad, "CheckLeakBad"),
+        false when LeavesElsewhere(r) => new("CheckLeak", Verdict.Warn, "CheckLeakUdp"),
         false => new("CheckLeak", Verdict.Good, "CheckLeakGood"),
     };
+
+    /// <summary>
+    /// Whether UDP comes out at another address than the web does. The VPN on the phone does not carry
+    /// it then, or not by the same server. Neighbours count as one: a VPN can have several addresses.
+    /// </summary>
+    internal static bool LeavesElsewhere(Readings r)
+    {
+        if (r.UdpExit is null || r.Exit is null) return false;
+        if (!IPAddress.TryParse(r.UdpExit, out var udp) || !IPAddress.TryParse(r.Exit.Address, out var web)) return false;
+        var (a, b) = (udp.GetAddressBytes(), web.GetAddressBytes());
+        return a.Length == 4 && b.Length == 4 && !a.AsSpan(0, 3).SequenceEqual(b.AsSpan(0, 3));
+    }
 
     // --- what the servers say -------------------------------------------------------
 
@@ -138,4 +154,25 @@ public static class ConnectionCheck
         BinaryPrimitives.ReadUInt16BigEndian(answer) == 0x0101 &&
         BinaryPrimitives.ReadUInt32BigEndian(answer[4..]) == Cookie &&
         answer.Slice(8, 12).SequenceEqual(transaction[..12]);
+
+    /// <summary>The IPv4 address a STUN server says it was asked from (XOR-MAPPED-ADDRESS), or null.</summary>
+    public static string? StunAddress(ReadOnlySpan<byte> answer)
+    {
+        if (answer.Length < 20) return null;
+        var end = Math.Min(answer.Length, 20 + BinaryPrimitives.ReadUInt16BigEndian(answer[2..]));
+        for (var at = 20; at + 4 <= end;)
+        {
+            var (kind, size) = (BinaryPrimitives.ReadUInt16BigEndian(answer[at..]), (int)BinaryPrimitives.ReadUInt16BigEndian(answer[(at + 2)..]));
+            at += 4;
+            if (at + size > end) return null;
+            if (kind == 0x0020 && size == 8 && answer[at + 1] == 1)
+            {
+                var address = new byte[4];
+                BinaryPrimitives.WriteUInt32BigEndian(address, BinaryPrimitives.ReadUInt32BigEndian(answer[(at + 4)..]) ^ Cookie);
+                return new IPAddress(address).ToString();
+            }
+            at += (size + 3) & ~3;
+        }
+        return null;
+    }
 }

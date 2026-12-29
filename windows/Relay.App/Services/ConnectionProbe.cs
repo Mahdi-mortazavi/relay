@@ -37,6 +37,7 @@ public static class ConnectionProbe
         var others = Task.WhenAll(Others.Select(Reaches));
         var names = Task.Run(NamesWork);
         await Task.WhenAll(phone, exit, others, names);
+        var stun = await names ? await Task.Run(StunServerAddress) : null;
         return new()
         {
             Connected = true,
@@ -44,8 +45,9 @@ public static class ConnectionProbe
             Exit = await exit,
             Internet = (await exit) is not null || (await others).Any(reached => reached),
             Names = await names,
-            // It needs the server's address, so it is asked last.
-            Leaks = await names ? await Task.Run(Leaks) : null,
+            // They need the server's address, so they are asked last.
+            Leaks = stun is null ? null : await Task.Run(() => Leaks(stun)),
+            UdpExit = stun is null ? null : await Task.Run(() => Ask(stun, null)),
             LeakProtection = LeakProtection.IsEnabled(),
             OwnNameServer = ClientPreferences.LoadOrDefault().CustomDnsOverride is not null,
         };
@@ -121,29 +123,36 @@ public static class ConnectionProbe
     /// Whether a program can get an answer from the internet by an adapter of this PC's own. A web
     /// page asks a browser for exactly this over WebRTC, and what it learns is this PC's own address.
     /// </summary>
-    private static bool? Leaks()
+    private static bool Leaks(IPEndPoint server) => Adapters().AsParallel().Any(adapter => Ask(server, adapter) is not null);
+
+    private static IPEndPoint? StunServerAddress()
     {
-        IPAddress server;
         try
         {
-            server = Dns.GetHostAddresses(StunServer, AddressFamily.InterNetwork).First();
+            return new(Dns.GetHostAddresses(StunServer, AddressFamily.InterNetwork).First(), StunPort);
         }
         catch (Exception e) when (e is SocketException or InvalidOperationException)
         {
             return null;
         }
-        return Adapters().AsParallel().Any(adapter => Answers(adapter, new IPEndPoint(server, StunPort)));
     }
 
     private const SocketOptionName OnlyThisAdapter = (SocketOptionName)31; // IP_UNICAST_IF
 
-    private static bool Answers((int Index, IPAddress Address) adapter, IPEndPoint server)
+    /// <summary>
+    /// Where the server says it was asked from, by <paramref name="adapter"/> or, without one, by the
+    /// way Windows takes, which is the phone. Empty when it answered and did not say; null when it did not answer.
+    /// </summary>
+    private static string? Ask(IPEndPoint server, (int Index, IPAddress Address)? adapter)
     {
         try
         {
             using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ReceiveTimeout = 1500 };
-            socket.SetSocketOption(SocketOptionLevel.IP, OnlyThisAdapter, IPAddress.HostToNetworkOrder(adapter.Index));
-            socket.Bind(new IPEndPoint(adapter.Address, 0));
+            if (adapter is { } only)
+            {
+                socket.SetSocketOption(SocketOptionLevel.IP, OnlyThisAdapter, IPAddress.HostToNetworkOrder(only.Index));
+                socket.Bind(new IPEndPoint(only.Address, 0));
+            }
             var id = RandomNumberGenerator.GetBytes(12);
             var answer = new byte[1500];
             for (var i = 0; i < 2; i++)
@@ -151,18 +160,19 @@ public static class ConnectionProbe
                 socket.SendTo(ConnectionCheck.StunRequest(id), server);
                 try
                 {
-                    if (ConnectionCheck.IsStunAnswer(answer.AsSpan(0, socket.Receive(answer)), id)) return true;
+                    var said = answer.AsSpan(0, socket.Receive(answer));
+                    if (ConnectionCheck.IsStunAnswer(said, id)) return ConnectionCheck.StunAddress(said) ?? string.Empty;
                 }
                 catch (SocketException e) when (e.SocketErrorCode == SocketError.TimedOut)
                 {
                     // Once more: a datagram may be lost.
                 }
             }
-            return false;
+            return null;
         }
         catch (SocketException)
         {
-            return false; // Refused on the way out, which is what leak protection does.
+            return null; // Refused on the way out, which is what leak protection does.
         }
     }
 

@@ -371,13 +371,14 @@ func (s tunnelService) Execute(args []string, requests <-chan svc.ChangeRequest,
 		return true, exitCleanFailure
 	}
 	defer channel.Close()
-	if err := s.belongsToOwner(channel); err != nil {
+	app, err := s.belongsToOwner(channel)
+	if err != nil {
 		return true, exitCleanFailure
 	}
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 
 	ended := make(chan int, 1)
-	go func() { ended <- serve(channel) }()
+	go func() { ended <- serve(channel, app) }()
 	for {
 		select {
 		case code := <-ended:
@@ -404,44 +405,51 @@ func (s tunnelService) Execute(args []string, requests <-chan svc.ChangeRequest,
 
 // belongsToOwner is that the app at the other end of the pipe is the person's own. Another
 // account could make a pipe of the same name first, but it cannot start this service.
-func (s tunnelService) belongsToOwner(channel io.ReadWriteCloser) error {
+// It returns the app's program, which is not beside this one as it is without the service.
+func (s tunnelService) belongsToOwner(channel io.ReadWriteCloser) (program string, err error) {
 	pipe, ok := channel.(*os.File)
 	if !ok {
-		return errors.New("not a pipe")
+		return "", errors.New("not a pipe")
 	}
 	raw, err := pipe.SyscallConn() // Fd() could take the handle out of its overlapped use.
 	if err != nil {
-		return err
+		return "", err
 	}
 	var id uint32
 	asked := raw.Control(func(handle uintptr) {
 		err = windows.GetNamedPipeServerProcessId(windows.Handle(handle), &id)
 	})
 	if err := errors.Join(asked, err); err != nil {
-		return fmt.Errorf("asking whose pipe it is: %w", err)
+		return "", fmt.Errorf("asking whose pipe it is: %w", err)
 	}
 	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, id)
 	if err != nil {
-		return fmt.Errorf("asking who the app is: %w", err)
+		return "", fmt.Errorf("asking who the app is: %w", err)
 	}
 	defer windows.CloseHandle(process)
 	var token windows.Token
 	if err := windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token); err != nil {
-		return fmt.Errorf("asking who runs the app: %w", err)
+		return "", fmt.Errorf("asking who runs the app: %w", err)
 	}
 	defer token.Close()
 	user, err := token.GetTokenUser()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !user.User.Sid.Equals(s.owner) {
-		return errors.New("the app is somebody else's")
+		return "", errors.New("the app is somebody else's")
 	}
-	return nil
+	path := make([]uint16, windows.MAX_LONG_PATH)
+	size := uint32(len(path))
+	if err := windows.QueryFullProcessImageName(process, 0, &path[0], &size); err != nil {
+		return "", fmt.Errorf("asking which program the app is: %w", err)
+	}
+	return windows.UTF16ToString(path[:size]), nil
 }
 
-// serve reads what to do from the pipe and does it.
-func serve(channel io.ReadWriteCloser) int {
+// serve reads what to do from the pipe and does it. app is the program at its other end, which
+// listens for the phone while everything around the tunnel is closed.
+func serve(channel io.ReadWriteCloser, app string) int {
 	line, err := firstLine(channel)
 	if err != nil {
 		return exitCleanFailure
@@ -466,7 +474,7 @@ func serve(channel io.ReadWriteCloser) int {
 	}
 	// What the command line may say and a service may not be told.
 	options.name = "Relay"
-	options.discoveryApp = ""
+	options.discoveryApp = app
 	options.pipe = "service"
 	options.peerNearby = true
 	return exitCodeOf(runOn(options, channel))

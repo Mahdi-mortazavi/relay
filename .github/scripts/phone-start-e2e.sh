@@ -314,6 +314,45 @@ if [ "$(wireless)" != 1 ]; then wireless_on; fi
 starter_comes 60 "after a restart the switch alone did not start the helper"
 echo "::endgroup::"
 
+# Android 14's emulator listens on 5555 whatever it was told, so Relay there finds its own way
+# back before a PC can be asked. What comes after the cable is out is shown on it, above.
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 30 ]; then
+echo "::group::Kept, restarted, and started again by a PC on the cable"
+# The switch is still on after a restart, and what it opened is not. A PC on the cable has to
+# open it again, or the helper it starts ends for good when the cable comes out.
+kept_port() { adb shell getprop service.adb.tcp.port | tr -d '\r'; }
+keep_is() {
+  adb shell am force-stop "$PKG"
+  adb shell "run-as $PKG sed -i 's/name=\"keep_helper\" value=\"[a-z]*\"/name=\"keep_helper\" value=\"$1\"/' shared_prefs/relay.xml"
+  adb shell run-as "$PKG" cat shared_prefs/relay.xml | grep -q "name=\"keep_helper\" value=\"$1\"" || { fail "the switch could not be set to $1"; finish; }
+}
+keep_is true
+adb shell settings put global adb_wifi_enabled 0
+adb usb; sleep 5; timeout 60 adb wait-for-device
+[ -z "$(starter)" ] && [ "$(kept_port)" != 5555 ] || fail "the phone is not as after a restart: port '$(kept_port)'"
+must up UP --es shape full; sleep 2
+adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
+need tap 'Start Sharing' 30 --scroll
+sleep 5
+[ -z "$(starter)" ] || fail "something else started the helper, so what follows proves nothing"
+APK="$(find android/app/build/outputs/apk/debug -name '*x86_64*.apk' | head -1)"
+RELAY_CABLE_CERT="$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$APK" \
+  | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)"
+export RELAY_CABLE_CERT
+dotnet test windows/Relay.E2E.Tests/Relay.E2E.Tests.csproj -c Release --no-build \
+  --filter Category=Kept --logger "console;verbosity=normal" | tee "${WORK}/kept"
+grep -q 'Passed Relay.E2E.Tests.KeptHelperTests' "${WORK}/kept" || fail "the PC did not start a helper that is kept"
+timeout 60 adb wait-for-device
+echo "the daemon's port: $(kept_port)"
+[ "$(kept_port)" = 5555 ] || fail "the PC did not have the phone go on listening"
+[ -n "$(starter)" ] || fail "the starter is not there after that"
+keep_is false
+adb usb; sleep 5; timeout 60 adb wait-for-device
+must down DOWN
+wireless_on
+echo "::endgroup::"
+fi
+
 echo "::group::A pairing that Android no longer knows"
 adb shell am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null; sleep 2
 for _ in 1 2 3; do

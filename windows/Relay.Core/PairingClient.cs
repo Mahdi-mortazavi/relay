@@ -71,8 +71,11 @@ public sealed class PairingClient(
     /// </summary>
     public static readonly TimeSpan ApprovalTimeout = TimeSpan.FromSeconds(75);
 
-    /// <summary>How long to wait for the socket itself. A phone on the LAN answers at once.</summary>
-    public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// How long to wait for the socket itself. A phone on the LAN answers at once, unless its VPN
+    /// is in the way and its helper is just coming. Windows knocks at 0, 1, 3 and 7 seconds.
+    /// </summary>
+    public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(9);
 
     public const int Version = 1;
 

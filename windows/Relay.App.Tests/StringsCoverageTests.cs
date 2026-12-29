@@ -156,7 +156,7 @@ public class StringsCoverageTests
         var options = Regex.Matches(page, """(?:AddOption|AddSwitch|AddField)\("(\w+)",\s*(?:null|"(\w+)"),\s*"(\w+)",""");
         Assert.Equal(
         [
-            "AdvancedAllowDiscovery", "AdvancedAutoUpdate", "AdvancedBlockLan", "AdvancedCustomDns", "AdvancedExcludeCidrs", "AdvancedIpv6",
+            "AdvancedAllowDiscovery", "AdvancedAutoUpdate", "AdvancedBlockLan", "AdvancedBlockUdp", "AdvancedCustomDns", "AdvancedExcludeCidrs", "AdvancedIpv6",
             "AdvancedKillSwitch", "AdvancedLeakBlock", "AdvancedPermissionOnce", "AdvancedPersistKillSwitch", "AdvancedStartup", "LanguageTitle",
         ], options.Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
         Assert.All(options, m => Assert.EndsWith("Hint", m.Groups[3].Value));

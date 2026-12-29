@@ -403,6 +403,13 @@ public sealed class LanDiscovery : IDisposable
         lock (_lock)
         {
             changed = !_devices.TryGetValue(device.Key, out var known) || !SameToTheUser(known, device);
+            // At one address there is one phone, and it has one tunnel. When it goes over to its helper
+            // the port is another one, and the goodbye of the old one may be lost on the way.
+            foreach (var old in _devices.Values.Where(d => d.Host == device.Host && d.Code == device.Code &&
+                d.PortNumber != device.PortNumber && d.Seen <= device.Seen).Select(d => d.Key).ToList())
+            {
+                changed |= _devices.Remove(old);
+            }
             _devices[device.Key] = device;
         }
         if (changed) Notify();
@@ -415,7 +422,8 @@ public sealed class LanDiscovery : IDisposable
     /// </summary>
     private static bool SameToTheUser(Device a, Device b) =>
         a.Code == b.Code && a.Mode == b.Mode && a.Host == b.Host &&
-        a.PortNumber == b.PortNumber && a.Name == b.Name && a.PairingPort == b.PairingPort;
+        a.PortNumber == b.PortNumber && a.Name == b.Name && a.PairingPort == b.PairingPort &&
+        a.Blocked == b.Blocked;
 
     private void Remove(string key)
     {

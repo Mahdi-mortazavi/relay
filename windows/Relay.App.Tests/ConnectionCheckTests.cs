@@ -30,6 +30,8 @@ public class ConnectionCheckTests
         { Fine with { Names = false, OwnNameServer = true }, "CheckFoundOwnNameServer", Fix.NameServer },
         { Fine with { Leaks = true, LeakProtection = false }, "CheckFoundLeak", Fix.LeakProtection },
         { Fine with { Leaks = true }, "CheckFoundLeakAnyway", Fix.Reconnect },
+        { Fine with { UdpExit = "198.51.100.9" }, "CheckFoundUdp", Fix.BlockUdp },
+        { Fine with { UdpExit = "198.51.100.9", LeakProtection = false }, "CheckFoundUdp", Fix.LeakProtection },
         { new() { Network = false }, "CheckFoundNoNetwork", Fix.None },
         { new() { Network = true }, "CheckFoundNoPhone", Fix.None },
         { new() { Network = true, PhoneSeen = true, PhoneBlocked = true }, "CheckFoundBlocked", Fix.VpnHelp },
@@ -68,6 +70,31 @@ public class ConnectionCheckTests
         Assert.Equal(new Exit("2001:db8::7", null), ParseTrace("ip=2001:db8::7\r\nloc=XX\r\n"));
         Assert.Equal(new Exit("203.0.113.7", null), ParseTrace("ip=203.0.113.7\nloc=T1\n"));
         foreach (var other in new[] { "", "<html>ip=1.2.3.4</html>", "ip=<script>", "loc=DE" }) Assert.Null(ParseTrace(other));
+    }
+
+    [Fact]
+    public void ANeighbouringAddressIsTheSameVpn()
+    {
+        Assert.Equal("CheckFoundNothing", Judge(Fine with { UdpExit = "203.0.113.7" }).Finding);
+        Assert.Equal("CheckFoundNothing", Judge(Fine with { UdpExit = "203.0.113.200" }).Finding);
+        // What cannot be compared is not held against anybody.
+        foreach (var other in new[] { null, "", "2001:db8::1" }) Assert.Equal("CheckFoundNothing", Judge(Fine with { UdpExit = other }).Finding);
+        Assert.Equal("CheckFoundNothing", Judge(Fine with { Exit = new("2001:db8::7", "DE"), UdpExit = "198.51.100.9" }).Finding);
+        Assert.Equal(Verdict.Warn, Judge(Fine with { UdpExit = "198.51.100.9" }).Steps[^1].Verdict);
+    }
+
+    [Fact]
+    public void TheAddressInAStunAnswerIsRead()
+    {
+        // RFC 5769, 2.2: the answer a server gives to 192.0.2.1:32853.
+        var answer = Convert.FromHexString(
+            "0101003c2112a442b7e7a701bc34d686fa87dfae8022000b7465737420766563746f7220" +
+            "002000080001a147e112a643000800142b91f599fd9e90c38c7489f92af9ba53f06be7d780280004c07d4c96");
+        Assert.Equal("192.0.2.1", StunAddress(answer));
+        for (var size = 0; size < 48; size++) Assert.Null(StunAddress(answer.AsSpan(0, size)));
+        var endless = answer.ToArray();
+        endless[22] = 0xff; // An attribute longer than the message.
+        Assert.Null(StunAddress(endless));
     }
 
     [Fact]

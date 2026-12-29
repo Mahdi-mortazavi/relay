@@ -9,6 +9,34 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.15.1] — 2026-12-30
+
+What a tester found in 2.15.0. Update both the phone and the PC.
+
+### Fixed
+
+- **The phone showed its code only after some seconds** when it starts Relay's helper to get past a VPN. The code is there at
+  once now, and the helper comes while you type it. A PC that connects in between waits for it.
+- **Windows: with "Ask for permission only once" on, the PC no longer heard the phone while connected**, so a phone whose VPN
+  was changed was not followed to its helper and the connection was lost. The kept part of Relay lets the app listen again.
+- **A connection could fail again and again until the phone's helper was up.** The PC now follows the phone to its new
+  port while it is still connecting, and not only once it is connected.
+- **A VPN that blocks the PC is noticed on both sides.** The phone counts a PC it can no longer hear as gone after seconds
+  when it knows that its VPN is in the way, and the PC ends the connection and says why.
+- **Windows said "choose Yes" while nothing was being asked.** Those words are only there when Windows may really ask, and
+  after that Relay says that it waits for the phone.
+- **With "Keep the helper until the phone restarts" on, pulling out the cable still ended the connection** if the
+  phone had restarted since. A restart closes what the switch opens, and a PC that then started the helper over the
+  cable did not open it again. Now it does. Update both the phone and the PC.
+
+### Added
+
+- **Windows: "Block what a VPN may let out" (UDP)**, in Settings, Privacy and protection. Some VPN apps carry only web traffic
+  and send the rest, WebRTC among it, by the phone's own connection, and then a site can see your real address. **Check the
+  connection** now looks for that through the phone too and offers to turn this on. Off by default: calls and games
+  use UDP ([ADR-0023](docs/adr/0023-check-the-connection.md)).
+- **Android: that switch now says whether the helper can really come back by itself.**
+
 ## [2.15.0] — 2026-12-29
 
 Relay finds out what is wrong by itself, puts itself on a PC that has no internet, and can stop asking Windows for

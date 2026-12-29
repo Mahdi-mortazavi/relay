@@ -17,6 +17,8 @@ import kotlinx.coroutines.runBlocking
  */
 class HelperProvider : ContentProvider() {
 
+    @Volatile private var keepOffered = false
+
     override fun onCreate(): Boolean = true
 
     /** Runs on a binder thread, so it may wait for the person. */
@@ -26,13 +28,23 @@ class HelperProvider : ContentProvider() {
         val settings = Settings(requireNotNull(context))
         return Bundle().apply {
             when (method) {
-                ASK -> putString(
-                    ANSWER,
-                    runBlocking {
+                ASK -> {
+                    val answer = runBlocking {
                         OwnHelper.ask(arg, extras?.getString(HOST), { settings.ownHelper }, { settings.ownHelper = it })
-                    },
-                )
-                AWAIT -> putString(ANSWER, runBlocking { OwnHelper.await() })
+                    }
+                    putString(ANSWER, answer)
+                    // Only with the key that closes the port again (ADR-0020).
+                    if (answer == OwnHelper.START && settings.keepHelper && LocalAdb(requireNotNull(context)).key() != null) {
+                        keepOffered = true
+                        putString(KEEP, YES)
+                    }
+                }
+                AWAIT -> {
+                    putString(ANSWER, runBlocking { OwnHelper.await() })
+                    // Turned off while the PC was opening the port.
+                    if (keepOffered && !settings.keepHelper) LocalAdb(requireNotNull(context)).stopKeeping()
+                    keepOffered = false
+                }
                 ATTACH -> {
                     val helper = extras?.getBinder(HELPER)?.let(ILanHelper.Stub::asInterface)
                     if (settings.ownHelper != OwnHelper.Consent.ALLOWED) {
@@ -61,6 +73,11 @@ class HelperProvider : ContentProvider() {
         const val ATTACH = "attach"
         const val ANSWER = "answer"
         const val HOST = "host"
+
+        /** With "start": the person wants the helper kept, so have the phone go on listening first. */
+        const val KEEP = "keep"
+        const val YES = "yes"
+
         const val HELPER = "helper"
         const val LIFE = "life"
 

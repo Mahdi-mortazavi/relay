@@ -261,6 +261,7 @@ type leakOptions struct {
 	discoveryApp    string
 	excludePrefixes []netip.Prefix
 	persistent      bool
+	blockUDP        bool
 }
 
 var lanPrefixes = []netip.Prefix{
@@ -426,6 +427,12 @@ func enableLeakProtection(opts leakOptions) (func() error, error) {
 		}
 		if opts.ipv6Tunnel {
 			if err := ctx.permitInterfaceIPv6(weightTunnel, opts.tunLUID); err != nil {
+				return err
+			}
+		}
+
+		if opts.blockUDP {
+			if err := ctx.blockTunnelUDP(weightMax, weightBlockNS, opts.tunLUID); err != nil {
 				return err
 			}
 		}
@@ -1053,6 +1060,41 @@ func (c *wfpRuleContext) permitInterfaceIPv6(weight uint8, tunLUID uint64) error
 	}}
 	for _, layer := range []windows.GUID{layerAleAuthConnectV6, layerAleAuthRecvAcceptV6} {
 		if err := c.addFilter("Relay: permit WinTun IPv6 traffic", layer, fwpActionPermit, weight, 0, cond); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// blockTunnelUDP refuses UDP inside the tunnel, over the rule that lets everything in there.
+// What stays is lookups, which have a rule of their own, and what the two ends of the tunnel
+// say to each other.
+func (c *wfpRuleContext) blockTunnelUDP(weightPhone, weight uint8, tunLUID uint64) error {
+	luidPtr := new(uint64)
+	*luidPtr = tunLUID
+	*c.pins = append(*c.pins, luidPtr)
+	udpInTunnel := []fwpmFilterCondition0{
+		{
+			fieldKey:       conditionIPLocalInterface,
+			matchType:      fwpMatchEqual,
+			conditionValue: fwpConditionValue0{kind: fwpUint64, value: uintptr(unsafe.Pointer(luidPtr))},
+		},
+		{
+			fieldKey:       conditionIPProtocol,
+			matchType:      fwpMatchEqual,
+			conditionValue: fwpConditionValue0{kind: fwpUint8, value: uintptr(ipProtoUDP)},
+		},
+	}
+	toPhone := append(slices.Clone(udpInTunnel), fwpmFilterCondition0{
+		fieldKey:       conditionIPRemoteAddress,
+		matchType:      fwpMatchEqual,
+		conditionValue: fwpConditionValue0{kind: fwpUint32, value: uintptr(ipv4HostUint32(phoneInTunnel))},
+	})
+	if err := c.addFilter("Relay: permit the phone's own line", layerAleAuthConnectV4, fwpActionPermit, weightPhone, 0, toPhone); err != nil {
+		return err
+	}
+	for _, layer := range []windows.GUID{layerAleAuthConnectV4, layerAleAuthConnectV6} {
+		if err := c.addFilter("Relay: block UDP the phone's VPN may not carry", layer, fwpActionBlock, weight, 0, udpInTunnel); err != nil {
 			return err
 		}
 	}

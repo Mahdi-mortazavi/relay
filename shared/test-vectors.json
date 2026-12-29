@@ -886,7 +886,9 @@
       "ask": "content call --uri content://io.relay.app.helper --method ask --arg LAPTOP-7 --extra host:s:192.168.1.14",
       "askWithoutHost": "content call --uri content://io.relay.app.helper --method ask --arg LAPTOP-7",
       "start": "CLASSPATH=/data/app/~~Zx1-_a==/io.relay.app-Qk2==/base.apk app_process /system/bin io.relay.app.net.lan.HelperMain start",
-      "await": "content call --uri content://io.relay.app.helper --method await"
+      "await": "content call --uri content://io.relay.app.helper --method await",
+      "keptPort": "getprop service.adb.tcp.port",
+      "keep": "tcpip:5555"
     },
     "answers": [
       {
@@ -898,6 +900,24 @@
       {
         "line": "Result: Bundle[{answer=start}]",
         "answer": "start"
+      },
+      {
+        "line": "Result: Bundle[{answer=start, keep=yes}]",
+        "answer": "start",
+        "keep": true
+      },
+      {
+        "line": "Result: Bundle[{keep=yes, answer=start}]",
+        "answer": "start",
+        "keep": true
+      },
+      {
+        "line": "Result: Bundle[{answer=start, keep=no}]",
+        "answer": "start"
+      },
+      {
+        "line": "Result: Bundle[{answer=no, keep=yes}]",
+        "answer": "no"
       },
       {
         "line": "Result: Bundle[{answer=denied}]",
