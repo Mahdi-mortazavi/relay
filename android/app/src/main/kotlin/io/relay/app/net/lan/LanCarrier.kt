@@ -37,10 +37,10 @@ class LanCarrier(
     private val linkOf: (address: String) -> Link?,
     /** Makes a UDP socket's packets leave by its link and not by the VPN. */
     private val pin: (socket: DatagramSocket, link: Link) -> Unit,
-    /** Told why an address could not be held. */
-    private val report: (String) -> Unit = {},
     /** Past the minute the person has to answer the prompt. A test need not wait it out. */
     private val pairingMs: Int = 90_000,
+    /** Told why an address could not be held. */
+    private val report: (String) -> Unit = {},
 ) : Closeable {
 
     /**
