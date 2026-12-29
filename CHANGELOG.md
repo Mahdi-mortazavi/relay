@@ -16,9 +16,12 @@ What a tester found in 2.15.0. Update both the phone and the PC.
 ### Fixed
 
 - **The phone showed its code only after some seconds** when it starts Relay's helper to get past a VPN. The code is there at
-  once now, and the helper comes while you type it. A PC that connects in between waits for it.
-- **Windows: with "Ask for permission only once" on, the PC no longer heard the phone while connected**, so a phone whose VPN
-  was changed was not followed to its helper and the connection was lost. The kept part of Relay lets the app listen again.
+  once now, and the helper comes while you type it. A PC that connects under a strict VPN in between
+  waits for it.
+- **Windows: with "Ask for permission only once" and "Block the local network" both on, the PC no longer heard the phone while
+  connected**, so it did not follow it to its helper or to a new address. The kept part of Relay lets the app listen again.
+- **A PC that has paired before finds the phone sooner.** Under a strict VPN the phone cannot hear a PC that looks for it, and
+  the PC's firewall can drop what the phone calls out to everybody. The phone now also tells the PCs it knows directly.
 - **A connection could fail again and again until the phone's helper was up.** The PC now follows the phone to its new
   port while it is still connecting, and not only once it is connected.
 - **A VPN that blocks the PC is noticed on both sides.** The phone counts a PC it can no longer hear as gone after seconds

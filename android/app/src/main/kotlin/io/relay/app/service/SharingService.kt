@@ -48,6 +48,7 @@ import io.relay.app.net.wg.WgForwarder
 import io.relay.app.net.wg.WgForwarderException
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.net.wg.WgKeys
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -467,6 +468,7 @@ class SharingService : Service() {
             pairingPort = pairingServer?.boundPort,
             blocked = ::blockedForBeacon,
             carry = lan?.let { it::carry },
+                knownPcs = { settings.recentPcs },
         ).also { it.start() }
         beacon = announcer
 
@@ -585,8 +587,6 @@ class SharingService : Service() {
     private suspend fun bringTheHelper() {
         try {
             if (!helperComing) return
-            // Moving the pairing port would hang up on a PC the person is being asked about.
-            while (clientGate.pending.value != null) delay(PENDING_LOOK_MS)
             if (settings.lanHelper && !vpnCapturesRelay()) {
                 // Shizuku's is what the person asked for, with a VPN or without.
                 goOverToTheHelper(currentHost ?: return, wgKeys ?: return, null)
@@ -622,6 +622,23 @@ class SharingService : Service() {
             LocalLog.warn(LocalLog.Area.LINK, "LAN helper not used: Relay has no local network permission")
             return false
         }
+        // It takes seconds, and until it is there a PC that asks is still answered at the old place.
+        val shizuku = if (came == null) ShizukuLink.start(this) else null
+        if (came == null && shizuku == null) {
+            LocalLog.warn(
+                LocalLog.Area.LINK, "LAN helper not running; Relay answers the PC itself",
+                "shizuku" to ShizukuLink.state.value.name, "started" to "false",
+            )
+            return false
+        }
+        // Moving the pairing port would hang up on a PC the person is being asked about.
+        try {
+            while (clientGate.pending.value != null) delay(PENDING_LOOK_MS)
+        } catch (e: CancellationException) {
+            came?.let(OwnHelper::end)
+            shizuku?.end()
+            throw e
+        }
         startPairingServer(bindTo = PairingServer.LOOPBACK)
         val token = ByteArray(LanCarrier.TOKEN_BYTES).also { SecureRandom().nextBytes(it) }
         val door = try {
@@ -631,9 +648,13 @@ class SharingService : Service() {
         }
         val tunnelPort = LanCarrier.freeTunnelPort()
         val session = when {
-            door == null -> null.also { came?.let(OwnHelper::end) }
-            else -> came?.let { OwnHelper.open(it, endpointPort, door, token, tunnelPort) }
-                ?: if (settings.lanHelper) ShizukuLink.open(this, endpointPort, door, token, tunnelPort) else null
+            door == null -> {
+                came?.let(OwnHelper::end)
+                shizuku?.end()
+                null
+            }
+            came != null -> OwnHelper.open(came, endpointPort, door, token, tunnelPort)
+            else -> shizuku?.open(endpointPort, door, token, tunnelPort)
         }
         var carrying = false
         try {
@@ -651,6 +672,7 @@ class SharingService : Service() {
                 LocalLog.Area.LINK, "LAN helper not running; Relay answers the PC itself",
                 "shizuku" to ShizukuLink.state.value.name, "started" to (session != null).toString(),
             )
+            synchronized(this) { if (wgKeys != null) startPairingServer() } // It was on loopback for the helper.
             return false
         }
         LocalLog.info(
@@ -701,7 +723,9 @@ class SharingService : Service() {
             if (now - calledAt > HELPER_REFUSED_MS) helperFailedAt = now
             startOwnHelperHere()
             // Shizuku's may have been started since, or be needed only now.
-            if (!settings.lanHelper || !ShizukuLink.ready()) return
+            // With the first call it may still be about to say that it is there.
+            if (!settings.lanHelper || !(helperComing || ShizukuLink.ready())) return
+            helperComing = true
         }
         goOverToTheHelper(host, keys, came)
     }
@@ -710,9 +734,9 @@ class SharingService : Service() {
     private suspend fun goOverToTheHelper(host: String, keys: WgConfig.KeySet, came: ILanHelper?) {
         val carried = standOnTheLan(host, keys.endpointPort, came)
         helperFailedAt = if (carried) 0L else SystemClock.elapsedRealtime()
+        if (!carried) return
         synchronized(this) {
             if (wgKeys == null) return // Stopped meanwhile.
-            if (!carried) startPairingServer()
             rebind(host)
         }
     }
@@ -884,6 +908,7 @@ class SharingService : Service() {
                 // pairing and 35 MB of traffic, so it is worth having in a report
                 // and not worth alarming anyone with.
                 if (host != null && !adbTransportOnly) {
+                    settings.rememberPc(client.address)
                     val swallowed = VpnCapture.wouldSwallow(client = client.address, advertisedHost = host)
                     LocalLog.info(
                         LocalLog.Area.LINK, "Reply path checked for the PC that asked",
@@ -1012,10 +1037,9 @@ class SharingService : Service() {
         adbTransportOnly = false
         cableUntilNetwork = false
         // As at the start: under a VPN the helper is what makes this network worth announcing on.
-        val carried = lan != null || standOnTheLan(host, keys.endpointPort, callOwnHelper())
+        if (lan == null) standOnTheLan(host, keys.endpointPort, callOwnHelper())
         synchronized(this) {
             if (wgKeys == null) return // Stopped meanwhile.
-            if (!carried) startPairingServer()
             rebind(host)
         }
     }
@@ -1122,6 +1146,7 @@ class SharingService : Service() {
                 pairingPort = pairingServer?.boundPort,
                 blocked = ::blockedForBeacon,
                 carry = lan?.let { it::carry },
+                knownPcs = { settings.recentPcs },
             ).also { it.start() }
             beacon = announcer
             // The new network may be able to carry the announcement where the

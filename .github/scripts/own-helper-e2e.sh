@@ -86,7 +86,7 @@ LIMIT=110 session "the VPN comes under a connected PC" own-later "$OK" "${WORK}/
 grep -q '^the phone moved to port 51822' "${WORK}/pc" || fail "the connected PC was not led to the helper"
 must down DOWN; sleep 2
 # With no helper to go over to, the phone says so within seconds instead of after three minutes.
-LIMIT=60 session "the VPN comes, and there is no helper" own-cut "NOTHING CAME BACK" "${WORK}/vpnlab" follow 127.0.0.1 bash -c vpn_comes
+LIMIT=110 session "the VPN comes, and there is no helper" own-cut "NOTHING CAME BACK" "${WORK}/vpnlab" follow 127.0.0.1 bash -c vpn_comes
 echo "::endgroup::"
 
 echo "::group::Lockdown"

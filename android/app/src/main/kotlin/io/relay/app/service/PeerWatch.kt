@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
 import io.relay.app.core.ConnectionState
+import io.relay.app.core.CutOffPcs
 import io.relay.app.core.HandshakeWatch
-import io.relay.app.core.HelperCall
 import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
 import io.relay.app.net.VpnLockdown
@@ -108,6 +108,8 @@ class PeerWatch(
             var raised: WarningCode? = null
             var heardBeforeMove = emptyMap<String, Long>()
             var heardBytes = 0L
+            val cutOffPcs = CutOffPcs()
+            var saidCut = 0
             var heardAt = SystemClock.elapsedRealtime()
             while (isActive) {
                 delay(PEER_POLL_MS)
@@ -165,17 +167,13 @@ class PeerWatch(
                     heardAt = SystemClock.elapsedRealtime()
                 }
                 silentMs = SystemClock.elapsedRealtime() - heardAt
-                // Silence alone can be a PC with nothing to say. With this known it is not, and the
-                // person would look at "Connected" for the three minutes a handshake counts.
-                val cut = alive.isNotEmpty() && !pcOnCable && silentMs >= HelperCall.CUT_OFF_MS && cutOff()
-                if (cut && lastCount > 0) {
-                    LocalLog.warn(
-                        LocalLog.Area.TUNNEL, "The VPN on this phone keeps the connected PC out",
-                        "silent_s" to (silentMs / 1000).toString(),
-                    )
-                }
+                // Otherwise the person looks at "Connected" for the three minutes a handshake counts.
+                val reachable = alive.filterNot { cable() && it.endpoint.startsWith("127.") }.associate { it.publicKey to it.rxBytes }
+                val cut = cutOffPcs.look(reachable, SystemClock.elapsedRealtime(), cutOff)
+                if (cut.size > saidCut) LocalLog.warn(LocalLog.Area.TUNNEL, "The VPN on this phone keeps the connected PC out")
+                saidCut = cut.size
                 val activePeers = if (peers.isNotEmpty()) {
-                    if (cut) 0 else alive.size
+                    alive.size - cut.size
                 } else {
                     if (handshake > 0 && age in 0..PEER_ALIVE_SECONDS) 1 else 0
                 }

@@ -423,7 +423,12 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         }
         if (!Dispatch("start", payload)) return;
         CableError = null;
-        if (Interlocked.Exchange(ref _waitingWired, 1) == 0) _tunnel.WaitingForPhone += () => SetWindowsMayAsk(false);
+        if (Interlocked.Exchange(ref _waitingWired, 1) == 0) _tunnel.WaitingForPhone += () =>
+        {
+            WindowsMayAsk = false;
+            // Always said: it is also from now on that the tunnel can be led to a phone that has moved.
+            StateChanged?.Invoke();
+        };
         var attempt = new CancellationTokenSource();
         Volatile.Write(ref _attempt, attempt);
         bool Cancelled() => attempt.IsCancellationRequested;
@@ -621,7 +626,8 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
         {
             ("Account", AccountKind()),
             ("Guards", $"leak protection {(LeakProtectionUnavailable ? "failed" : OnOff(LeakProtection.IsEnabled()))}, " +
-                $"kill switch {OnOff(KillSwitch.IsEnabled())}, block local network {OnOff(LeakExclusions.LoadOrDefault().BlockLan)}"),
+                $"kill switch {OnOff(KillSwitch.IsEnabled())}, block local network {OnOff(LeakExclusions.LoadOrDefault().BlockLan)}, " +
+                $"block UDP {OnOff(LeakExclusions.LoadOrDefault().BlockUdp)}"),
         };
         if (!_tunnel.IsRunning) return facts;
         facts.Add(("Tunnel", LatestTunnelStats is { } s ? $"{s.RxBytes} bytes in, {s.TxBytes} bytes out" : "no counters yet"));
@@ -703,7 +709,7 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
             var connecting = StateName == "Preparing";
             moved = await Task.Run(() =>
             {
-                if (connecting) return _tunnel.Roam(host, port);
+                if (connecting) return !TryingCable && _tunnel.Roam(host, port);
                 lock (_sessionLock) return _tunnel.Roam(host, port);
             });
         }

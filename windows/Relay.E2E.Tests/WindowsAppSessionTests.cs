@@ -114,7 +114,8 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
     public async Task ASessionWithDefaultSettingsCarriesEverythingAndLeavesNothing()
     {
         var states = new List<string>();
-        Action note = () => { lock (states) states.Add((string)Controller.StateName); };
+        // More than the state is announced this way, so only what is another one counts.
+        Action note = () => { lock (states) { var now = (string)Controller.StateName; if (states.LastOrDefault() != now) states.Add(now); } };
         var received = 0L;
         var sent = 0L;
         Action<WgTunnelSession.TunnelStatsSnapshot> count = s =>

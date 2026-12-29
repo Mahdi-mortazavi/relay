@@ -70,6 +70,14 @@ public sealed partial class MainWindow
     /// </summary>
     private void FollowIfMoved()
     {
+        // A QR and the long code name no code of two digits. The phone that announces exactly the place
+        // this session was given is the one it is with.
+        if (_pairedCode is null && _diallingCode is null && _controller.StateName is ("Connected" or "Preparing") &&
+            _controller.Payload is { } at && at.Transport != QrPayload.TransportAdb &&
+            _discovery.Devices.FirstOrDefault(d => d.Host == at.Host && d.PortNumber == at.Port) is { } it)
+        {
+            if (_controller.StateName == "Connected") _pairedCode = it.Code; else _diallingCode = it.Code;
+        }
         var code = _controller.StateName switch { "Connected" => _pairedCode, "Preparing" => _diallingCode, _ => null };
         if (code is null) return;
 

@@ -12,9 +12,6 @@ object HelperCall {
     /** The PC speaks at least every 25 seconds, so this long without a word is a PC cut off. */
     const val SILENT_MS = 35_000L
 
-    /** The same when the phone knows that its VPN drops what the PC sends: long enough for a packet that was on its way. */
-    const val CUT_OFF_MS = 8_000L
-
     fun due(
         /** Relay is inside a VPN, or lockdown is on. Without either there is nothing to get past. */
         captured: Boolean,

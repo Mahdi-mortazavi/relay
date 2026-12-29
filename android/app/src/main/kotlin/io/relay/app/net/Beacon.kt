@@ -71,10 +71,19 @@ class Beacon(
      * false means it is gone, and this class uses its own sockets again.
      */
     private val carry: ((beacons: Map<String, String>, leaving: Boolean) -> Boolean)? = null,
+    /**
+     * Addresses of PCs that paired lately. They are told directly too: a PC's firewall drops a
+     * broadcast nobody allowed, and the probe that opens it does not arrive under a strict VPN.
+     */
+    private val knownPcs: () -> List<String> = { emptyList() },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     private var answerJob: Job? = null
+
+    /** The socket on [PORT]: a PC's firewall lets in what comes from the port it has just asked. */
+    @Volatile
+    private var answering: DatagramSocket? = null
 
     /**
      * Whether this phone can be found on the network at all — i.e. whether the
@@ -102,6 +111,7 @@ class Beacon(
         // coroutine to be scheduled first. Both operations are local socket and
         // interface lookups; neither talks to the network.
         val probeSocket = if (carry == null) openProbeSocket() else null
+        answering = probeSocket
         canAnnounce = probeSocket != null || waysOut().isNotEmpty()
         if (!canAnnounce) {
             Log.d(TAG, "no way to announce on this network; the short code would be a dead end")
@@ -177,14 +187,19 @@ class Beacon(
                 // Same rule as the broadcast, and for the same reason: answering
                 // every probe with v1 would put two v1 addresses in front of a
                 // laptop that is on both links and probes on each of them.
-                leaveBy(socket, way.address.takeIf { sharesNetwork(way, packet.address) })
                 val answer = payload(STATE_SHARING, way.address, way.link, versionFor(way == ways.first()))
-                try {
-                    socket.send(DatagramPacket(answer, answer.size, packet.address, packet.port))
-                } catch (e: IOException) {
-                    Log.d(TAG, "probe answer to ${packet.address} failed: ${e.message}")
-                }
+                tell(socket, way, answer, packet.address, packet.port)
             }
+        }
+    }
+
+    /** Sends [bytes] to one PC by [way]. One at a time, because the way out is the socket's and not the packet's. */
+    private fun tell(socket: DatagramSocket, way: WayOut, bytes: ByteArray, pc: InetAddress, port: Int) = synchronized(socket) {
+        leaveBy(socket, way.address.takeIf { sharesNetwork(way, pc) })
+        try {
+            socket.send(DatagramPacket(bytes, bytes.size, pc, port))
+        } catch (e: IOException) {
+            Log.d(TAG, "beacon to $pc failed: ${e.message}")
         }
     }
 
@@ -297,6 +312,13 @@ class Beacon(
                 // and that shows up as the PC never finding the phone.
                 Log.d(TAG, "beacon to ${way.broadcast} failed: ${e.message}")
             }
+        }
+        val known = answering?.takeUnless { it.isClosed } ?: return
+        for (pc in knownPcs()) {
+            // Only on a network this phone is on now. Elsewhere the address is somebody else's.
+            val address = InetAddress.getByName(pc)
+            val way = ways.firstOrNull { sharesNetwork(it, address) } ?: continue
+            tell(known, way, offers.getValue(way.address).toByteArray(Charsets.UTF_8), address, PORT)
         }
     }
 

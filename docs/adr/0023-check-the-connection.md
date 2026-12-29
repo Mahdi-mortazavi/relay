@@ -37,7 +37,8 @@ the web request came from. A VPN app can carry the web and send UDP beside it, b
 address. Nothing on the PC is leaking then, and a site still learns that address: a tester saw it in
 2.15.0 while this page said that all was well. Two addresses in one /24 count as one, because a VPN
 can have several. A different one is said as a warning and not as a fault: which of the two is the
-person's own, only they can tell.
+person's own, only they can tell. When Relay itself is outside the VPN both are the phone's own: then
+nothing differs, and it is the country on the page that says it. IPv6 is not asked.
 
 What Relay can do is not send UDP at all, except lookups and what the two apps say to each other
 ("Block what a VPN may let out", off by default). Refusing only the STUN question would be less than

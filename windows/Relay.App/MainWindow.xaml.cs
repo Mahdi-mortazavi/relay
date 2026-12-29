@@ -393,6 +393,7 @@ public sealed partial class MainWindow : Window
             // next phone to draw the same two digits look like ours.
             _pairedCode = null;
         }
+        if (_controller.StateName is not ("Preparing" or "Advertising")) _diallingCode = null;
         UpdateProbing();
         // A phone that moved before the tunnel could be told is followed as soon as it can be.
         FollowIfMoved();

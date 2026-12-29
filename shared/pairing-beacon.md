@@ -398,6 +398,9 @@ helper has come or failed it MUST NOT send `blocked`, and its pairing port may n
 client SHOULD wait for that connection at least 9 seconds. It SHOULD also follow the phone **while it
 waits for the first handshake**, and not only afterwards: at the old port that handshake never comes.
 
+A phone MAY also send its beacon to single PCs that paired with it lately, from port 47654 and only
+on a network it is on now. To a PC it is a beacon like any other.
+
 ### When the phone says that it is blocked in the middle of a session
 
 A client whose phone has stopped answering, and which hears `blocked: "replies"` from it for some

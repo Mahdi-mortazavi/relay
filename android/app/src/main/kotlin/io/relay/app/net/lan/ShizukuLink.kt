@@ -69,8 +69,35 @@ object ShizukuLink {
         if (state.value == State.NEEDS_PERMISSION) runCatching { Shizuku.requestPermission(PERMISSION_REQUEST) }
     }
 
-    /** Starts the helper and tells it where Relay is, or null when that cannot be done. */
-    suspend fun open(context: Context, endpointPort: Int, doorPort: Int, token: ByteArray, tunnelPort: Int): LanSession? {
+    /** A helper that runs and has not been told yet where Relay is. */
+    class Started internal constructor(
+        private val helper: ILanHelper,
+        private val gone: AtomicBoolean,
+        private val release: () -> Unit,
+    ) {
+        /** Null, and the helper ended, when that fails. */
+        fun open(endpointPort: Int, doorPort: Int, token: ByteArray, tunnelPort: Int): LanSession? = try {
+            helper.open(endpointPort, doorPort, token, tunnelPort)
+            LanSession(helper, gone, own = false, tunnelPort, release)
+        } catch (e: RemoteException) {
+            failed(e)
+        } catch (e: RuntimeException) {
+            failed(e)
+        }
+
+        fun end() {
+            runCatching(release)
+        }
+
+        private fun failed(e: Exception): LanSession? {
+            Log.w(TAG, "the helper did not start", e)
+            end()
+            return null
+        }
+    }
+
+    /** Starts the helper, which takes seconds, or null when that cannot be done. Nothing of Relay's has to move for it. */
+    suspend fun start(context: Context): Started? {
         if (!awaitReady()) return null
         val gone = AtomicBoolean(false)
         val bound = CompletableDeferred<ILanHelper>()
@@ -89,23 +116,20 @@ object ShizukuLink {
             .processNameSuffix("lan")
             .version(version)
         val release = { Shizuku.unbindUserService(args, connection, true) }
-        var session: LanSession? = null
+        var started: Started? = null
         try {
             Shizuku.bindUserService(args, connection)
             val helper = withTimeoutOrNull(START_MS) { bound.await() } ?: return null
-            helper.open(endpointPort, doorPort, token, tunnelPort)
-            session = LanSession(helper, gone, own = false, tunnelPort, release)
+            started = Started(helper, gone, release)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: RemoteException) {
-            Log.w(TAG, "the helper did not start", e)
         } catch (e: RuntimeException) {
             Log.w(TAG, "the helper did not start", e)
         } finally {
             // Too late, refused, or Stop was pressed while it was starting.
-            if (session == null) runCatching(release)
+            if (started == null) runCatching(release)
         }
-        return session
+        return started
     }
 
     /** Shizuku introduces itself shortly after an app starts, and sharing can start from a tile. */
