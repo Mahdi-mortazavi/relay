@@ -16,7 +16,7 @@ namespace Relay.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private enum Page { Groups, General, Connection, Vpn, Privacy, Expert, Help }
+    private enum Page { Groups, Check, General, Connection, Vpn, Privacy, Expert, Help }
 
     /// <summary>The page on the screen, or null at home.</summary>
     private Page? _page;
@@ -86,6 +86,7 @@ public sealed partial class MainWindow
 
         _pageTitle = Text("TitleText", Strings.Get(page switch
         {
+            Page.Check => "CheckTitle",
             Page.General => "SettingsGeneral",
             Page.Connection => "SettingsConnection",
             Page.Vpn => "SettingsVpn",
@@ -101,6 +102,7 @@ public sealed partial class MainWindow
         PageHost.Children.Add(_pageTitle);
         switch (page)
         {
+            case Page.Check: BuildCheck(); break;
             case Page.General: BuildGeneral(); break;
             case Page.Connection: BuildConnection(); break;
             case Page.Vpn: BuildVpnHelp(); break;
@@ -122,23 +124,25 @@ public sealed partial class MainWindow
 
     private void BuildGroups()
     {
-        void Group(Page page, string name, string hint)
+        void Group(Page page, string name, string hint, string glyph)
         {
-            var row = Row(Strings.Get(name), Strings.Get(hint), () => OpenPage(page));
+            var row = Row(Strings.Get(name), Strings.Get(hint), () => OpenPage(page), glyph);
             row.Tag = page;
             PageHost.Children.Add(row);
         }
-        Group(Page.General, "SettingsGeneral", "SettingsGeneralHint");
+        Group(Page.Check, "CheckTitle", "CheckHint", "\uE9D9");
         AddRule();
-        Group(Page.Connection, "SettingsConnection", "SettingsConnectionHint");
+        Group(Page.General, "SettingsGeneral", "SettingsGeneralHint", "\uE713");
         AddRule();
-        Group(Page.Vpn, "SettingsVpn", "SettingsVpnHint");
+        Group(Page.Connection, "SettingsConnection", "SettingsConnectionHint", "\uE839");
         AddRule();
-        Group(Page.Privacy, "SettingsPrivacy", "SettingsPrivacyHint");
+        Group(Page.Vpn, "SettingsVpn", "SettingsVpnHint", "\uE705");
+        AddRule();
+        Group(Page.Privacy, "SettingsPrivacy", "SettingsPrivacyHint", "\uE72E");
         PageHost.Children.Add(new Border { Height = 32 });
-        Group(Page.Expert, "SettingsExpert", "SettingsExpertHint");
+        Group(Page.Expert, "SettingsExpert", "SettingsExpertHint", "\uE90F");
         AddRule();
-        Group(Page.Help, "SettingsHelp", "SettingsHelpHint");
+        Group(Page.Help, "SettingsHelp", "SettingsHelpHint", "\uE897");
     }
 
     private void BuildGeneral()
@@ -184,10 +188,15 @@ public sealed partial class MainWindow
             on => SaveExclusions(now => now with { AllowDiscovery = on }),
             standard: true, needs: NeedsLeakBlock);
         AddRule();
+        // Off, it also has to be taken out of Windows, which the person can refuse.
+        AddSwitch("AdvancedPermissionOnce", null, "AdvancedPermissionOnceHint",
+            PermissionOnce.IsEnabled, PermissionOnce.Set, standard: false, needs: NeedsNoConnection, asksWindows: true);
+        AddRule();
         var cable = Row(Strings.Get("ConnectAdb"), Strings.Get("ConnectAdbHint"), ConnectByCableFromPage);
         _pageRows.Add(() => cable.IsEnabled = CanConnect);
         PageHost.Children.Add(cable);
-        AddResetPage(() => SaveExclusions(now => now with { AllowDiscovery = true }));
+        AddResetPage(() => PermissionOnce.Set(false) & SaveExclusions(now => now with { AllowDiscovery = true }),
+            () => !PermissionOnce.IsEnabled() || NeedsNoConnection() is null);
     }
 
     private void BuildVpnHelp()
@@ -425,8 +434,9 @@ public sealed partial class MainWindow
     /// <param name="standard">Its default, or null where Relay has none to give back.</param>
     /// <param name="reconnect">A connection that is up goes on with the old value.</param>
     /// <param name="needs">The line that says what has to be on first, or null when it is.</param>
+    /// <param name="asksWindows">Whether saving can wait for a person to answer Windows, which this window must not.</param>
     private void AddSwitch(string name, string? term, string hint, Func<bool> read, Func<bool, bool> save,
-        bool? standard, bool reconnect = true, Func<string?>? needs = null)
+        bool? standard, bool reconnect = true, Func<string?>? needs = null, bool asksWindows = false)
     {
         // The words On and Off stand in the line of the default. The switch itself is told by its shape.
         var toggle = new ToggleSwitch
@@ -447,9 +457,18 @@ public sealed partial class MainWindow
             toggle.IsOn = on;
             moving = false;
         }
-        void Save(bool on)
+        var saving = false;
+        async void Save(bool on)
         {
-            var ok = save(on);
+            bool ok;
+            if (asksWindows)
+            {
+                saving = true;
+                RefreshPage();
+                ok = await Task.Run(() => save(on));
+                saving = false;
+            }
+            else ok = save(on);
             // Read, not remembered: a refused change puts the switch back to what is in force.
             Move(read());
             if (ok)
@@ -466,9 +485,9 @@ public sealed partial class MainWindow
         {
             var missing = needs?.Invoke();
             // Disabled, and its stored value kept: on its own it would silently do nothing.
-            toggle.IsEnabled = missing is null;
+            toggle.IsEnabled = missing is null && !saving;
             option.Needs(missing);
-            option.ShowReset(standard is not null && toggle.IsOn != standard && missing is null);
+            option.ShowReset(standard is not null && toggle.IsOn != standard && missing is null && !saving);
         });
     }
 
@@ -527,7 +546,8 @@ public sealed partial class MainWindow
         _pageRows.Add(Check);
     }
 
-    private void AddResetPage(Func<bool> reset)
+    /// <param name="may">Whether it can be done now.</param>
+    private void AddResetPage(Func<bool> reset, Func<bool>? may = null)
     {
         AddRule();
         var said = Text("SmallText");
@@ -538,12 +558,16 @@ public sealed partial class MainWindow
         var ask = new Flyout();
         var question = new StackPanel { Spacing = 12, MaxWidth = 260 };
         question.Children.Add(Text("BodyText", Strings.Get("SettingResetPageAsk")));
-        question.Children.Add(Wide("OutlinedButton", Strings.Get("SettingReset"), () =>
+        question.Children.Add(Wide("OutlinedButton", Strings.Get("SettingReset"), async () =>
         {
             ask.Hide();
-            var ok = reset();
-            LocalLog.Add(ok ? $"{_page}: every option back to its default" : "Windows would not save that");
             var page = _page;
+            // Not on this thread: one of the options may have Windows ask the person.
+            PageHost.IsHitTestVisible = false;
+            var ok = await Task.Run(reset);
+            PageHost.IsHitTestVisible = true;
+            LocalLog.Add(ok ? $"{page}: every option back to its default" : "Windows would not save that");
+            if (_page != page) return;
             RebuildPage(page);
             if (PageHost.Children.LastOrDefault() is not TextBlock line) return;
             line.Text = Strings.Get(!ok ? "SettingNotSaved" : MayBeInUse ? "SettingSavedReconnect" : "SettingSaved");
@@ -564,6 +588,7 @@ public sealed partial class MainWindow
             question.FlowDirection = Root.FlowDirection;
             ask.ShowAt(button);
         };
+        if (may is not null) _pageRows.Add(() => button.IsEnabled = may());
         PageHost.Children.Add(button);
         PageHost.Children.Add(said);
     }
@@ -587,6 +612,9 @@ public sealed partial class MainWindow
         LocalLog.Add("Windows would not save that");
         option.Say("SettingNotSaved", wrong: true);
     }
+
+    /// <summary>Taking the permission away ends the tunnel that runs by it.</summary>
+    private string? NeedsNoConnection() => MayBeInUse || _connecting ? "AdvancedNeedsNoConnection" : null;
 
     private static string? NeedsLeakBlock() => LeakProtection.IsEnabled() ? null : "AdvancedNeedsLeakBlock";
 
@@ -626,9 +654,9 @@ public sealed partial class MainWindow
     private void AddRule() =>
         PageHost.Children.Add(new Border { Style = (Style)Application.Current.Resources["Rule"] });
 
-    private static Button Row(string name, string about, Action open)
+    private static Button Row(string name, string about, Action open, string? glyph = null)
     {
-        var row = Wide("RowButton", RowContent(name, about), open);
+        var row = Wide("RowButton", RowContent(name, about, glyph), open);
         AutomationProperties.SetName(row, name);
         AutomationProperties.SetHelpText(row, about);
         return row;

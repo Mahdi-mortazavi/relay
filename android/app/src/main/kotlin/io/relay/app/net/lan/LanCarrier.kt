@@ -4,6 +4,8 @@ import io.relay.app.net.Beacon
 import io.relay.app.net.PairingServer
 import java.io.Closeable
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -11,7 +13,10 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
@@ -32,6 +37,8 @@ class LanCarrier(
     private val linkOf: (address: String) -> Link?,
     /** Makes a UDP socket's packets leave by its link and not by the VPN. */
     private val pin: (socket: DatagramSocket, link: Link) -> Unit,
+    /** Past the minute the person has to answer the prompt. A test need not wait it out. */
+    private val pairingMs: Int = 90_000,
     /** Told why an address could not be held. */
     private val report: (String) -> Unit = {},
 ) : Closeable {
@@ -292,16 +299,40 @@ class LanCarrier(
         Socket().use { relay ->
             relay.connect(InetSocketAddress(LOOPBACK, doorPort), CONNECT_MS)
             relay.getOutputStream().write(token + pc.inetAddress.address)
-            pc.soTimeout = PAIRING_MS
-            relay.soTimeout = PAIRING_MS
+            pc.soTimeout = pairingMs
+            relay.soTimeout = pairingMs
+            val answered = AtomicLong(System.nanoTime())
             val answer = background("pairing answer") {
                 // Closing both is what ends the copy below, whichever side left first.
-                pc.use { relay.use { relay.getInputStream().copyTo(pc.getOutputStream()) } }
+                pc.use {
+                    relay.use {
+                        relay.getInputStream().carryTo(pc.getOutputStream()) { answered.set(System.nanoTime()) }
+                    }
+                }
             }
-            pc.getInputStream().copyTo(relay.getOutputStream())
+            val asking = pc.getInputStream()
+            while (true) {
+                try {
+                    asking.carryTo(relay.getOutputStream())
+                    break
+                } catch (e: SocketTimeoutException) {
+                    // A browser asks once and then only listens, for as long as the installer takes (ADR-0024).
+                    if (System.nanoTime() - answered.get() > TimeUnit.MILLISECONDS.toNanos(pairingMs.toLong())) throw e
+                }
+            }
             // The PC has finished asking, not necessarily listening.
             relay.shutdownOutput()
             answer.join()
+        }
+    }
+
+    private fun InputStream.carryTo(to: OutputStream, moved: () -> Unit = {}) {
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val count = read(buffer)
+            if (count < 0) return
+            to.write(buffer, 0, count)
+            moved()
         }
     }
 
@@ -334,9 +365,6 @@ class LanCarrier(
         private const val MAX_PAIRINGS_PER_PC = 4
         private const val CONNECT_MS = 3_000
         private const val END_MS = 500L
-
-        /** Past the minute the person has to answer the prompt. */
-        private const val PAIRING_MS = 90_000
 
         /** A flow Relay has not answered is not a PC it knows. */
         private const val UNANSWERED_MS = 10_000

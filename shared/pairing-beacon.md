@@ -606,6 +606,14 @@ Anything else, an older Relay included, means `no`.
 - `host` is untrusted like every other address. The PC tries it for a few seconds, and
   uses the cable when nothing answers.
 
+## A browser on the pairing port
+
+A first line of the form `GET <path> HTTP/1.1` (or `HEAD`, or `HTTP/1.0`) is a browser that came
+for Relay for Windows ([ADR-0024](../docs/adr/0024-windows-installer-from-the-phone.md)). While the
+person offers it, the phone answers `/` with a page and `/Relay-Setup-x64.exe` with the installer,
+and anything else with 404. While they do not, it closes the connection and says nothing. No key,
+code or configuration is ever in such an answer.
+
 ## Approval
 
 A pairing request is held, and the phone asks the person: *"Allow this computer

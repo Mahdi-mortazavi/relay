@@ -479,6 +479,8 @@ internal fun LinkOption(
     enabled: Boolean = true,
     note: String? = null,
     value: String? = null,
+    /** Only for the groups of Settings: on every row they would say nothing. */
+    icon: Int? = null,
     onClick: (() -> Unit)?,
 ) {
     val colors = LocalColors.current
@@ -491,6 +493,9 @@ internal fun LinkOption(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (icon != null && !crowded()) {
+            Icon(painterResource(icon), contentDescription = null, tint = colors.ink2, modifier = Modifier.size(24.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, color = if (enabled) colors.ink else colors.muted)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = colors.muted)

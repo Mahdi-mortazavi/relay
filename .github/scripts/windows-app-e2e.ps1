@@ -190,12 +190,26 @@ if (Test-Path $uninstaller) {
     }
     if (Test-Path "$client.real") { Move-Item "$client.real" $client -Force }
 
+    # "Ask for permission only once" leaves a service, and Relay takes it along when it goes.
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    Start-Process -FilePath $client -ArgumentList '-install-service', $me -Wait -NoNewWindow
+    if (Get-Service 'RelayTunnel-*' -ErrorAction SilentlyContinue) {
+        Record 'permission.service' 'PASS' 'installed'
+    } else {
+        Record 'permission.service' 'FAIL' 'the installed client did not leave the service'
+    }
+
     Start-Process -FilePath $uninstaller `
         -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
     # Inno's uninstaller relaunches itself from a temp copy, so -Wait can return
     # before the directory is actually gone.
     for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep -Seconds 1 }
 
+    if ((Get-Service 'RelayTunnel-*' -ErrorAction SilentlyContinue) -or (Test-Path "$env:ProgramFiles\Relay Tunnel")) {
+        Record 'uninstall.removes-service' 'FAIL' 'the tunnel service or its copy is still there'
+    } else {
+        Record 'uninstall.removes-service' 'PASS' 'neither the service nor its copy is left'
+    }
     if (Test-Path $exe) {
         Record 'uninstall.removes-app' 'FAIL' "$exe still present 30s after uninstall"
     } else {

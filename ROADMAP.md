@@ -12,7 +12,7 @@ Requests move things up this list more often than you would think.
 
 ---
 
-## ✅ Shipping now — 2.14
+## ✅ Shipping now — 2.15
 
 | | What it means for you |
 |---|---|
@@ -23,6 +23,8 @@ Requests move things up this list more often than you would think.
 | **Honest connection state** | "Connected" means a real handshake completed. If the phone stops answering, Relay says so. |
 | **Follows a moving phone** | When the phone's address changes, the tunnel is re-pointed instead of dying. |
 | **Past strict VPNs** | Relay's own helper lets the PC in when the phone's VPN keeps it out, without Shizuku and, from Android 11, without a cable. |
+| **Check the connection** | One button finds which step fails, and what can put it right. |
+| **Installs from the phone** | A PC with no internet gets Relay for Windows from the phone itself. |
 | **English + Persian** | Every user-facing string, enforced by tests. |
 
 ---
@@ -120,7 +122,7 @@ In roughly this order:
 اگر چیزی که می‌خواهی این‌جا نیست، [یک issue باز کن](https://github.com/Mahdi-mortazavi/relay/issues/new/choose).
 درخواست‌ها بیشتر از چیزی که فکر کنی جایگاه چیزها را در این فهرست بالا می‌برند.
 
-## ✅ همین حالا منتشر شده — نسخه‌ی ۲.۱۴
+## ✅ همین حالا منتشر شده — نسخه‌ی ۲.۱۵
 
 - **تونل WireGuard با TCP و UDP** — همه‌ی برنامه‌های کامپیوتر از گوشی رد می‌شوند، نه فقط مرورگر.
 - **جفت‌شدن با QR یا دو رقم** — لپ‌تاپ بدون دوربین هم وصل می‌شود؛ معمولاً یک کلیک کافی است.
@@ -129,6 +131,8 @@ In roughly this order:
 - **وضعیت صادقانه** — «متصل» یعنی هند‌شیک واقعی انجام شده.
 - **دنبال کردن گوشی** — با تغییر آدرس گوشی، تونل منتقل می‌شود.
 - **رد شدن از VPN سخت‌گیر** — دستیار خود رله، بدون Shizuku و از اندروید ۱۱ به بعد بدون کابل.
+- **بررسی اتصال** — با یک دکمه معلوم می‌شود کدام بخش مشکل دارد و راه حلش چیست.
+- **نصب از روی گوشی** — کامپیوتری که اینترنت ندارد، رلهٔ ویندوز را از خود گوشی می‌گیرد.
 - **فارسی و انگلیسی** — هر متنی که کاربر می‌بیند، با تست تضمین شده.
 
 ## 🔨 بعدی

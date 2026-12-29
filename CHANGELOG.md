@@ -9,6 +9,35 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.15.0] — 2026-12-29
+
+Relay finds out what is wrong by itself, puts itself on a PC that has no internet, and can stop asking Windows for
+permission every time.
+
+### Added
+
+- **Check the connection**, in Settings on both apps and on the PC's main screen while it is connected. It looks at every
+  step from the PC to the internet, says in one sentence which one fails, and offers the thing that can put it right. On the
+  PC it also shows which address and country sites see, and whether WebRTC gives the PC's own address away. It asks outside
+  servers only when you press the button, and the page says which ones ([ADR-0023](docs/adr/0023-check-the-connection.md)).
+- **Put Relay on a PC from the phone.** The phone fetches the Windows installer, checks it against the release's checksum,
+  and the PC opens it in its browser from an address the phone shows. It is kept for the next PC, and works without internet
+  from then on ([ADR-0024](docs/adr/0024-windows-installer-from-the-phone.md)).
+- **Windows: "Ask for permission only once"**, in Settings, Connection. Off by default, because with it on a program running
+  as you can start a Relay tunnel too without a question. Windows asks again after an update that changes the tunnel
+  ([ADR-0022](docs/adr/0022-permission-once.md)).
+- Icons for the groups of Settings, on both apps.
+
+### Fixed
+
+- **Android 11: turning on "Keep the helper until the phone restarts" could do nothing, without a word.** Relay asked the
+  phone two things right after each other on two connections, and the phone drops one that comes that soon. Both are asked
+  on one now.
+
+### Security
+
+- The tunnel program no longer lets the other end of its pipe act in its name.
+
 ## [2.14.2] — 2026-12-29
 
 Relay notices a lost connection in seconds. Update both the phone and the PC.

@@ -84,7 +84,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>What a row of a list says: a name, a line about it, and the mark that it leads somewhere.</summary>
-    private static Grid RowContent(string name, string? about = null)
+    private static Grid RowContent(string name, string? about = null, string? glyph = null)
     {
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(Text("NameText", name));
@@ -94,7 +94,18 @@ public sealed partial class MainWindow
             Glyph = "\uE76C", FontSize = 12, MirroredWhenRightToLeft = true,
             Foreground = (Brush)Application.Current.Resources["MutedBrush"],
         };
-        return Sides(words, chevron);
+        var row = Sides(words, chevron);
+        if (glyph is null) return row;
+        // In a column of its own, so that the names of all the rows start at one line.
+        row.ColumnDefinitions.Insert(0, new ColumnDefinition { Width = new GridLength(20) });
+        Grid.SetColumn(words, 1);
+        Grid.SetColumn(chevron, 2);
+        row.Children.Insert(0, Silent(new FontIcon
+        {
+            Glyph = glyph, FontSize = 18, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = (Brush)Application.Current.Resources["Ink2Brush"],
+        }));
+        return row;
     }
 
     /// <summary>One thing at the start, taking the room there is, and one at the end.</summary>

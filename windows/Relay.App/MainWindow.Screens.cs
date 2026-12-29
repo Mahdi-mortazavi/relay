@@ -155,6 +155,25 @@ public sealed partial class MainWindow
                 Reset();
                 Render();
             }
+            if (page == Page.Check)
+            {
+                _lastAttempt = () => Task.CompletedTask;
+                var fine = new ConnectionCheck.Readings { Connected = true, Internet = true, Exit = new("2001:db8:85a3:8d3:1319:8a2e:370:7348", "DE"), Names = true, Leaks = false };
+                foreach (var (name, readings) in new (string, ConnectionCheck.Readings)[]
+                {
+                    ("good", fine), ("leak", fine with { Leaks = true, LeakProtection = false }), ("names", fine with { Names = false, OwnNameServer = true }),
+                    ("silent", new() { Connected = true, PhoneAnswers = false, Leaks = false }), ("no-internet", new() { Connected = true, PhoneAnswers = true, Leaks = false }),
+                    ("blocked", new() { Network = true, PhoneSeen = true, PhoneBlocked = true }), ("no-network", new()),
+                })
+                {
+                    ShowCheck(ConnectionCheck.Judge(readings), readings.Exit);
+                    await PageShot($"settings-check-{name}");
+                    if (readings.Exit is not null)
+                        Expect(Within<TextBlock>(_checkFound!).Any(t => t.Text == (Strings.IsPersian ? "آلمان" : "Germany")), $"{name}: the country is not in the app's language");
+                    Expect(Within<Button>(_checkFound!).Any() == (ConnectionCheck.Judge(readings).Fix != ConnectionCheck.Fix.None), $"{name}: what can be done about it is not offered");
+                }
+                _lastAttempt = null;
+            }
             if (page == Page.Privacy)
             {
                 LeakProtection.Set(false);

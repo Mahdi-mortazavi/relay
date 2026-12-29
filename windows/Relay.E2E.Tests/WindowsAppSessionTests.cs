@@ -142,6 +142,13 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             Assert.Contains(facts, f => f.Name == "Phone" && f.Value.StartsWith("answers inside the tunnel"));
             Assert.Contains(facts, f => f.Name == "Guards" && f.Value.StartsWith("leak protection on, kill switch off"));
 
+            // "Check the connection". The lab's internet answers for every address, but it is no
+            // web server that says which country this is.
+            var checks = (Task<ConnectionCheck.Readings>)Service("ConnectionProbe").GetMethod("ThroughTheTunnel")!.Invoke(null, null)!;
+            var readings = await checks.WaitAsync(TimeSpan.FromSeconds(60));
+            output.WriteLine(readings.ToString());
+            Assert.True(readings is { PhoneAnswers: true, Names: true, Leaks: false });
+
             Assert.True(await Reaches(PhoneAddress, 80), "the local network is closed, and by default it stays open");
             await Disconnect();
             await NothingIsLeft();
@@ -333,6 +340,57 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         Assert.False(File.Exists(Marker));
         Controller.DismissError();
         await NothingIsLeft();
+    }
+
+    /// <summary>
+    /// "Ask for permission only once" (ADR-0022). This runner is never asked, so what is proved
+    /// is what runs: the protected copy, by Windows and not by the app, from the second time on.
+    /// </summary>
+    [Fact]
+    [Trait("Group", "sessions")]
+    public async Task APermissionThatIsKeptStartsTheProtectedCopy()
+    {
+        string Runs() => Process.GetProcessesByName("relaywg-client").Single().MainModule!.FileName;
+        var copy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Relay Tunnel");
+        var me = ServiceTunnel.Me()!;
+        Process.EnterDebugMode(); // To look at, and to end, what Windows itself runs.
+        SetSwitch("PermissionOnce", true);
+        try
+        {
+            await Connect();
+            Assert.StartsWith(AppContext.BaseDirectory, Runs());
+            Assert.True(ServiceTunnel.Exists(me), "the first connection did not leave the service");
+            await Disconnect();
+            await NothingIsLeft();
+
+            for (var turn = 0; turn < 2; turn++)
+            {
+                await Connect();
+                Assert.StartsWith(copy, Runs());
+                await Carries("198.51.100.7", 80, 1 << 20);
+                await ResolvesThroughThePhone();
+                Assert.False(await OwnInternet(), "traffic went around the tunnel");
+                await Disconnect();
+                await NothingIsLeft();
+            }
+
+            // Killed, with a kill switch that outlives it. The service is also what removes that.
+            SetSwitch("KillSwitch", true);
+            Save(new LeakExclusions { PersistKillSwitch = true });
+            await Connect();
+            Assert.StartsWith(copy, Runs());
+            await KillTheTunnel();
+            await Disconnect();
+            Assert.False(File.Exists(Marker));
+            await NothingIsLeft();
+        }
+        finally
+        {
+            await ((Task)Controller.DisconnectAsync()).WaitAsync(TimeSpan.FromSeconds(60));
+            SetSwitch("PermissionOnce", false);
+        }
+        Assert.False(ServiceTunnel.Exists(me));
+        Assert.False(Directory.Exists(copy));
     }
 
     /// <summary>An excluded range goes around the tunnel, and a killed tunnel leaves no way there behind.</summary>

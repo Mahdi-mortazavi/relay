@@ -159,6 +159,8 @@ internal fun Waiting(
     vpnHelp: @Composable () -> Unit,
     /** Whether a card above already says that the VPN blocks the PC, and so what this would say. */
     blockSaid: Boolean,
+    /** Draws the way to Relay for Windows, for a PC that has none. */
+    noRelayThere: @Composable () -> Unit,
 ) {
     if (state.reconnecting) {
         Headline(stringResource(R.string.status_reconnecting))
@@ -168,6 +170,7 @@ internal fun Waiting(
     }
     if (overUsb) Lede(stringResource(R.string.usb_carrying))
     WaysIn(state.payload, state.typedCode, state.shortCode, state.reconnecting, telemetry, vpnHelp, blockSaid)
+    noRelayThere()
 }
 
 /** Everything but the two digits that lets a PC in, and what may keep it out. */
