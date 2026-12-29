@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         if (turn != _checks || _page != Page.Check) return;
         if (readings is not null)
         {
-            ShowCheck(Judge(readings), readings.Exit);
+            ShowCheck(Judge(readings), readings.Exit, readings.UdpExit);
         }
         else
         {
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         _checkButton.Content = Strings.Get("CheckAgain");
     }
 
-    private void ShowCheck(Result result, Exit? exit)
+    private void ShowCheck(Result result, Exit? exit, string? udpExit = null)
     {
         // Which part failed, and never the address: a report is posted where everybody reads it.
         LocalLog.Add($"Connection check: {result.Finding["Check".Length..]} " +
@@ -85,6 +85,7 @@ public sealed partial class MainWindow
             {
                 Fix.VpnHelp => To("ErrVpnHelpKnown", () => OpenPage(Page.Vpn)),
                 Fix.LeakProtection => To("CheckFixLeak", () => Repair(() => LeakProtection.Set(true))),
+                Fix.BlockUdp => To("CheckFixUdp", () => Repair(() => SaveExclusions(now => now with { BlockUdp = true }))),
                 Fix.NameServer => To("CheckFixNames", () => Repair(() => SavePreferences(now => now with { CustomDnsOverride = null }))),
                 _ => To("CheckFixReconnect", () => Repair(() => true)),
             };
@@ -104,6 +105,11 @@ public sealed partial class MainWindow
         {
             found.Add(new Border { Style = (Style)Application.Current.Resources["Rule"] });
             found.Add(FactLine("CheckAddress", exit.Address, technical: true));
+            if (result.Finding == "CheckFoundUdp")
+            {
+                found.Add(new Border { Style = (Style)Application.Current.Resources["Rule"] });
+                found.Add(FactLine("CheckUdpAddress", udpExit!, technical: true));
+            }
             if (exit.Country is { } code)
             {
                 found.Add(new Border { Style = (Style)Application.Current.Resources["Rule"] });

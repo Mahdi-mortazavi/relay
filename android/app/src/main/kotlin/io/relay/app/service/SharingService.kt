@@ -48,6 +48,7 @@ import io.relay.app.net.wg.WgForwarder
 import io.relay.app.net.wg.WgForwarderException
 import io.relay.app.net.wg.WgForwarderProvider
 import io.relay.app.net.wg.WgKeys
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,6 +111,7 @@ class SharingService : Service() {
             path = ::pcPath,
             wifiDirect = { wifiDirectLink },
             cable = { cableOpen },
+            cutOff = { lan == null && !helperComing && vpnBlocksForCertain() },
         )
     }
 
@@ -141,6 +143,13 @@ class SharingService : Service() {
     /** Whether this session has tried [startOwnHelperHere]. */
     private var startedHere = false
     private var refusedHereAt = 0L
+
+    /**
+     * A helper is on its way and has not failed yet. Until then nobody is told that the VPN keeps
+     * PCs out: it is about to be no longer true, and a PC would turn away.
+     */
+    @Volatile
+    private var helperComing = false
 
     /** What a PC on the cable is told about this session (ADR-0017). */
     private val sharing = object : OwnHelper.Sharing {
@@ -179,8 +188,8 @@ class SharingService : Service() {
     private fun blockedForBeacon(): String? =
         VpnLockdown.blockedValue(
             // Neither reaches the helper, so with it they are no ground to turn a PC away.
-            if (lan != null) VpnLockdown.State.OFF else VpnLockdown.read(this),
-            lan == null && VpnStatus.isRelayIsolated(this),
+            if (lan != null || helperComing) VpnLockdown.State.OFF else VpnLockdown.read(this),
+            lan == null && !helperComing && VpnStatus.isRelayIsolated(this),
             peers.pcWentUnanswered,
         )
 
@@ -459,6 +468,7 @@ class SharingService : Service() {
             pairingPort = pairingServer?.boundPort,
             blocked = ::blockedForBeacon,
             carry = lan?.let { it::carry },
+                knownPcs = { settings.recentPcs },
         ).also { it.start() }
         beacon = announcer
 
@@ -528,7 +538,9 @@ class SharingService : Service() {
             LocalLog.Area.TUNNEL, "WireGuard endpoint up",
             "host" to host, "port" to keys.endpointPort.toString(),
         )
-        if (!standOnTheLan(host, keys.endpointPort, callOwnHelper())) startPairingServer()
+        // Not here: it takes seconds on many a phone, and the code is what the person waits for.
+        helperComing = helperWanted()
+        startPairingServer()
         tendCable(forwarder)
         peers.start(forwarder)
         routes.start(forwarder)
@@ -567,10 +579,32 @@ class SharingService : Service() {
     private fun mayUseTheNetwork(): Boolean = Build.VERSION.SDK_INT < 37 ||
         checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
+    /** Whether a helper is called as soon as sharing has started. */
+    private fun helperWanted(): Boolean = !adbTransportOnly && mayUseTheNetwork() &&
+        (settings.lanHelper || (settings.ownHelper == OwnHelper.Consent.ALLOWED && vpnCapturesRelay()))
+
+    /** The first call for a helper, behind the code that is on the screen already. */
+    private suspend fun bringTheHelper() {
+        try {
+            if (!helperComing) return
+            if (settings.lanHelper && !vpnCapturesRelay()) {
+                // Shizuku's is what the person asked for, with a VPN or without.
+                goOverToTheHelper(currentHost ?: return, wgKeys ?: return, null)
+                return
+            }
+            // Twice, because the first may only have found that its starter has to be started again.
+            repeat(2) {
+                if (lan == null) tendOwnHelper(waiting = ConnectionRepository.state.value is ConnectionState.Advertising)
+            }
+        } finally {
+            helperComing = false
+        }
+    }
+
     /** Relay's own helper, when it is wanted, allowed and its starter waits (ADR-0017). */
     private suspend fun callOwnHelper(): ILanHelper? =
         if (settings.ownHelper == OwnHelper.Consent.ALLOWED && !adbTransportOnly && vpnCapturesRelay() && mayUseTheNetwork()) {
-            OwnHelper.call()
+            OwnHelper.call { helperComing = true }
         } else {
             null
         }
@@ -588,6 +622,23 @@ class SharingService : Service() {
             LocalLog.warn(LocalLog.Area.LINK, "LAN helper not used: Relay has no local network permission")
             return false
         }
+        // It takes seconds, and until it is there a PC that asks is still answered at the old place.
+        val shizuku = if (came == null) ShizukuLink.start(this) else null
+        if (came == null && shizuku == null) {
+            LocalLog.warn(
+                LocalLog.Area.LINK, "LAN helper not running; Relay answers the PC itself",
+                "shizuku" to ShizukuLink.state.value.name, "started" to "false",
+            )
+            return false
+        }
+        // Moving the pairing port would hang up on a PC the person is being asked about.
+        try {
+            while (clientGate.pending.value != null) delay(PENDING_LOOK_MS)
+        } catch (e: CancellationException) {
+            came?.let(OwnHelper::end)
+            shizuku?.end()
+            throw e
+        }
         startPairingServer(bindTo = PairingServer.LOOPBACK)
         val token = ByteArray(LanCarrier.TOKEN_BYTES).also { SecureRandom().nextBytes(it) }
         val door = try {
@@ -597,9 +648,13 @@ class SharingService : Service() {
         }
         val tunnelPort = LanCarrier.freeTunnelPort()
         val session = when {
-            door == null -> null.also { came?.let(OwnHelper::end) }
-            else -> came?.let { OwnHelper.open(it, endpointPort, door, token, tunnelPort) }
-                ?: if (settings.lanHelper) ShizukuLink.open(this, endpointPort, door, token, tunnelPort) else null
+            door == null -> {
+                came?.let(OwnHelper::end)
+                shizuku?.end()
+                null
+            }
+            came != null -> OwnHelper.open(came, endpointPort, door, token, tunnelPort)
+            else -> shizuku?.open(endpointPort, door, token, tunnelPort)
         }
         var carrying = false
         try {
@@ -617,6 +672,7 @@ class SharingService : Service() {
                 LocalLog.Area.LINK, "LAN helper not running; Relay answers the PC itself",
                 "shizuku" to ShizukuLink.state.value.name, "started" to (session != null).toString(),
             )
+            synchronized(this) { if (wgKeys != null) startPairingServer() } // It was on loopback for the helper.
             return false
         }
         LocalLog.info(
@@ -651,6 +707,15 @@ class SharingService : Service() {
         val host = currentHost ?: return
         val keys = wgKeys ?: return
         val calledAt = SystemClock.elapsedRealtime()
+        val first = helperComing
+        try {
+            callAndGoOver(host, keys, calledAt)
+        } finally {
+            helperComing = first
+        }
+    }
+
+    private suspend fun callAndGoOver(host: String, keys: WgConfig.KeySet, calledAt: Long) {
         val came = callOwnHelper()
         if (came == null) {
             // No starter is a refusal at once. A wait for nothing is something else on its port.
@@ -658,13 +723,20 @@ class SharingService : Service() {
             if (now - calledAt > HELPER_REFUSED_MS) helperFailedAt = now
             startOwnHelperHere()
             // Shizuku's may have been started since, or be needed only now.
-            if (!settings.lanHelper || !ShizukuLink.ready()) return
+            // With the first call it may still be about to say that it is there.
+            if (!settings.lanHelper || !(helperComing || ShizukuLink.ready())) return
+            helperComing = true
         }
+        goOverToTheHelper(host, keys, came)
+    }
+
+    /** Has [came], or else Shizuku's, stand on the LAN, and says where the phone is then. */
+    private suspend fun goOverToTheHelper(host: String, keys: WgConfig.KeySet, came: ILanHelper?) {
         val carried = standOnTheLan(host, keys.endpointPort, came)
         helperFailedAt = if (carried) 0L else SystemClock.elapsedRealtime()
+        if (!carried) return
         synchronized(this) {
             if (wgKeys == null) return // Stopped meanwhile.
-            if (!carried) startPairingServer()
             rebind(host)
         }
     }
@@ -741,8 +813,8 @@ class SharingService : Service() {
         network = !adbTransportOnly,
         helper = lan != null,
         cable = cableOpen,
-        vpnBlocks = vpnBlocksForCertain(),
-        insideVpn = VpnStatus.isRelayInsideVpn(this),
+        vpnBlocks = !helperComing && vpnBlocksForCertain(),
+        insideVpn = !helperComing && VpnStatus.isRelayInsideVpn(this),
     )
 
     /**
@@ -836,6 +908,7 @@ class SharingService : Service() {
                 // pairing and 35 MB of traffic, so it is worth having in a report
                 // and not worth alarming anyone with.
                 if (host != null && !adbTransportOnly) {
+                    settings.rememberPc(client.address)
                     val swallowed = VpnCapture.wouldSwallow(client = client.address, advertisedHost = host)
                     LocalLog.info(
                         LocalLog.Area.LINK, "Reply path checked for the PC that asked",
@@ -901,6 +974,7 @@ class SharingService : Service() {
         hotspotWatcher?.cancel()
         hotspotWatcher = scope.launch {
             var groupSeen = false
+            bringTheHelper()
             while (isActive) {
                 delay(HOTSPOT_POLL_MS)
                 val state = ConnectionRepository.state.value
@@ -963,10 +1037,9 @@ class SharingService : Service() {
         adbTransportOnly = false
         cableUntilNetwork = false
         // As at the start: under a VPN the helper is what makes this network worth announcing on.
-        val carried = lan != null || standOnTheLan(host, keys.endpointPort, callOwnHelper())
+        if (lan == null) standOnTheLan(host, keys.endpointPort, callOwnHelper())
         synchronized(this) {
             if (wgKeys == null) return // Stopped meanwhile.
-            if (!carried) startPairingServer()
             rebind(host)
         }
     }
@@ -1073,6 +1146,7 @@ class SharingService : Service() {
                 pairingPort = pairingServer?.boundPort,
                 blocked = ::blockedForBeacon,
                 carry = lan?.let { it::carry },
+                knownPcs = { settings.recentPcs },
             ).also { it.start() }
             beacon = announcer
             // The new network may be able to carry the announcement where the
@@ -1150,6 +1224,7 @@ class SharingService : Service() {
         clientGate.reset()
         helperIdleLooks = 0
         helperFailedAt = 0L
+        helperComing = false
         startedHere = false
         refusedHereAt = 0L
         // Full Mode: stop watching before stopping the endpoint, or the next
@@ -1191,6 +1266,8 @@ class SharingService : Service() {
         /** Answers to a PC that wants to start Relay's own helper (ADR-0017). */
         const val ACTION_ALLOW_HELPER = "io.relay.app.action.ALLOW_HELPER"
         const val ACTION_DENY_HELPER = "io.relay.app.action.DENY_HELPER"
+
+        private const val PENDING_LOOK_MS = 300L
 
         /** Half a minute without a VPN, so one that is reconnecting does not cost the helper. */
         private const val HELPER_IDLE_LOOKS = 15

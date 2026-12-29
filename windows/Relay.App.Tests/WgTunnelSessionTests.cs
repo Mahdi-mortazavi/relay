@@ -141,6 +141,36 @@ public class WgTunnelSessionTests
             WgTunnelSession.EndpointPrefix + "192.168.1.14:51820", process.Written[^1]);
     }
 
+    /// <summary>A phone that goes over to its helper gives no first answer at the port it was dialled at.</summary>
+    [Fact]
+    public void RoamReachesATunnelThatWaitsForThePhone()
+    {
+        var process = new SilentProcess();
+        var session = new WgTunnelSession(new StubHost(process));
+        var waiting = 0;
+        session.WaitingForPhone += () => waiting++;
+        using var cancel = new CancellationTokenSource();
+        var connecting = Task.Run(() => session.Connect(Params(), "192.168.1.13", cancel: cancel.Token));
+        Assert.True(process.Asked.Wait(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(1, waiting);
+        Assert.True(session.Roam("192.168.1.13", 51822));
+        Assert.Equal([WgTunnelSession.ConfigTerminator, "ENDPOINT 192.168.1.13:51822"], process.Written[^2..]);
+
+        cancel.Cancel();
+        Assert.False(connecting.Result.Ok);
+        Assert.False(session.Roam("192.168.1.13", 51823));
+    }
+
+    [Fact]
+    public void UdpIsOnlyBlockedWhenAskedForAndWithTheOtherFilters()
+    {
+        var with = new LeakExclusions { BlockUdp = true };
+        Assert.Contains("-block-udp", WgTunnelSession.Arguments(Params(), exclusions: with));
+        Assert.DoesNotContain("-block-udp", WgTunnelSession.Arguments(Params(), exclusions: new()));
+        Assert.DoesNotContain("-block-udp", WgTunnelSession.Arguments(Params(), blockLeaks: false, exclusions: with));
+    }
+
     [Fact]
     public void RoamDoesNothingWhenNoTunnelIsRunning()
     {

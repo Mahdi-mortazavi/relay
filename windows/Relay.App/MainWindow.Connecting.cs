@@ -55,6 +55,9 @@ public sealed partial class MainWindow
     /// </summary>
     private string? _pairedCode;
 
+    /// <summary>The same for a phone that is being connected to, and has not answered yet.</summary>
+    private string? _diallingCode;
+
     /// <summary>
     /// Re-points a live tunnel when the phone we paired with starts announcing
     /// itself from somewhere else.
@@ -67,10 +70,19 @@ public sealed partial class MainWindow
     /// </summary>
     private void FollowIfMoved()
     {
-        if (_pairedCode is null || _controller.StateName != "Connected") return;
+        // A QR and the long code name no code of two digits. The phone that announces exactly the place
+        // this session was given is the one it is with.
+        if (_pairedCode is null && _diallingCode is null && _controller.StateName is ("Connected" or "Preparing") &&
+            _controller.Payload is { } at && at.Transport != QrPayload.TransportAdb &&
+            _discovery.Devices.FirstOrDefault(d => d.Host == at.Host && d.PortNumber == at.Port) is { } it)
+        {
+            if (_controller.StateName == "Connected") _pairedCode = it.Code; else _diallingCode = it.Code;
+        }
+        var code = _controller.StateName switch { "Connected" => _pairedCode, "Preparing" => _diallingCode, _ => null };
+        if (code is null) return;
 
         var moved = _discovery.Devices.FirstOrDefault(d =>
-            d.Code == _pairedCode && d.Mode == QrPayload.ModeWireguard);
+            d.Code == code && d.Mode == QrPayload.ModeWireguard);
         if (moved is null) return;
 
         // RoamAsync is a no-op when the address has not actually changed, which
@@ -132,7 +144,9 @@ public sealed partial class MainWindow
                     await ConnectByCableAsync(device, "ERR_PHONE_SEEN_NOT_REACHED");
                 return;
             }
-            await _controller.ConnectAsync(payload);
+            _diallingCode = device.Code;
+            try { await _controller.ConnectAsync(payload); }
+            finally { _diallingCode = null; }
 
             // After, not before: connecting passes through states that are not
             // Connected, and OnStateChanged clears the code on every one of

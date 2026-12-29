@@ -133,6 +133,9 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// <summary>Exclusion: comma-separated CIDR prefixes permitted outside the tunnel.</summary>
     public const string ExcludeCidrsArgument = "-exclude-cidrs";
 
+    /// <summary>Refuse UDP inside the tunnel, except lookups.</summary>
+    public const string BlockUdpArgument = "-block-udp";
+
     /// <summary>With <see cref="HoldOnLossArgument"/>, persist WFP lockdown across crashes.</summary>
     public const string PersistKillSwitchArgument = "-persist-killswitch";
 
@@ -237,6 +240,12 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(45);
 
     private IProcessHandle? _tunnel;
+
+    /// <summary>The tunnel while it waits for the phone's first answer. It can be led to another address already.</summary>
+    private volatile IProcessHandle? _waiting;
+
+    /// <summary>Windows has let the tunnel start, and what is still missing is the phone. Raised on a worker thread.</summary>
+    public event Action? WaitingForPhone;
     private bool _persistKillSwitchActive;
     private bool _lockdownUnchecked;
 
@@ -322,7 +331,18 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             return Result.Fail("ERR_WG_START_FAILED");
         }
 
-        var failure = WaitForReady(tunnel, out var unprotected, cancel);
+        string? failure;
+        bool unprotected;
+        _waiting = tunnel;
+        try
+        {
+            WaitingForPhone?.Invoke();
+            failure = WaitForReady(tunnel, out unprotected, cancel);
+        }
+        finally
+        {
+            _waiting = null;
+        }
         if (failure is not null)
         {
             Stop(tunnel, persistKillSwitch);
@@ -449,7 +469,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// </summary>
     public bool Roam(string host, int port)
     {
-        var tunnel = _tunnel;
+        var tunnel = _tunnel ?? _waiting;
         if (tunnel is null || tunnel.HasExited) return false;
 
         try
@@ -629,6 +649,7 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
             if (holdOnLoss && clean.PersistKillSwitch) arguments.Add(PersistKillSwitchArgument);
             if (!clean.BlockLan) arguments.Add(AllowLanArgument);
             if (clean.AllowDiscovery) arguments.Add(AllowDiscoveryArgument);
+            if (blockLeaks && clean.BlockUdp) arguments.Add(BlockUdpArgument);
             if (clean.ExcludeCidrs.Count > 0)
             {
                 arguments.Add(ExcludeCidrsArgument);

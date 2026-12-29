@@ -46,6 +46,10 @@ public sealed record LeakExclusions
     [JsonPropertyName("persistKillSwitch")]
     public bool PersistKillSwitch { get; init; }
 
+    /// <summary>Refuse UDP inside the tunnel except lookups: a VPN on the phone may not carry it, and then it leaves by the phone's own address.</summary>
+    [JsonPropertyName("blockUdp")]
+    public bool BlockUdp { get; init; }
+
     /// <summary>IPv4/IPv6 CIDR prefixes permitted outside the tunnel (wider than /8 rejected; DNS remains blocked).</summary>
     [JsonPropertyName("excludeCidrs")]
     public IReadOnlyList<string> ExcludeCidrs { get; init; } = Array.Empty<string>();
@@ -59,7 +63,7 @@ public sealed record LeakExclusions
     /// <summary>
     /// Loads exclusions from <paramref name="path"/> (or <see cref="DefaultFilePath"/>),
     /// or the defaults when there is none. A file that cannot be read may have said
-    /// to block the local network, so then it is blocked.
+    /// to block the local network and UDP, so then they are blocked.
     /// </summary>
     public static LeakExclusions LoadOrDefault(string? path = null, Action<string>? log = null)
     {
@@ -79,7 +83,7 @@ public sealed record LeakExclusions
         catch (Exception ex)
         {
             log?.Invoke($"Could not load leak exclusions from {target} ({ex.Message}); blocking the local network too");
-            return Default with { BlockLan = true };
+            return Default with { BlockLan = true, BlockUdp = true };
         }
     }
 

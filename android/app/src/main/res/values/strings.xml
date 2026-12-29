@@ -236,6 +236,8 @@
     <string name="phone_helper_running">The helper is running.</string>
     <string name="phone_keep_toggle">Keep the helper until the phone restarts</string>
     <string name="phone_keep_hint">Android ends the helper when a cable is pulled out or the USB mode changes. With this on, Relay starts it again by itself, without Wi‑Fi. For that, the phone’s debugging port (5555) stays open on its networks until it restarts. Only devices you have allowed get in. If Android asks about one you do not know, refuse.</string>
+    <string name="phone_keep_ready">Ready. The helper can start again by itself.</string>
+    <string name="phone_keep_not_ready">Not ready yet; a restart of the phone ends it. Connect your PC by cable once, or turn on wireless debugging and switch this off and on.</string>
     <string name="phone_start_open_settings">Open Android settings</string>
     <string name="phone_start_forget">Forget the wireless debugging key</string>
     <string name="phone_start_notifications">Allow Relay’s notifications first. You type Android’s code in one.</string>

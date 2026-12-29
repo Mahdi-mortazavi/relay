@@ -262,9 +262,14 @@ public sealed partial class MainWindow
             () => LeakExclusions.LoadOrDefault().BlockLan,
             on => SaveExclusions(now => now with { BlockLan = on }),
             standard: false, needs: NeedsLeakBlock);
+        AddRule();
+        AddSwitch("AdvancedBlockUdp", "AdvancedBlockUdpTerm", "AdvancedBlockUdpHint",
+            () => LeakExclusions.LoadOrDefault().BlockUdp,
+            on => SaveExclusions(now => now with { BlockUdp = on }),
+            standard: false, needs: NeedsLeakBlock);
         AddResetPage(() =>
             LeakProtection.Set(true) & KillSwitch.Set(false) &
-            SaveExclusions(now => now with { PersistKillSwitch = false, BlockLan = false }));
+            SaveExclusions(now => now with { PersistKillSwitch = false, BlockLan = false, BlockUdp = false }));
     }
 
     private void BuildExpert()

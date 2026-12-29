@@ -191,6 +191,7 @@ Relay's error screens say what it already tried and what to do next — <a href=
 ## Known limits
 
 - Several PCs can pair by code and be connected at once. Two PCs that scan the *same QR* take the tunnel from each other.
+- Some VPN apps carry only web traffic and let UDP out by the phone's own connection, so WebRTC can show your real address. **Check the connection** on the PC finds that, and **Block what a VPN may let out** in its Privacy settings stops it. Calls and some games need UDP.
 - IPv6 sites open through the tunnel only when the phone's own connection has IPv6.
 - While connected, Windows can reach the tunnel, private networks (`10.x`, `172.16–31.x`, `192.168.x`) and the addresses you exclude, and nothing else. Another VPN on the PC, such as Tailscale, needs its range excluded or **Block traffic around the tunnel** off.
 - The Windows installer is unsigned for now; signing is next on the [roadmap](ROADMAP.md).

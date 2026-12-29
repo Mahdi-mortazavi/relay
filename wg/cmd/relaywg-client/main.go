@@ -132,6 +132,8 @@ type runConfig struct {
 	keepFor string
 	// peerNearby is that only a phone on a local network will do.
 	peerNearby bool
+	// blockUDP keeps every program's UDP out of the tunnel, except its lookups.
+	blockUDP bool
 }
 
 func main() {
@@ -209,6 +211,8 @@ func parseOptions(args []string) (runConfig, error) {
 		"exclusion: permit Relay UI UDP port 47654 discovery and roaming beacons on physical adapters")
 	discoveryApp := flags.String("discovery-app", "",
 		"optional path to Relay.App.exe used with -allow-discovery")
+	blockUDP := flags.Bool("block-udp", false,
+		"refuse UDP inside the tunnel except lookups, for a VPN on the phone that does not carry it")
 	excludeCIDRs := flags.String("exclude-cidrs", "",
 		"exclusion: comma-separated CIDR prefixes allowed to bypass the tunnel (non-DNS only)")
 	keepFor := flags.String("keep-permission", "",
@@ -250,6 +254,7 @@ func parseOptions(args []string) (runConfig, error) {
 		excludePrefixes:   parsedCIDRs,
 		clearKillSwitch:   *clearKillSwitch,
 		keepFor:           *keepFor,
+		blockUDP:          *blockUDP,
 	}, nil
 }
 
@@ -398,6 +403,7 @@ func runOn(cfg runConfig, channel io.ReadWriter) (failure error) {
 			discoveryApp:    cfg.discoveryApp,
 			excludePrefixes: cfg.excludePrefixes,
 			persistent:      persistent,
+			blockUDP:        cfg.blockUDP,
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "leak protection unavailable: %v\n", err)
@@ -477,7 +483,26 @@ func runOn(cfg runConfig, channel io.ReadWriter) (failure error) {
 		go readCommands(reader, commands)
 	}
 
-	answered, hungUp := waitForHandshake(dev, handshakeTimeout, commands)
+	peerKey := peerPublicKey(config)
+	follow := func(line string) bool {
+		endpoint, ok := strings.CutPrefix(line, endpointPrefix)
+		if !ok {
+			return false
+		}
+		endpoint = strings.TrimSpace(endpoint)
+		if cfg.peerNearby && !nearby(endpoint) {
+			fmt.Fprintf(os.Stderr, "not following the peer to %q: not a local network\n", endpoint)
+			return false
+		}
+		if err := roam(dev, peerKey, endpoint); err != nil {
+			fmt.Fprintf(os.Stderr, "could not follow the peer to %q: %v\n", endpoint, err)
+			return false
+		}
+		fmt.Fprintf(os.Stderr, "the peer moved to %s\n", endpoint)
+		return true
+	}
+
+	answered, hungUp := waitForHandshake(dev, handshakeTimeout, commands, follow)
 	if hungUp {
 		return errHungUp
 	}
@@ -504,8 +529,6 @@ func runOn(cfg runConfig, channel io.ReadWriter) (failure error) {
 		disarmOnExit = false
 	}
 
-	peerKey := peerPublicKey(config)
-
 	phone := openPhoneLine(prefix.Addr(), func() {
 		if err := forgetNames(luid); err != nil {
 			fmt.Fprintf(os.Stderr, "browsers were not told that the network changed: %v\n", err)
@@ -527,21 +550,9 @@ func runOn(cfg runConfig, channel io.ReadWriter) (failure error) {
 	}
 
 	intentionalStop := waitForShutdown(commands, gone, func(line string) {
-		endpoint, ok := strings.CutPrefix(line, endpointPrefix)
-		if !ok {
-			return
+		if follow(line) {
+			phone.Speak()
 		}
-		endpoint = strings.TrimSpace(endpoint)
-		if cfg.peerNearby && !nearby(endpoint) {
-			fmt.Fprintf(os.Stderr, "not following the peer to %q: not a local network\n", endpoint)
-			return
-		}
-		if err := roam(dev, peerKey, endpoint); err != nil {
-			fmt.Fprintf(os.Stderr, "could not follow the peer to %q: %v\n", endpoint, err)
-			return
-		}
-		phone.Speak()
-		fmt.Fprintf(os.Stderr, "the peer moved to %s\n", endpoint)
 	})
 
 	if intentionalStop {
@@ -599,9 +610,11 @@ func peerEndpointAddr(config string) netip.Addr {
 }
 
 // waitForHandshake reports whether the peer answered within [within], and stops
-// waiting when the app hangs up. The app says nothing else before READY.
-func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan string) (answered, hungUp bool) {
+// waiting when the app hangs up. A phone that goes over to its helper meanwhile listens at
+// another port from then on, and gets the time once more there.
+func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan string, follow func(line string) bool) (answered, hungUp bool) {
 	deadline := time.Now().Add(within)
+	moved := false
 	for {
 		if lastHandshakeUnix(dev) > 0 {
 			return true, false
@@ -613,6 +626,10 @@ func waitForHandshake(dev *device.Device, within time.Duration, commands <-chan 
 		case line, open := <-commands:
 			if !open || line == disconnectCommand {
 				return false, true
+			}
+			if follow(line) && !moved {
+				moved = true // Once, or a phone that goes to and fro would hold this for good.
+				deadline = time.Now().Add(within)
 			}
 		case <-time.After(handshakePoll):
 		}

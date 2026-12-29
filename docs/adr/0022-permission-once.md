@@ -28,7 +28,9 @@ may start it is a list that Windows itself enforces, and it needs nothing that i
   SID, and only a person's: never a group.
 - **What it is asked comes over the app's pipe,** as its configuration always has, and never from its
   own command line. The service checks that the process at the other end of the pipe belongs to that
-  account, and lets nobody act in its name.
+  account, and lets nobody act in its name. That process is also the one program whose UDP to the
+  discovery port stays open, so that the app can follow the phone. (2.15.0 looked for it beside the
+  copy and found nothing. With the local network blocked too, that left the app deaf while connected.)
 - **It takes only what a tunnel to a phone needs.** The peer has to be on a private, link-local or
   loopback address, both at the start and when the phone moves. The adapter's name is fixed. This
   keeps a mistaken or altered configuration near. It does not stop a program that forwards: one that

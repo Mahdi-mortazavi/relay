@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -151,5 +152,8 @@ class OwnHelperTest {
         assertEquals("$call ${HelperProvider.AWAIT}", commands["await"])
         assertTrue(commands.getValue("start").endsWith(" ${HelperMain::class.java.name} start"))
         assertEquals("answer", HelperProvider.ANSWER)
+        assertEquals("tcpip:${OwnHelper.KEPT_PORT}", commands["keep"])
+        val kept = contract.getValue("answers").jsonArray.map { it.jsonObject }.first { "keep" in it }
+        assertTrue("${HelperProvider.KEEP}=${HelperProvider.YES}" in kept.getValue("line").jsonPrimitive.content)
     }
 }

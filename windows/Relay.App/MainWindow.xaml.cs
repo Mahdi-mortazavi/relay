@@ -70,7 +70,11 @@ public sealed partial class MainWindow : Window
         _discovery.DevicesChanged += _ => DispatcherQueue.TryEnqueue(OnDevicesChanged);
         _helpTimer = DispatcherQueue.CreateTimer();
         _helpTimer.Interval = TimeSpan.FromSeconds(5);
-        _helpTimer.Tick += (_, _) => HelpBlockedPhone();
+        _helpTimer.Tick += (_, _) =>
+        {
+            HelpBlockedPhone();
+            EndBlockedSession();
+        };
         _helpTimer.Start();
         // Later, and not now: the choice is made in a box of the page this builds again.
         Strings.Changed += () => DispatcherQueue.TryEnqueue(OnLanguageChanged);
@@ -251,7 +255,7 @@ public sealed partial class MainWindow : Window
 
         if (state == "Connected" && _controller.Payload is { } payload) ShowConnection(payload, reconnecting);
         if (_controller.TryingCable) _busy = ("BusyCable", "BusyCableAgain");
-        else if (state == "Preparing") _busy = ("BusyConnecting", "BusyDetail");
+        else if (state == "Preparing") _busy = ("BusyConnecting", _controller.WindowsMayAsk ? "BusyDetail" : "BusyPhone");
         BusyText.Text = Strings.Get(_busy.Title);
         // The name the phone is shown, so the two screens can be checked
         // against each other (P-15). PairingClient sends this same name.
@@ -389,7 +393,10 @@ public sealed partial class MainWindow : Window
             // next phone to draw the same two digits look like ours.
             _pairedCode = null;
         }
+        if (_controller.StateName is not ("Preparing" or "Advertising")) _diallingCode = null;
         UpdateProbing();
+        // A phone that moved before the tunnel could be told is followed as soon as it can be.
+        FollowIfMoved();
         Render();
     }
 

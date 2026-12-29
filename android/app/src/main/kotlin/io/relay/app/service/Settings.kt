@@ -37,6 +37,15 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_TRUSTED, null)
         set(value) = prefs.edit().putString(KEY_TRUSTED, value).apply()
 
+    /** Addresses of the last PCs that paired, newest first, for the beacon to tell them directly. */
+    val recentPcs: List<String>
+        get() = prefs.getString(KEY_RECENT_PCS, null)?.split(' ').orEmpty().filter { it.isNotEmpty() }
+
+    fun rememberPc(address: String) {
+        val pcs = (listOf(address) + recentPcs).distinct().take(MAX_RECENT_PCS)
+        if (pcs != recentPcs) prefs.edit().putString(KEY_RECENT_PCS, pcs.joinToString(" ")).apply()
+    }
+
     /** Custom upstream DNS server IP for tunnel DNS forwarding (default "1.1.1.1"). */
     var customDns: String
         get() = latinDigits(prefs.getString(KEY_CUSTOM_DNS, DNS).orEmpty()).trim().ifEmpty { DNS }
@@ -112,6 +121,8 @@ class Settings(context: Context) {
         private const val KEY_OWN_HELPER = "own_helper"
         private const val KEY_LAST_START = "last_start"
         private const val KEY_TRUSTED = "trusted_devices"
+        private const val KEY_RECENT_PCS = "recent_pcs"
+        private const val MAX_RECENT_PCS = 4
         private const val KEY_AUTOMATIC_ROUTE = "automatic_route"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LANGUAGE = "language"

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
 import io.relay.app.core.ConnectionState
+import io.relay.app.core.CutOffPcs
 import io.relay.app.core.HandshakeWatch
 import io.relay.app.core.PcPath
 import io.relay.app.core.WarningCode
@@ -36,6 +37,8 @@ class PeerWatch(
     private val path: () -> PcPath,
     private val wifiDirect: () -> WifiDirectLink?,
     private val cable: () -> Boolean,
+    /** Whether this phone knows that its VPN drops what a PC on the network sends. */
+    private val cutOff: () -> Boolean = { false },
 ) {
 
     private var watcher: Job? = null
@@ -105,6 +108,8 @@ class PeerWatch(
             var raised: WarningCode? = null
             var heardBeforeMove = emptyMap<String, Long>()
             var heardBytes = 0L
+            val cutOffPcs = CutOffPcs()
+            var saidCut = 0
             var heardAt = SystemClock.elapsedRealtime()
             while (isActive) {
                 delay(PEER_POLL_MS)
@@ -162,8 +167,13 @@ class PeerWatch(
                     heardAt = SystemClock.elapsedRealtime()
                 }
                 silentMs = SystemClock.elapsedRealtime() - heardAt
+                // Otherwise the person looks at "Connected" for the three minutes a handshake counts.
+                val reachable = alive.filterNot { cable() && it.endpoint.startsWith("127.") }.associate { it.publicKey to it.rxBytes }
+                val cut = cutOffPcs.look(reachable, SystemClock.elapsedRealtime(), cutOff)
+                if (cut.size > saidCut) LocalLog.warn(LocalLog.Area.TUNNEL, "The VPN on this phone keeps the connected PC out")
+                saidCut = cut.size
                 val activePeers = if (peers.isNotEmpty()) {
-                    alive.size
+                    alive.size - cut.size
                 } else {
                     if (handshake > 0 && age in 0..PEER_ALIVE_SECONDS) 1 else 0
                 }

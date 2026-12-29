@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -14,7 +15,8 @@ public sealed partial class AdbCable
 {
     /// <summary>What the phone said: <c>running</c>, <c>denied</c> or <c>no</c>, and where it runs.</summary>
     /// <param name="Host">The phone's address on the network, only with <c>running</c>.</param>
-    public sealed record HelperAnswer(string Answer, string? Host = null, int Port = 0);
+    /// <param name="Keep">The person wants it to survive the cable coming out (ADR-0020).</param>
+    public sealed record HelperAnswer(string Answer, string? Host = null, int Port = 0, bool Keep = false);
 
     private const string Provider = "content call --uri content://io.relay.app.helper --method ";
 
@@ -53,15 +55,79 @@ public sealed partial class AdbCable
 
             var asked = ParseAnswer(Shell(serial, AskCommand(pcName, host), PersonPatience));
             if (asked.Answer != "start") return asked;
-            Shell(serial, StartCommand(path), PersonPatience);
-            var started = ParseAnswer(Shell(serial, Provider + "await", PersonPatience));
-            return started.Answer == "running" ? started : new("no");
+            var restarted = asked.Keep && KeepListening(serial);
+            var started = StartAndAwait(serial, path);
+            // The debugging that was asked to restart can take the first one with it.
+            if (restarted && started.Answer != "running") started = StartAndAwait(serial, path);
+            return started.Answer == "running" ? started with { Keep = asked.Keep } : new("no");
         }
         catch (Exception e) when (IsAdbFault(e))
         {
             return new("no");
         }
     }
+
+    private HelperAnswer StartAndAwait(string serial, string path)
+    {
+        Shell(serial, StartCommand(path), PersonPatience);
+        return ParseAnswer(Shell(serial, Provider + "await", PersonPatience));
+    }
+
+    /// <summary>
+    /// Has the phone's debugging go on listening after the cable is out, so that Relay there
+    /// can start its helper again (ADR-0020). It restarts for that, which ends what it had
+    /// started and this PC's forwards. A phone that will not still gets its helper.
+    /// </summary>
+    /// <returns>True when it was asked to restart.</returns>
+    private bool KeepListening(string serial)
+    {
+        if (Shell(serial, KeptPortCommand).Trim() == KeptPort) return false;
+        var mine = Ask("host:list-forward", ReadBlock, start: false).Split('\n')
+            .Select(f => f.Trim().Split(' '))
+            .Where(f => f.Length == 3 && f[0] == serial && f[1].StartsWith("tcp:", StringComparison.Ordinal)
+                && (f[2] == $"tcp:{PhonePairingPort}" || f[2] == $"tcp:{PhoneTunnelPort}"))
+            .Select(f => (Local: int.Parse(f[1]["tcp:".Length..], CultureInfo.InvariantCulture),
+                Phone: int.Parse(f[2]["tcp:".Length..], CultureInfo.InvariantCulture)))
+            .ToList();
+        try
+        {
+            using var client = Dial(start: false);
+            var stream = client.GetStream();
+            stream.ReadTimeout = stream.WriteTimeout = (int)Patience.TotalMilliseconds;
+            Send(stream, $"host:transport:{serial}");
+            Send(stream, KeepRequest);
+            var said = new byte[256];
+            while (stream.Read(said) > 0) { } // It hangs up when it is done.
+        }
+        catch (Exception e) when (IsAdbFault(e))
+        {
+            // Gone on the way, or refused. The helper is started either way.
+        }
+        for (var i = 0; i < BackLooks; i++)
+        {
+            // Longer before the first: the one on its way out can answer once more.
+            Thread.Sleep(i == 0 ? _look * 2 : _look);
+            try
+            {
+                Shell(serial, "true");
+                foreach (var (local, phone) in mine) Forward(serial, local, phone, start: false);
+                break;
+            }
+            catch (Exception e) when (IsAdbFault(e))
+            {
+                // Not back yet.
+            }
+        }
+        return true;
+    }
+
+    /// <summary>adb's own port, as by convention.</summary>
+    private const string KeptPort = "5555";
+    public const string KeptPortCommand = "getprop service.adb.tcp.port";
+    public const string KeepRequest = $"tcpip:{KeptPort}";
+
+    /// <summary>About twenty seconds.</summary>
+    private const int BackLooks = 28;
 
     /// <summary>The name goes through the phone's shell, so only what cannot mean anything there is left in it.</summary>
     public static string AskCommand(string pcName, string? host)
@@ -92,7 +158,7 @@ public sealed partial class AdbCable
         var match = Answer().Match(said);
         if (!match.Success) return new("no");
         var word = match.Groups[1].Value;
-        if (word != "running") return new(word);
+        if (word != "running") return new(word, Keep: word == "start" && KeepWanted().IsMatch(said));
         var host = match.Groups[2].Value;
         return StrictIp.IsV4(host) && IsPrivate(IPAddress.Parse(host)) && int.TryParse(match.Groups[3].Value, out var port) && port is > 0 and < 65536
             ? new(word, host, port)
@@ -110,6 +176,9 @@ public sealed partial class AdbCable
 
     [GeneratedRegex(@"\banswer=(start|denied|no|running)(?: ([0-9.]+) ([0-9]{1,5}))?[},]")]
     private static partial Regex Answer();
+
+    [GeneratedRegex(@"[{ ]keep=yes[},]")]
+    private static partial Regex KeepWanted();
 
     private string Shell(string serial, string command, TimeSpan? patience = null) =>
         Encoding.UTF8.GetString(ReadAll(serial, command, patience ?? Patience));

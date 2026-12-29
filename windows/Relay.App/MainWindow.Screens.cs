@@ -162,11 +162,11 @@ public sealed partial class MainWindow
                 foreach (var (name, readings) in new (string, ConnectionCheck.Readings)[]
                 {
                     ("good", fine), ("leak", fine with { Leaks = true, LeakProtection = false }), ("names", fine with { Names = false, OwnNameServer = true }),
-                    ("silent", new() { Connected = true, PhoneAnswers = false, Leaks = false }), ("no-internet", new() { Connected = true, PhoneAnswers = true, Leaks = false }),
+                    ("udp", fine with { Exit = new("203.0.113.7", "DE"), UdpExit = "198.51.100.9" }), ("silent", new() { Connected = true, PhoneAnswers = false, Leaks = false }), ("no-internet", new() { Connected = true, PhoneAnswers = true, Leaks = false }),
                     ("blocked", new() { Network = true, PhoneSeen = true, PhoneBlocked = true }), ("no-network", new()),
                 })
                 {
-                    ShowCheck(ConnectionCheck.Judge(readings), readings.Exit);
+                    ShowCheck(ConnectionCheck.Judge(readings), readings.Exit, readings.UdpExit);
                     await PageShot($"settings-check-{name}");
                     if (readings.Exit is not null)
                         Expect(Within<TextBlock>(_checkFound!).Any(t => t.Text == (Strings.IsPersian ? "آلمان" : "Germany")), $"{name}: the country is not in the app's language");
