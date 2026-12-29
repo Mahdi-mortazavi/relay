@@ -175,10 +175,10 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     /// </summary>
     public const string HoldOnLossArgument = "-hold-on-loss";
 
-    /// <summary>Printed by a holding client when the phone stops answering. Must match the client.</summary>
+    /// <summary>Printed when the phone stops answering. Must match the client.</summary>
     public const string PeerLostLine = "PEER-LOST";
 
-    /// <summary>Printed by a holding client when the phone answers again. Must match the client.</summary>
+    /// <summary>Printed when the phone answers again. Must match the client.</summary>
     public const string PeerBackLine = "PEER-BACK";
 
     /// <summary>Printed when the phone says that it has stopped sharing, just before the client ends.</summary>
@@ -215,14 +215,13 @@ public sealed class WgTunnelSession(WgTunnelSession.IProcessHost processHost)
     public TunnelStatsSnapshot? LatestTunnelStats { get; private set; }
 
     /// <summary>
-    /// Raised with true when a holding tunnel's phone went quiet and false when
-    /// it came back. Only ever raised with the kill switch on: without it the
-    /// client exits instead, which <see cref="IsRunning"/> already says. Fires
-    /// on a worker thread.
+    /// Raised with true when the phone went quiet and false when it came back. Without
+    /// the kill switch the client exits when it stays away, which
+    /// <see cref="IsRunning"/> says. Fires on a worker thread.
     /// </summary>
     public event Action<bool>? PeerLostChanged;
 
-    /// <summary>True while a holding tunnel's phone is not answering.</summary>
+    /// <summary>True while the phone is not answering.</summary>
     public bool PeerLost { get; private set; }
 
     /// <summary>True when the last tunnel ended because the phone stopped sharing.</summary>

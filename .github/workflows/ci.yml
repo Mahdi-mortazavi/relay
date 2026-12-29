@@ -28,6 +28,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # A shell script with one in it still parses as far as the first run of that line.
+      - name: No merge conflict was committed
+        working-directory: .
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>) '; then
+            echo "::error::a conflict marker is still in these files"
+            exit 1
+          fi
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:

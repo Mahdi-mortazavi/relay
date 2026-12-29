@@ -34,6 +34,10 @@ const (
 	askEvery = 3 * time.Second
 	asks     = 5
 
+	// A PC sends something at least every speakEvery, so this is two in a row and more.
+	silence    = 45 * time.Second
+	lookedAway = 15 * time.Second
+
 	// A goodbye is said more than once, since nothing answers it.
 	goodbyes     = 3
 	goodbyePause = 30 * time.Millisecond
@@ -44,7 +48,14 @@ type Phone struct {
 	mu    sync.Mutex
 	lines map[string]net.Conn
 	left  map[string]time.Time
+	signs map[string]*sign // of every PC that has spoken and not left
 	seq   int
+}
+
+// sign is the last time anything came from a PC.
+type sign struct {
+	rx         int64
+	at, looked time.Time
 }
 
 // Serve talks to the PC at client, its tunnel address, until the line goes quiet.
@@ -72,6 +83,12 @@ func (p *Phone) Serve(client string, conn net.Conn) {
 			}
 			p.lines[client] = conn
 			delete(p.left, client)
+			if p.signs == nil {
+				p.signs = map[string]*sign{}
+			}
+			if p.signs[client] == nil {
+				p.signs[client] = &sign{}
+			}
 			seq := p.seq
 			p.mu.Unlock()
 			_, _ = conn.Write([]byte(fmt.Sprint(network, seq)))
@@ -81,6 +98,7 @@ func (p *Phone) Serve(client string, conn net.Conn) {
 				p.left = map[string]time.Time{}
 			}
 			p.left[client] = time.Now()
+			delete(p.signs, client)
 			p.mu.Unlock()
 			return
 		}
@@ -123,6 +141,26 @@ func (p *Phone) HasLeft(client string, lastHandshake int64) bool {
 	return left && lastHandshake <= at.Unix()
 }
 
+// IsSilent reports whether a PC that speaks has sent nothing at all for a while: its lid
+// was closed, or it is out of reach, and it could not say goodbye. rx is what WireGuard
+// has let in from it. It is meant to be asked every few seconds, and a gap between two
+// questions, as when the phone slept, is not held against the PC.
+func (p *Phone) IsSilent(client string, rx int64) bool { return p.isSilent(client, rx, time.Now()) }
+
+func (p *Phone) isSilent(client string, rx int64, now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s := p.signs[client]
+	if s == nil {
+		return false
+	}
+	if rx != s.rx || s.at.IsZero() || (now.Sub(s.looked) > lookedAway && s.looked.Sub(s.at) <= silence) {
+		s.rx, s.at = rx, now
+	}
+	s.looked = now
+	return now.Sub(s.at) > silence
+}
+
 func (p *Phone) say(message string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -137,6 +175,7 @@ type PC struct {
 	mu      sync.Mutex
 	conn    net.Conn
 	gone    bool
+	known   bool // the phone has answered, so silence means something
 	stopped chan struct{}
 	once    sync.Once
 	heard   chan struct{}
@@ -155,6 +194,13 @@ func (pc *PC) Stopped() <-chan struct{} { return pc.stopped }
 
 // Speak says hello now, so that the phone knows where this PC is and answers.
 func (pc *PC) Speak() { pc.say(hello) }
+
+// Answers reports whether this phone answers on the line at all. An older Relay does not.
+func (pc *PC) Answers() bool {
+	pc.mu.Lock()
+	defer pc.mu.Unlock()
+	return pc.known
+}
 
 // Leave tells the phone that this PC is going, and returns once it has been sent.
 func (pc *PC) Leave() {
@@ -245,6 +291,9 @@ func (pc *PC) listen(conn net.Conn, onNetwork func()) {
 		if !ok {
 			continue
 		}
+		pc.mu.Lock()
+		pc.known = true
+		pc.mu.Unlock()
 		select {
 		case pc.heard <- struct{}{}:
 		default:

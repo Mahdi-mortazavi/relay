@@ -266,7 +266,7 @@ type PeerStats struct {
 	LastHandshake int64  `json:"lastHandshake"`
 	RxBytes       int64  `json:"rxBytes"`
 	TxBytes       int64  `json:"txBytes"`
-	// Left is set once the PC has said goodbye, and until it is back.
+	// Left is set once the PC has said goodbye or fallen silent, and until it is back.
 	Left bool `json:"left"`
 
 	addresses []string
@@ -289,7 +289,8 @@ func (e *Endpoint) peersStats() []PeerStats {
 	peers := parsePeersIpc(status)
 	for i := range peers {
 		for _, address := range peers[i].addresses {
-			peers[i].Left = peers[i].Left || tun != nil && tun.line.HasLeft(address, peers[i].LastHandshake)
+			peers[i].Left = peers[i].Left || tun != nil &&
+				(tun.line.HasLeft(address, peers[i].LastHandshake) || tun.line.IsSilent(address, peers[i].RxBytes))
 		}
 	}
 	return peers

@@ -9,6 +9,22 @@ Artifacts for every version are on the
 
 ## [Unreleased]
 
+## [2.14.2] — 2026-12-29
+
+Relay notices a lost connection in seconds. Update both the phone and the PC.
+
+### Fixed
+
+- **"Connected" stayed for up to three minutes after the phone was cut off**, for example when its VPN was changed
+  for one that lets no PC in. The PC now says "Reconnecting" about 12 seconds after the phone stops answering, half
+  a minute at most when nothing is being loaded, goes on by itself if the phone comes back within a minute and a half, and
+  otherwise says that the connection was lost.
+- **Android: a PC whose lid was closed counted as connected for three minutes.** Now it is under one.
+- **A laptop that slept for more than three minutes no longer loses its session** if the phone is still sharing.
+- **Android: with "Keep the helper until the phone restarts" on, one dropped connection could stop the helper
+  from starting.** Android's debugging sometimes hangs up right after it lets Relay in. Relay now asks again, and
+  starts the helper without keeping it if the phone still cannot be asked.
+
 ## [2.14.1] — 2026-12-28
 
 Update from 2.14.0 if you have used "Keep the helper until the phone restarts". A 2.14.0 beta counts itself as
