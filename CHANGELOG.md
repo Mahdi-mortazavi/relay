@@ -28,6 +28,12 @@ permission every time.
   ([ADR-0022](docs/adr/0022-permission-once.md)).
 - Icons for the groups of Settings, on both apps.
 
+### Fixed
+
+- **Android 11: turning on "Keep the helper until the phone restarts" could do nothing, without a word.** Relay asked the
+  phone two things right after each other on two connections, and the phone drops one that comes that soon. Both are asked
+  on one now.
+
 ### Security
 
 - The tunnel program no longer lets the other end of its pipe act in its name.

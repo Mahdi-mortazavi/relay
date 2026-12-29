@@ -14,7 +14,9 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -348,36 +350,75 @@ func TestAPhoneThatLetsAnyoneInIsNotUsed(t *testing.T) {
 	}
 }
 
+// hastyPhone is adbd on Android 11: it serves everything asked on a connection, and drops one
+// that comes within a moment of the last one ending.
+func hastyPhone(t *testing.T, key *rsa.PublicKey, say func(command string) string) (port int, asked func() []string) {
+	t.Helper()
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	var lock sync.Mutex
+	var commands []string
+	go func() {
+		var ended time.Time
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			if time.Since(ended) < 300*time.Millisecond {
+				c.Close()
+				continue
+			}
+			_, _ = receive(c)
+			token := []byte("twenty random bytes!")
+			_ = send(c, message{cmdAUTH, authToken, 0, token})
+			if m, err := receive(c); err != nil || rsa.VerifyPKCS1v15(key, crypto.SHA1, token, m.data) != nil {
+				c.Close()
+				continue
+			}
+			_ = send(c, message{cmdCNXN, adbVersion, 4096, []byte("device::")})
+			for {
+				open, err := receive(c)
+				if err != nil {
+					break
+				}
+				if open.command != cmdOPEN {
+					continue // OKAY for what was said.
+				}
+				command := strings.TrimSuffix(string(open.data), "\x00")
+				lock.Lock()
+				commands = append(commands, command)
+				lock.Unlock()
+				_ = send(c, message{command: cmdOKAY, arg0: 7, arg1: open.arg0})
+				_ = send(c, message{cmdWRTE, 7, open.arg0, []byte(say(command))})
+				_ = send(c, message{command: cmdCLSE, arg0: 7, arg1: open.arg0})
+			}
+			c.Close()
+			ended = time.Now()
+		}
+	}()
+	return l.Addr().(*net.TCPAddr).Port, func() []string {
+		lock.Lock()
+		defer lock.Unlock()
+		return slices.Clone(commands)
+	}
+}
+
 func TestThePhoneIsToldOnceToKeepListening(t *testing.T) {
 	der := stored(t)
 	key, _ := parseKey(der)
-	for said, asks := range map[string]bool{"\n": true, "0\n": true, "5555\n": false} {
-		var commands [2]string
-		at := 0
-		l, err := net.Listen("tcp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+	const read, tell = "shell:getprop service.adb.tcp.port", "tcpip:5555"
+	for said, want := range map[string][]string{"\n": {read, tell}, "0\n": {read, tell}, "5555\n": {read}} {
+		port, asked := hastyPhone(t, &key.PublicKey, func(string) string { return said })
+		did, err := keepListening(port, der)
+		if err != nil || did != (len(want) == 2) {
+			t.Fatalf("after %q: asked %v, %v", said, did, err)
 		}
-		served := make(chan struct{})
-		go func() {
-			defer close(served)
-			for ; at < 2; at++ {
-				c, err := l.Accept()
-				if err != nil {
-					return
-				}
-				_ = oldPhone(&key.PublicKey, &commands[at], said)(c)
-				c.Close()
-			}
-		}()
-		asked, err := keepListening(l.Addr().(*net.TCPAddr).Port, der)
-		if err != nil || asked != asks {
-			t.Fatalf("after %q: asked %v, %v", said, asked, err)
-		}
-		l.Close()
-		<-served
-		if commands[0] != "shell:getprop service.adb.tcp.port\x00" || (commands[1] == "tcpip:5555\x00") != asks {
-			t.Errorf("after %q the phone was asked %q", said, commands)
+		if got := asked(); !slices.Equal(got, want) {
+			t.Errorf("after %q the phone was asked %q", said, got)
 		}
 	}
 }
@@ -506,11 +547,14 @@ func dropping(t *testing.T, drops int, next ...func(net.Conn) error) (port int) 
 func TestAConnectionThePhoneDropsIsAskedAgain(t *testing.T) {
 	der := stored(t)
 	key, _ := parseKey(der)
-	var read, asked string
-	port := dropping(t, 1, oldPhone(&key.PublicKey, &read, "\n"), oldPhone(&key.PublicKey, &asked, ""))
+	// The first connection is dropped, and the next is served to its end.
+	port, asked := hastyPhone(t, &key.PublicKey, func(string) string { return "\n" })
+	if first, err := net.Dial("tcp4", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+		first.Close()
+	}
 	said, err := askToKeep(port, der)
-	if err != nil || !said {
-		t.Fatalf("asked %v, %v", said, err)
+	if err != nil || !said || len(asked()) != 2 {
+		t.Fatalf("asked %v, %q, %v", said, asked(), err)
 	}
 }
 
