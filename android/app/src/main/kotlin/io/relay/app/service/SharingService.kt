@@ -817,6 +817,7 @@ class SharingService : Service() {
             bindTo = bindTo,
             cable = { cableOpen },
             trust = ConnectionRepository.trustedDevices,
+            installer = WindowsInstaller::offer,
             // Read at approval time, not captured: a rebind onto a new hotspot
             // address mid-session would otherwise send the laptop to where this
             // phone used to be.

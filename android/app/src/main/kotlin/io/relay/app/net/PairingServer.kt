@@ -1,5 +1,6 @@
 package io.relay.app.net
 
+import io.relay.app.core.InstallerPage
 import io.relay.app.core.TrustProof
 import io.relay.app.core.WgParams
 import io.relay.app.service.LocalLog
@@ -26,6 +27,7 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /**
@@ -71,6 +73,8 @@ class PairingServer(
      * connection can only be an app on this phone, and is closed unanswered.
      */
     private val cable: () -> Boolean = { true },
+    /** Relay for Windows, for a browser that asks (ADR-0024), or null while none is offered. */
+    private val installer: () -> InstallerPage.Offer? = { null },
 ) {
     /** Everything a client needs, matching the `wg` block in qr-payload.schema.json. */
     data class Configuration(val host: String, val port: Int, val wg: WgParams)
@@ -86,6 +90,9 @@ class PairingServer(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var socket: ServerSocket? = null
+
+    /** A browser is anybody on the network, so a few of them must not take what pairing needs. */
+    private val browsers = Semaphore(MAX_BROWSERS)
     private var job: Job? = null
 
     /** Opens once nothing is inside accept() on [socket] any more. */
@@ -203,6 +210,11 @@ class PairingServer(
                 return
             } ?: return
 
+            if (InstallerPage.isBrowser(line)) {
+                installer()?.let { offer -> showInstaller(client, line, reader, offer, address) }
+                return
+            }
+
             when (classify(line)) {
                 Request.IGNORE -> return // not ours; say nothing at all
 
@@ -270,6 +282,17 @@ class PairingServer(
         }
     }
 
+    private fun showInstaller(client: Socket, line: String, reader: java.io.BufferedReader, offer: InstallerPage.Offer, address: String) {
+        if (!browsers.tryAcquire()) return
+        try {
+            LocalLog.info(LocalLog.Area.PAIRING, "A browser asked for Relay for Windows", "pc" to address)
+            InstallerPage.answer(line, reader, client.getOutputStream(), offer)
+            client.shutdownOutput()
+        } finally {
+            browsers.release()
+        }
+    }
+
     /**
      * Sends the challenge for the key in [line] and checks the answer. The key
      * if the PC proved it holds it; null for no key, a malformed one, silence,
@@ -302,6 +325,7 @@ class PairingServer(
         val LOOPBACK: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
 
         private const val BACKLOG = 50
+        private const val MAX_BROWSERS = 6
         private const val STOP_MS = 500L
         private const val INTRODUCTION_MS = 2_000
 

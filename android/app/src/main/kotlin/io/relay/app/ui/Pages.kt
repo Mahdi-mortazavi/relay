@@ -2,6 +2,7 @@ package io.relay.app.ui
 
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
@@ -30,17 +31,19 @@ import androidx.compose.ui.unit.IntOffset
 import io.relay.app.R
 
 /** Every page that can lie over the home screen (docs/design/2.14.md, "Settings"). */
-enum class Page(@StringRes val title: Int, @StringRes val hint: Int? = null) {
+enum class Page(@StringRes val title: Int, @StringRes val hint: Int? = null, @DrawableRes val icon: Int? = null) {
     SETTINGS(R.string.settings),
-    GENERAL(R.string.settings_general, R.string.settings_general_hint),
-    CONNECTION(R.string.settings_connection, R.string.settings_connection_hint),
-    VPN(R.string.settings_vpn, R.string.settings_vpn_hint),
-    PRIVACY(R.string.settings_privacy, R.string.settings_privacy_hint),
-    LIMITS(R.string.settings_limits, R.string.settings_limits_hint),
-    EXPERT(R.string.settings_expert, R.string.settings_expert_hint),
-    HELP(R.string.settings_help, R.string.settings_help_hint),
+    CHECK(R.string.check_title, R.string.check_hint, R.drawable.ic_check_way),
+    GENERAL(R.string.settings_general, R.string.settings_general_hint, R.drawable.ic_general),
+    CONNECTION(R.string.settings_connection, R.string.settings_connection_hint, R.drawable.ic_connection),
+    VPN(R.string.settings_vpn, R.string.settings_vpn_hint, R.drawable.ic_vpn),
+    PRIVACY(R.string.settings_privacy, R.string.settings_privacy_hint, R.drawable.ic_privacy),
+    LIMITS(R.string.settings_limits, R.string.settings_limits_hint, R.drawable.ic_limits),
+    EXPERT(R.string.settings_expert, R.string.settings_expert_hint, R.drawable.ic_expert),
+    HELP(R.string.settings_help, R.string.settings_help_hint, R.drawable.ic_help),
     DETAILS(R.string.monitor_toggle_show),
     SETUP(R.string.setup_title),
+    WINDOWS(R.string.windows_title),
 }
 
 /** The pages that are open, the home screen under all of them. */

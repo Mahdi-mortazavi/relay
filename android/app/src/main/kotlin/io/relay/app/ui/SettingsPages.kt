@@ -71,8 +71,10 @@ internal fun SettingsPage(
     PageFrame(stringResource(page.title), state, SpanState.of(state, telemetry), pages::back) {
         when (page) {
             Page.SETTINGS -> PageList(pages)
+            Page.CHECK -> CheckPage(pages, model, state)
+            Page.WINDOWS -> WindowsPage(state)
             Page.GENERAL -> General(pages, model, actions)
-            Page.CONNECTION -> Connection(model, state, actions)
+            Page.CONNECTION -> Connection(pages, model, state, actions)
             Page.VPN -> VpnHelp(model, state, actions)
             Page.PRIVACY -> Privacy(model)
             Page.LIMITS -> Limits(model)
@@ -92,7 +94,7 @@ private fun PageList(pages: Pages) =
             group.forEachIndexed { i, page ->
                 if (i > 0) Line()
                 LinkOption(
-                    stringResource(page.title), stringResource(page.hint!!), Modifier.opens(pages, page),
+                    stringResource(page.title), stringResource(page.hint!!), Modifier.opens(pages, page), icon = page.icon,
                 ) { pages.open(page) }
             }
         }
@@ -159,8 +161,12 @@ internal fun CableOption(model: MainViewModel) {
 }
 
 @Composable
-private fun Connection(model: MainViewModel, state: ConnectionState, actions: PageActions) {
+private fun Connection(pages: Pages, model: MainViewModel, state: ConnectionState, actions: PageActions) {
     Panel {
+        LinkOption(
+            stringResource(R.string.windows_title), stringResource(R.string.windows_hint), Modifier.opens(pages, Page.WINDOWS),
+        ) { pages.open(Page.WINDOWS) }
+        Line()
         CableOption(model)
         Line()
         // These two start sharing, which is not something to do on top of a session.

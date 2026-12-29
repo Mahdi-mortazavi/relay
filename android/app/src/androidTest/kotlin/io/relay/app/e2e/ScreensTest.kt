@@ -45,6 +45,7 @@ import io.relay.app.service.ConnectionRepository
 import io.relay.app.service.ConnectionRepository.LiveTelemetry
 import io.relay.app.service.LocalLog
 import io.relay.app.service.Settings
+import io.relay.app.service.WindowsInstaller
 import io.relay.app.ui.HomeCard
 import io.relay.app.ui.MainViewModel
 import io.relay.app.ui.Page
@@ -259,7 +260,33 @@ class ScreensTest(private val look: Look) {
         back()
         back()
 
+        // Asked for by its first line, and it follows what the phone does.
+        page(Page.CHECK)
+        connected()
+        shoot("settings-check-connected", Page.CHECK)
+        ConnectionRepository.annotateReconnecting(true)
+        shoot("settings-check-reconnecting", Page.CHECK)
+        waiting(LiveTelemetry(path = PcPath.NONE))
+        shoot("settings-check-blocked", Page.CHECK)
+        idle()
+        back()
+
         page(Page.CONNECTION)
+        press(R.string.windows_title)
+        shoot("settings-windows", Page.WINDOWS)
+        // The installer an earlier run kept is offered again, once a PC could come for it.
+        val kept = java.io.File(activity.noBackupFilesDir, "windows").apply { mkdirs() }
+        java.io.File(kept, "Relay-Setup-x64.exe").writeText("not really one")
+        java.io.File(kept, "about").writeText("2.15.0\n" + sha256("not really one"))
+        WindowsInstaller.recall(activity)
+        compose.waitUntil(5_000) { WindowsInstaller.offer() != null }
+        shoot("settings-windows-kept", Page.WINDOWS)
+        waiting(LiveTelemetry())
+        shoot("settings-windows-sharing", Page.WINDOWS)
+        idle()
+        press(R.string.windows_delete)
+        if (WindowsInstaller.offer() != null) problems += "settings-windows: a deleted installer is still offered"
+        back()
         connected()
         shoot("settings-connection-sharing", Page.CONNECTION)
         press(R.string.setting_reset_page)
@@ -406,6 +433,8 @@ class ScreensTest(private val look: Look) {
     }
 
     private fun text(id: Int) = activity.getString(id)
+
+    private fun sha256(text: String) = io.relay.app.core.UpdateDownload.sha256(text.byteInputStream())
 
     /** What stands under a speed. */
     private fun perSecond(unit: Int) = activity.getString(R.string.traffic_rate, activity.getString(unit, "")).trim()

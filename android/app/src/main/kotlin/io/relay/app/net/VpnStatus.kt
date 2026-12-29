@@ -108,6 +108,12 @@ object VpnStatus {
         }
     }
 
+    /** Whether Android has reached the internet over the network Relay's own traffic takes. A hint, as below. */
+    fun internetReached(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        return cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    }
+
     /**
      * The network Relay's own traffic takes, for a report, and whether Android has
      * reached the internet over it. Said and never warned about: Android decides by

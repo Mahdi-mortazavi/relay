@@ -143,6 +143,24 @@ object UpdateFetcher {
         }
     }
 
+    /** What came with a file: which release it is of, and that release's checksums. */
+    class Fetched(val version: String, val checksums: String)
+
+    /**
+     * Downloads the latest release's asset of [target]'s name into it. Null when that did not
+     * work. The caller still has to hold it against [Fetched.checksums].
+     */
+    fun fetchAsset(target: File, onProgress: (percent: Int) -> Unit): Fetched? = runCatching {
+        val release = JSONObject(get(LATEST))
+        if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
+        val assets = release.getJSONArray("assets")
+        val urls = (0 until assets.length()).map(assets::getJSONObject)
+            .associate { it.getString("name") to it.getString("browser_download_url") }
+        val checksums = get(urls.getValue("SHA256SUMS.txt"))
+        if (!download(urls.getValue(target.name), target, onProgress)) return null
+        Fetched(release.getString("tag_name").removePrefix("v"), checksums)
+    }.getOrNull()
+
     /**
      * Hands the APK to the package installer through a content:// URI. A file://
      * URI would throw FileUriExposedException on anything since Android 7, and
@@ -170,7 +188,7 @@ object UpdateFetcher {
         }
 
     /** Streams to disk rather than into memory: these APKs are tens of megabytes. */
-    private fun download(url: String, target: File): Boolean {
+    private fun download(url: String, target: File, onProgress: (percent: Int) -> Unit = {}): Boolean {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.setRequestProperty("User-Agent", "Relay-UpdateFetcher")
         connection.instanceFollowRedirects = true
@@ -178,8 +196,21 @@ object UpdateFetcher {
         connection.readTimeout = 60_000
         try {
             if (connection.responseCode !in 200..299) return false
+            val size = connection.contentLengthLong
             connection.inputStream.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var done = 0L
+                    var said = -1
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val percent = if (size > 0) (done * 100 / size).toInt() else -1
+                        if (percent > said) onProgress(percent.also { said = it })
+                    }
+                }
             }
             return target.length() > 0
         } finally {

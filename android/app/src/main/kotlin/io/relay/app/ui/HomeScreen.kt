@@ -128,7 +128,11 @@ internal fun HomeScreen(
                                 telemetry = telemetry,
                                 vpnHelp = vpnHelp,
                                 blockSaid = blockSaid,
-                            )
+                            ) {
+                                QuietAction(
+                                    stringResource(R.string.windows_from_home), Outdent.opens(pages, Page.WINDOWS),
+                                ) { pages.open(Page.WINDOWS) }
+                            }
                             is ConnectionState.Connected -> Connected(
                                 state,
                                 overUsb = cable == UsbLink.Cable.Carrying || telemetry.pcOnCable,
