@@ -24,3 +24,4 @@ Short, immutable records of significant decisions. New decision → new numbered
 | [0018](0018-own-helper-started-on-the-phone.md) | Relay's own helper, started on the phone itself through wireless debugging | Accepted |
 | [0019](0019-a-line-inside-the-tunnel.md) | The phone and the PC talk inside the tunnel | Accepted |
 | [0020](0020-keeping-the-helper.md) | Keeping the helper until the phone restarts | Accepted |
+| [0021](0021-the-cable-comes-out.md) | When the cable that started the helper comes out | Proposed |
