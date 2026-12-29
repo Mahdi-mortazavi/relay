@@ -431,7 +431,10 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         Controller.DismissError();
         await Connect();
 
-        // Its battery runs out, and it says nothing.
+        // Its battery runs out, and it says nothing. Not in the first seconds: a phone that
+        // has never answered on the line cannot be told from an older Relay (ADR-0019).
+        await Carries("198.51.100.7", 80, 1 << 16);
+        await Task.Delay(TimeSpan.FromSeconds(8));
         await Tell("mute");
         await Eventually("the app says that it is reconnecting", 40,
             () => Task.FromResult((bool)Controller.Reconnecting));
@@ -497,6 +500,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
     {
         SetSwitch("KillSwitch", true);
         await Connect();
+        await Task.Delay(TimeSpan.FromSeconds(8)); // Until the phone has answered on the line.
         await Tell("mute");
         await Eventually("the app says that it is reconnecting", 40,
             () => Task.FromResult((bool)Controller.Reconnecting));

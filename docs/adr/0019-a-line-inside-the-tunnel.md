@@ -56,7 +56,8 @@ Whatever WireGuard lets in from the other end now counts as a sign of life, and 
 | PC | 90 s | the phone is gone. With the kill switch on it goes on waiting |
 | phone | 45 s without anything from a PC that speaks | it no longer counts as connected, until it is back |
 
-- **Only for an end that has answered on the line.** With an older Relay it is three minutes as before.
+- **Only for an end that has answered on the line.** With an older Relay it is three minutes as before,
+  and so it is with a phone that is cut off in the first seconds, before its first answer.
 - **A minute and a half, not twelve seconds**, before a session ends: a phone that is not sure its new VPN is
   in the way waits 35 s before it calls its helper, and ending sooner would cost the person a new pairing.
   Read from the constants, not measured on a phone.
