@@ -24,3 +24,6 @@ Short, immutable records of significant decisions. New decision → new numbered
 | [0018](0018-own-helper-started-on-the-phone.md) | Relay's own helper, started on the phone itself through wireless debugging | Accepted |
 | [0019](0019-a-line-inside-the-tunnel.md) | The phone and the PC talk inside the tunnel | Accepted |
 | [0020](0020-keeping-the-helper.md) | Keeping the helper until the phone restarts | Accepted |
+| [0022](0022-permission-once.md) | Administrator permission once, for who asks for it | Accepted |
+| [0023](0023-check-the-connection.md) | "Check the connection", and asking the internet when the person says so | Accepted |
+| [0024](0024-windows-installer-from-the-phone.md) | Relay for Windows, from the phone | Accepted |

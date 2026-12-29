@@ -71,12 +71,13 @@ public sealed partial class MainWindow
         found.Add(Below(finding, 0, 12));
         if (result.Fix != Fix.None)
         {
-            (string label, Action act) = result.Fix switch
+            static (string Label, Action Act) To(string label, Action act) => (label, act);
+            var (label, act) = result.Fix switch
             {
-                Fix.VpnHelp => ("ErrVpnHelpKnown", () => OpenPage(Page.Vpn)),
-                Fix.LeakProtection => ("CheckFixLeak", () => Repair(() => LeakProtection.Set(true))),
-                Fix.NameServer => ("CheckFixNames", () => Repair(() => SavePreferences(now => now with { CustomDnsOverride = null }))),
-                _ => ("CheckFixReconnect", () => Repair(() => true)),
+                Fix.VpnHelp => To("ErrVpnHelpKnown", () => OpenPage(Page.Vpn)),
+                Fix.LeakProtection => To("CheckFixLeak", () => Repair(() => LeakProtection.Set(true))),
+                Fix.NameServer => To("CheckFixNames", () => Repair(() => SavePreferences(now => now with { CustomDnsOverride = null }))),
+                _ => To("CheckFixReconnect", () => Repair(() => true)),
             };
             // Without an attempt to repeat there is nothing that "Reconnect" could do.
             if (result.Fix == Fix.VpnHelp || _lastAttempt is not null) found.Add(Below(Wide("OutlinedButton", Strings.Get(label), act), 0, 16));

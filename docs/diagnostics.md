@@ -56,6 +56,11 @@ the prompt, or had no password for it; the time and `Account` are the clues.
 `Asking the phone at …` and the line after it say how pairing went and where it stopped.
 `Log cleared` means someone emptied the log, so what is missing was there.
 
+`Connection check: …` follows someone who pressed **Check now**: what was found, and each part with
+`Good`, `Warn`, `Bad` or `NotAsked`. The address and the country it showed are never in the log.
+`The tunnel service did not start, so Windows asks for permission` is "Ask for permission only once"
+falling back to the ordinary way; the reason follows.
+
 ## Why values live in fields
 
 A value in a sentence has to be reworded every time it appears, so it cannot be

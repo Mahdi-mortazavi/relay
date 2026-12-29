@@ -132,7 +132,13 @@ func TestTheServiceIsInstalledForOnePersonAndRemoved(t *testing.T) {
 	t.Log(access)
 	for _, entry := range strings.Split(access, "(")[1:] {
 		fields := strings.Split(strings.TrimSuffix(entry, ")"), ";")
-		if who := fields[5]; who != "SY" && who != "BA" && (who != me || fields[2] != "CCLCRPWPLORC") {
+		who := fields[5]
+		if who == "SY" || who == "BA" {
+			continue
+		}
+		// Windows writes some accounts by two letters, and reads them too.
+		account, err := windows.StringToSid(who)
+		if err != nil || account.String() != me || fields[2] != "CCLCRPWPLORC" {
 			t.Errorf("%s may do %s to the service", who, fields[2])
 		}
 	}

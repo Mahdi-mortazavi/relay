@@ -392,25 +392,25 @@
     <!-- Check the connection (ADR-0023) -->
     <string name="check_title">بررسی اتصال</string>
     <string name="check_hint">چه چیزی سر راه است و سایت‌ها از شما چه می‌بینند</string>
-    <string name="check_found_nothing">همه چیز کار می‌کند و یک کامپیوتر از راه این گوشی آنلاین است.</string>
+    <string name="check_found_nothing">همه چیز کار می‌کند و یک رایانه از راه این گوشی آنلاین است.</string>
     <string name="check_found_not_sharing">چیزی سر راه نیست. برگردید و اشتراک‌گذاری را شروع کنید.</string>
-    <string name="check_found_no_link">شبکه‌ای نیست که کامپیوتر به آن وصل شود. هات‌اسپات را روشن کنید، به وای‌فای وصل شوید، یا کابل را بزنید و اشتراک اینترنت با USB را روشن کنید.</string>
-    <string name="check_found_vpn_blocks">VPN این گوشی کامپیوترها را راه نمی‌دهد.</string>
-    <string name="check_found_vpn_may_block">شاید VPN این گوشی کامپیوترها را راه ندهد. اگر کامپیوتری وصل نمی‌شود، دلیلش همین است.</string>
+    <string name="check_found_no_link">شبکه‌ای نیست که رایانه به آن وصل شود. هات‌اسپات را روشن کنید، به وای‌فای وصل شوید، یا کابل را بزنید و اشتراک اینترنت با USB را روشن کنید.</string>
+    <string name="check_found_vpn_blocks">VPN این گوشی رایانه‌ها را راه نمی‌دهد.</string>
+    <string name="check_found_vpn_may_block">شاید VPN این گوشی رایانه‌ها را راه ندهد. اگر رایانه‌ای وصل نمی‌شود، دلیلش همین است.</string>
     <string name="check_found_no_internet">اندروید به اینترنت نرسید. روی همین گوشی یک سایت باز کنید. اگر باز نشد، VPN را خاموش و روشن کنید.</string>
-    <string name="check_found_pc_silent">کامپیوتر دیگر جواب نمی‌دهد. اگر روشن و نزدیک است، روی آن دوباره وصل شوید.</string>
-    <string name="check_found_no_pc">این گوشی آماده و منتظر کامپیوتر است.</string>
-    <string name="check_link">شبکه برای کامپیوتر</string>
+    <string name="check_found_pc_silent">رایانه دیگر جواب نمی‌دهد. اگر روشن و نزدیک است، روی آن دوباره وصل شوید.</string>
+    <string name="check_found_no_pc">این گوشی آماده و منتظر رایانه است.</string>
+    <string name="check_link">شبکه برای رایانه</string>
     <string name="check_link_good">هست.</string>
-    <string name="check_link_bad">نیست. کامپیوتر راهی به این گوشی ندارد.</string>
-    <string name="check_way_in">راه ورود کامپیوتر</string>
+    <string name="check_link_bad">نیست. رایانه راهی به این گوشی ندارد.</string>
+    <string name="check_way_in">راه ورود رایانه</string>
     <string name="check_way_in_good">چیزی جلویش را نگرفته.</string>
     <string name="check_way_in_warn">شاید VPN جلویش را بگیرد.</string>
     <string name="check_way_in_bad">VPN جلویش را گرفته است.</string>
     <string name="check_internet">اینترنت این گوشی</string>
     <string name="check_internet_good">اندروید به آن رسید.</string>
     <string name="check_internet_warn">اندروید نتوانست تأییدش کند. بعضی شبکه‌ها فقط همین آزمایش را می‌بندند و بقیه کار می‌کند.</string>
-    <string name="check_pc">کامپیوتر</string>
+    <string name="check_pc">رایانه</string>
     <string name="check_pc_good">متصل است.</string>
     <string name="check_pc_bad">متصل بود و حالا جواب نمی‌دهد.</string>
     <string name="check_pc_none">هنوز هیچ‌کدام.</string>
@@ -421,9 +421,9 @@
     <string name="check_address">نشانی</string>
     <string name="check_country">کشور</string>
     <!-- Relay for Windows, from the phone (ADR-0024) -->
-    <string name="windows_title">نصب رله روی کامپیوتر</string>
-    <string name="windows_hint">برای کامپیوتری که هنوز اینترنت ندارد</string>
-    <string name="windows_from_home">رله روی کامپیوتر نصب نیست؟</string>
+    <string name="windows_title">نصب رله روی رایانه</string>
+    <string name="windows_hint">برای رایانه‌ای که هنوز اینترنت ندارد</string>
+    <string name="windows_from_home">رله روی رایانه نصب نیست؟</string>
     <string name="windows_step_get">۱. دریافت روی همین گوشی</string>
     <string name="windows_get">دریافت رلهٔ ویندوز (حدود ۵۰ مگابایت)</string>
     <string name="windows_getting">در حال دریافت…</string>
@@ -431,11 +431,11 @@
     <string name="windows_have">نسخهٔ %1$s روی این گوشی است.</string>
     <string name="windows_failed">دریافت نشد. اینترنت گوشی را بررسی و دوباره تلاش کنید.</string>
     <string name="windows_altered">فایلی که آمد همان نبود که رله منتشر کرده، برای همین پاک شد. با یک شبکهٔ دیگر دوباره تلاش کنید.</string>
-    <string name="windows_step_open">۲. باز کردن روی کامپیوتر</string>
-    <string name="windows_open">کامپیوتر را به همین وای‌فای یا هات‌اسپات این گوشی وصل کنید و این را در مرورگرش بنویسید:</string>
-    <string name="windows_share_first">اول اشتراک‌گذاری را شروع کنید. بعد نشانی لازم برای کامپیوتر همین‌جا می‌آید.</string>
+    <string name="windows_step_open">۲. باز کردن روی رایانه</string>
+    <string name="windows_open">رایانه را به همین وای‌فای یا هات‌اسپات این گوشی وصل کنید و این را در مرورگرش بنویسید:</string>
+    <string name="windows_share_first">اول اشتراک‌گذاری را شروع کنید. بعد نشانی لازم برای رایانه همین‌جا می‌آید.</string>
     <string name="windows_step_run">۳. نصب</string>
-    <string name="windows_run">صفحه‌ای که روی کامپیوتر باز می‌شود راه نصب را می‌گوید. بعد رله را آنجا باز و این گوشی را انتخاب کنید.</string>
+    <string name="windows_run">صفحه‌ای که روی رایانه باز می‌شود راه نصب را می‌گوید. بعد رله را آنجا باز و این گوشی را انتخاب کنید.</string>
     <string name="windows_careful">این کار را با هات‌اسپات خودتان یا وای‌فای مطمئن انجام دهید. در شبکهٔ غریبه ممکن است کسی فایل را در راه عوض کند.</string>
     <string name="windows_delete">از این گوشی پاکش کن</string>
 </resources>
