@@ -62,7 +62,7 @@ public sealed partial class MainWindow
     private void ShowCheck(Result result, Exit? exit)
     {
         // Which part failed, and never the address: a report is posted where everybody reads it.
-        LocalLog.Add($"Connection check: {result.Finding["CheckFound".Length..]} " +
+        LocalLog.Add($"Connection check: {result.Finding[("Check".Length + "Found".Length)..]} " +
             $"({string.Join(", ", result.Steps.Select(s => $"{s.Name["Check".Length..]} {s.Verdict}"))})");
 
         var found = _checkFound!.Children;
@@ -127,7 +127,15 @@ public sealed partial class MainWindow
         said.IsTextSelectionEnabled = true;
         said.TextWrapping = TextWrapping.Wrap;
         if (technical) said.FlowDirection = FlowDirection.LeftToRight;
-        var row = Sides(Text("NameText", Strings.Get(name)), said);
+        // The other way round from Sides: the value takes the room that is left, so a long
+        // address (IPv6) wraps and does not run out of the window.
+        said.HorizontalAlignment = HorizontalAlignment.Right;
+        var row = new Grid { ColumnSpacing = 16 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(said, 1);
+        row.Children.Add(Text("NameText", Strings.Get(name)));
+        row.Children.Add(said);
         row.Padding = new Thickness(0, 12, 0, 12);
         return row;
     }
