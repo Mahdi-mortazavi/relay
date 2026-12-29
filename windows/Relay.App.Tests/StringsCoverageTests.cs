@@ -132,7 +132,7 @@ public class StringsCoverageTests
     {
         var english = DefinedIn("En");
         var literals = Regex.Matches(Sources("Relay.App") + Sources("Relay.Core"), "\"([A-Z][A-Za-z0-9]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
-        var prefixes = "Advanced|Settings?|Vpn|Err|Busy|Idle|Code|Status|Feature|Link|Notify|Unit|Stat|Language|Licences|Tray";
+        var prefixes = "Advanced|Settings?|Vpn|Err|Busy|Idle|Code|Status|Feature|Link|Notify|Unit|Stat|Language|Licences|Tray|Check";
         var shaped = literals.Where(l => Regex.IsMatch(l, $"^(?:{prefixes})[A-Z]\\w*$")).ToList();
         Assert.True(shaped.Count > 100, $"found only {shaped.Count} keys: this test is reading the wrong shape");
         Assert.Empty(shaped.Except(english));
@@ -157,7 +157,7 @@ public class StringsCoverageTests
         Assert.Equal(
         [
             "AdvancedAllowDiscovery", "AdvancedAutoUpdate", "AdvancedBlockLan", "AdvancedCustomDns", "AdvancedExcludeCidrs", "AdvancedIpv6",
-            "AdvancedKillSwitch", "AdvancedLeakBlock", "AdvancedPersistKillSwitch", "AdvancedStartup", "LanguageTitle",
+            "AdvancedKillSwitch", "AdvancedLeakBlock", "AdvancedPermissionOnce", "AdvancedPersistKillSwitch", "AdvancedStartup", "LanguageTitle",
         ], options.Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
         Assert.All(options, m => Assert.EndsWith("Hint", m.Groups[3].Value));
         Assert.DoesNotContain("ToolTipService", page);

@@ -142,6 +142,13 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
             Assert.Contains(facts, f => f.Name == "Phone" && f.Value.StartsWith("answers inside the tunnel"));
             Assert.Contains(facts, f => f.Name == "Guards" && f.Value.StartsWith("leak protection on, kill switch off"));
 
+            // "Check the connection". The lab's internet answers for every address, but it is no
+            // web server that says which country this is.
+            var checks = (Task<ConnectionCheck.Readings>)Service("ConnectionProbe").GetMethod("ThroughTheTunnel")!.Invoke(null, null)!;
+            var readings = await checks.WaitAsync(TimeSpan.FromSeconds(60));
+            output.WriteLine(readings.ToString());
+            Assert.True(readings is { PhoneAnswers: true, Names: true, Leaks: false });
+
             Assert.True(await Reaches(PhoneAddress, 80), "the local network is closed, and by default it stays open");
             await Disconnect();
             await NothingIsLeft();
@@ -346,6 +353,7 @@ public sealed class WindowsAppSessionTests(ITestOutputHelper output) : IAsyncLif
         string Runs() => Process.GetProcessesByName("relaywg-client").Single().MainModule!.FileName;
         var copy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Relay Tunnel");
         var me = ServiceTunnel.Me()!;
+        Process.EnterDebugMode(); // To look at, and to end, what Windows itself runs.
         SetSwitch("PermissionOnce", true);
         try
         {

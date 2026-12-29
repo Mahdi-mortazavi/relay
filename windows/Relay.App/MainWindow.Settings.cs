@@ -16,7 +16,7 @@ namespace Relay.App;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private enum Page { Groups, General, Connection, Vpn, Privacy, Expert, Help }
+    private enum Page { Groups, Check, General, Connection, Vpn, Privacy, Expert, Help }
 
     /// <summary>The page on the screen, or null at home.</summary>
     private Page? _page;
@@ -86,6 +86,7 @@ public sealed partial class MainWindow
 
         _pageTitle = Text("TitleText", Strings.Get(page switch
         {
+            Page.Check => "CheckTitle",
             Page.General => "SettingsGeneral",
             Page.Connection => "SettingsConnection",
             Page.Vpn => "SettingsVpn",
@@ -101,6 +102,7 @@ public sealed partial class MainWindow
         PageHost.Children.Add(_pageTitle);
         switch (page)
         {
+            case Page.Check: BuildCheck(); break;
             case Page.General: BuildGeneral(); break;
             case Page.Connection: BuildConnection(); break;
             case Page.Vpn: BuildVpnHelp(); break;
@@ -122,23 +124,25 @@ public sealed partial class MainWindow
 
     private void BuildGroups()
     {
-        void Group(Page page, string name, string hint)
+        void Group(Page page, string name, string hint, string glyph)
         {
-            var row = Row(Strings.Get(name), Strings.Get(hint), () => OpenPage(page));
+            var row = Row(Strings.Get(name), Strings.Get(hint), () => OpenPage(page), glyph);
             row.Tag = page;
             PageHost.Children.Add(row);
         }
-        Group(Page.General, "SettingsGeneral", "SettingsGeneralHint");
+        Group(Page.Check, "CheckTitle", "CheckHint", "\uE9D9");
         AddRule();
-        Group(Page.Connection, "SettingsConnection", "SettingsConnectionHint");
+        Group(Page.General, "SettingsGeneral", "SettingsGeneralHint", "\uE713");
         AddRule();
-        Group(Page.Vpn, "SettingsVpn", "SettingsVpnHint");
+        Group(Page.Connection, "SettingsConnection", "SettingsConnectionHint", "\uE839");
         AddRule();
-        Group(Page.Privacy, "SettingsPrivacy", "SettingsPrivacyHint");
+        Group(Page.Vpn, "SettingsVpn", "SettingsVpnHint", "\uE705");
+        AddRule();
+        Group(Page.Privacy, "SettingsPrivacy", "SettingsPrivacyHint", "\uE72E");
         PageHost.Children.Add(new Border { Height = 32 });
-        Group(Page.Expert, "SettingsExpert", "SettingsExpertHint");
+        Group(Page.Expert, "SettingsExpert", "SettingsExpertHint", "\uE90F");
         AddRule();
-        Group(Page.Help, "SettingsHelp", "SettingsHelpHint");
+        Group(Page.Help, "SettingsHelp", "SettingsHelpHint", "\uE897");
     }
 
     private void BuildGeneral()
@@ -184,10 +188,14 @@ public sealed partial class MainWindow
             on => SaveExclusions(now => now with { AllowDiscovery = on }),
             standard: true, needs: NeedsLeakBlock);
         AddRule();
+        // Off, it also has to be taken out of Windows, which the person can refuse.
+        AddSwitch("AdvancedPermissionOnce", null, "AdvancedPermissionOnceHint",
+            PermissionOnce.IsEnabled, PermissionOnce.Set, standard: false);
+        AddRule();
         var cable = Row(Strings.Get("ConnectAdb"), Strings.Get("ConnectAdbHint"), ConnectByCableFromPage);
         _pageRows.Add(() => cable.IsEnabled = CanConnect);
         PageHost.Children.Add(cable);
-        AddResetPage(() => SaveExclusions(now => now with { AllowDiscovery = true }));
+        AddResetPage(() => PermissionOnce.Set(false) & SaveExclusions(now => now with { AllowDiscovery = true }));
     }
 
     private void BuildVpnHelp()
@@ -626,9 +634,9 @@ public sealed partial class MainWindow
     private void AddRule() =>
         PageHost.Children.Add(new Border { Style = (Style)Application.Current.Resources["Rule"] });
 
-    private static Button Row(string name, string about, Action open)
+    private static Button Row(string name, string about, Action open, string? glyph = null)
     {
-        var row = Wide("RowButton", RowContent(name, about), open);
+        var row = Wide("RowButton", RowContent(name, about, glyph), open);
         AutomationProperties.SetName(row, name);
         AutomationProperties.SetHelpText(row, about);
         return row;

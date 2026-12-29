@@ -109,6 +109,7 @@ public sealed partial class MainWindow : Window
         TitleText.Text = Strings.Get("AppName");
         IdleHelpButton.Content = Strings.Get("ErrVpnHelpKnown");
         ScanButton.Content = Strings.Get("ScanQr");
+        CheckButton.Content = Strings.Get("CheckTitle");
         ScanRow.Content = RowContent(Strings.Get("ScanQr"));
         EnterCodeButton.Content = RowContent(Strings.Get("EnterCode"));
         ConnectAdbButton.Content = RowContent(Strings.Get("ConnectAdb"), Strings.Get("ConnectAdbHint"));
