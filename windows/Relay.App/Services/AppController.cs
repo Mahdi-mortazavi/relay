@@ -21,8 +21,10 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
 
     // Properties, not static fields: Instance above is built before any static field
     // below it is set, so as fields both of these reached the session as null.
-    private static string TunnelExecutablePath =>
+    internal static string TunnelExecutablePath =>
         Path.Combine(AppContext.BaseDirectory, "relaywg-client.exe");
+
+    private static TunnelHost NewTunnelHost() => new(TunnelExecutablePath, PermissionOnce.IsEnabled, LocalLog.Add);
 
     private static string PersistentKillSwitchMarkerPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -34,10 +36,9 @@ public sealed class AppController(IProxyStore proxyStore, IBackupStore backupSto
     /// next to it — the DLL is loaded from the executable's own directory, so
     /// the two travel together or neither works.
     /// </summary>
-    private readonly WgTunnelSession _tunnel = new(new ElevatedTunnelHost(TunnelExecutablePath));
+    private readonly WgTunnelSession _tunnel = new(NewTunnelHost());
     private readonly PersistentLockdown _lockdown = new(
-        PersistentKillSwitchMarkerPath,
-        () => ElevatedTunnelHost.ClearPersistentKillSwitch(TunnelExecutablePath));
+        PersistentKillSwitchMarkerPath, () => NewTunnelHost().ClearPersistentKillSwitch());
     private readonly AdbCable _cable = new();
 
     /// <summary>The open cable, from pairing until the session ends. Swapped atomically, so it is closed once.</summary>

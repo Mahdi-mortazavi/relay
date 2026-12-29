@@ -686,9 +686,30 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
     /// <summary>How long to wait for the elevated child to pick up the pipe.</summary>
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>What runs the tunnel: a process, or the service of ADR-0022.</summary>
+    internal interface IChild : IDisposable
+    {
+        bool HasExited { get; }
+        int ExitCode { get; }
+        bool WaitForExit(TimeSpan timeout);
+        void Kill();
+    }
+
+    private sealed class ProcessChild(Process process) : IChild
+    {
+        public bool HasExited => process.HasExited;
+        public int ExitCode => process.ExitCode;
+        public bool WaitForExit(TimeSpan timeout) => process.WaitForExit((int)timeout.TotalMilliseconds);
+        public void Kill() => process.Kill(entireProcessTree: true);
+        public void Dispose() => process.Dispose();
+    }
+
+    /// <summary>The service takes no other shape of name.</summary>
+    internal static string NewPipeName() => "relay-wg-" + Guid.NewGuid().ToString("N");
+
     public WgTunnelSession.IProcessHandle Start(string arguments)
     {
-        var name = "relay-wg-" + Guid.NewGuid().ToString("N");
+        var name = NewPipeName();
         // One instance, and the elevated child is the only thing that will ever
         // connect. In only means "the app writes"; the client's readiness comes
         // back the other way, so this is duplex.
@@ -723,14 +744,20 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
             pipe.Dispose();
             throw;
         }
+        return Talk(new ProcessChild(process), pipe, ConnectTimeout);
+    }
 
+    /// <summary>Waits until <paramref name="process"/> has come to the pipe. Both are closed when it does not.</summary>
+    internal static WgTunnelSession.IProcessHandle Talk(
+        IChild process, System.IO.Pipes.NamedPipeServerStream pipe, TimeSpan patience)
+    {
         try
         {
             // Waits for the child, and stops waiting if it dies first — an
             // elevated process that fails immediately would otherwise leave
             // this blocked on a connection that is never coming.
             var connected = pipe.WaitForConnectionAsync();
-            var deadline = DateTimeOffset.UtcNow + ConnectTimeout;
+            var deadline = DateTimeOffset.UtcNow + patience;
             while (!connected.Wait(TimeSpan.FromMilliseconds(250)))
             {
                 if (process.HasExited)
@@ -746,7 +773,7 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         }
         catch
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            try { if (!process.HasExited) process.Kill(); } catch { }
             pipe.Dispose();
             process.Dispose();
             throw;
@@ -815,12 +842,12 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         /// <summary>How long a single read may block before the caller's own deadline is re-checked.</summary>
         private const int ReadSliceMs = 1000;
 
-        private readonly Process _process;
+        private readonly IChild _process;
         private readonly System.IO.Pipes.NamedPipeServerStream _pipe;
         private readonly StreamWriter _writer;
         private readonly StreamReader _reader;
 
-        public Handle(Process process, System.IO.Pipes.NamedPipeServerStream pipe)
+        public Handle(IChild process, System.IO.Pipes.NamedPipeServerStream pipe)
         {
             _process = process;
             _pipe = pipe;
@@ -872,9 +899,9 @@ public sealed class ElevatedTunnelHost(string executablePath) : WgTunnelSession.
         /// </summary>
         public void CloseInput() => _pipe.Dispose();
 
-        public bool WaitForExit(TimeSpan timeout) => _process.WaitForExit((int)timeout.TotalMilliseconds);
+        public bool WaitForExit(TimeSpan timeout) => _process.WaitForExit(timeout);
 
-        public void Kill() => _process.Kill(entireProcessTree: true);
+        public void Kill() => _process.Kill();
 
         public void Dispose()
         {

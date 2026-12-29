@@ -44,6 +44,16 @@ public partial class App : Application
             return;
         }
 
+        // Uninstall runs this after the one above. Windows asks a last time, and a person who
+        // refuses keeps a service that does nothing by itself (ADR-0022).
+        if (Environment.GetCommandLineArgs().Any(a =>
+                string.Equals(a, "--remove-permission", StringComparison.OrdinalIgnoreCase)))
+        {
+            try { PermissionOnce.RemoveService(); } catch { }
+            Exit();
+            return;
+        }
+
         // Attach the crash handler FIRST so any startup failure is written to a
         // log instead of dying silently (this app is unpackaged; a stowed COM
         // exception during startup would otherwise leave no trace).

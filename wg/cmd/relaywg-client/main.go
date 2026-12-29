@@ -127,41 +127,30 @@ type runConfig struct {
 	allowDiscovery    bool
 	discoveryApp      string
 	excludePrefixes   []netip.Prefix
+	clearKillSwitch   bool
+	// keepFor is the account to leave the service for, once permission was given (ADR-0022).
+	keepFor string
+	// peerNearby is that only a phone on a local network will do.
+	peerNearby bool
 }
 
 func main() {
-	name := flag.String("name", "Relay", "adapter name")
-	address := flag.String("address", "10.13.37.2/32", "this end of the tunnel (IPv4)")
-	address6 := flag.String("address6", "", "optional dual-stack IPv6 address on the tunnel (e.g. fd13:37::2/128)")
-	dns := flag.String("dns", "", "DNS server to set on the adapter; empty leaves it alone")
-	dns6 := flag.String("dns6", "", "optional IPv6 DNS server to set on the adapter")
-	routes := flag.String("routes", "0.0.0.0/0", "comma-separated prefixes to send through the tunnel")
-	routes6 := flag.String("routes6", "", "comma-separated IPv6 prefixes to send through the tunnel (defaults to ::/0 when -address6 is set)")
-	wgTcpBridge := flag.String("wg-tcp-bridge", "", "optional WireGuard-over-TCP loopback/ADB bridge endpoint (e.g. 127.0.0.1:51821)")
-	emitStats := flag.Bool("emit-stats", false, "periodically emit STATS rx=<bytes> tx=<bytes> lines on the control channel")
-	pipe := flag.String("config-pipe", "",
-		"named pipe carrying the configuration and readiness; stdin/stdout when empty")
-	blockLeaks := flag.Bool("block-leaks", true,
-		"block traffic that would bypass the tunnel (non-tunnel adapters, other resolvers, IPv6, mDNS/LLMNR/NBNS)")
-	strictLeakBlock := flag.Bool("strict-leak-block", true,
-		"fail closed and refuse to bring up the tunnel if WFP leak protection cannot be installed")
-	holdOnLoss := flag.Bool("hold-on-loss", false,
-		"kill switch: when the phone stops answering, keep the tunnel's routes and filters active so nothing leaks")
-	persistKillSwitch := flag.Bool("persist-killswitch", false,
-		"with -hold-on-loss, persist WFP lockdown filters across process crashes until DISCONNECT or -clear-killswitch")
-	clearKillSwitch := flag.Bool("clear-killswitch", false,
-		"remove any persisted Relay kill-switch filters from Windows Filtering Platform and exit")
-	allowLAN := flag.Bool("allow-lan", false,
-		"exclusion: permit RFC1918 and link-local IPv4 LAN traffic outside the tunnel, local name lookups included (DNS stays blocked)")
-	allowDiscovery := flag.Bool("allow-discovery", false,
-		"exclusion: permit Relay UI UDP port 47654 discovery and roaming beacons on physical adapters")
-	discoveryApp := flag.String("discovery-app", "",
-		"optional path to Relay.App.exe used with -allow-discovery")
-	excludeCIDRs := flag.String("exclude-cidrs", "",
-		"exclusion: comma-separated CIDR prefixes allowed to bypass the tunnel (non-DNS only)")
-	flag.Parse()
-
-	if *clearKillSwitch {
+	if handled, err := runServiceCommand(os.Args[1:]); handled {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	cfg, err := parseOptions(os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		return
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
+		os.Exit(1)
+	}
+	if cfg.clearKillSwitch {
 		if err := clearPersistentKillSwitch(); err != nil {
 			fmt.Fprintf(os.Stderr, "relaywg-client: clear kill-switch failed: %v\n", err)
 			os.Exit(1)
@@ -169,22 +158,78 @@ func main() {
 		fmt.Fprintln(os.Stderr, "relaywg-client: persistent kill-switch filters cleared")
 		return
 	}
+	if cfg.keepFor != "" {
+		// The connection the person is waiting for matters more. Without it they are asked again.
+		if err := installService(cfg.keepFor); err != nil {
+			fmt.Fprintf(os.Stderr, "relaywg-client: permission could not be kept: %v\n", err)
+		}
+	}
+	if err := run(cfg); err != nil {
+		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
+		os.Exit(exitCodeOf(err))
+	}
+}
+
+func exitCodeOf(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errFiltersLeft):
+		return exitFiltersLeft
+	}
+	return exitCleanFailure
+}
+
+func parseOptions(args []string) (runConfig, error) {
+	flags := flag.NewFlagSet("relaywg-client", flag.ContinueOnError)
+	name := flags.String("name", "Relay", "adapter name")
+	address := flags.String("address", "10.13.37.2/32", "this end of the tunnel (IPv4)")
+	address6 := flags.String("address6", "", "optional dual-stack IPv6 address on the tunnel (e.g. fd13:37::2/128)")
+	dns := flags.String("dns", "", "DNS server to set on the adapter; empty leaves it alone")
+	dns6 := flags.String("dns6", "", "optional IPv6 DNS server to set on the adapter")
+	routes := flags.String("routes", "0.0.0.0/0", "comma-separated prefixes to send through the tunnel")
+	routes6 := flags.String("routes6", "", "comma-separated IPv6 prefixes to send through the tunnel (defaults to ::/0 when -address6 is set)")
+	wgTcpBridge := flags.String("wg-tcp-bridge", "", "optional WireGuard-over-TCP loopback/ADB bridge endpoint (e.g. 127.0.0.1:51821)")
+	emitStats := flags.Bool("emit-stats", false, "periodically emit STATS rx=<bytes> tx=<bytes> lines on the control channel")
+	pipe := flags.String("config-pipe", "",
+		"named pipe carrying the configuration and readiness; stdin/stdout when empty")
+	blockLeaks := flags.Bool("block-leaks", true,
+		"block traffic that would bypass the tunnel (non-tunnel adapters, other resolvers, IPv6, mDNS/LLMNR/NBNS)")
+	strictLeakBlock := flags.Bool("strict-leak-block", true,
+		"fail closed and refuse to bring up the tunnel if WFP leak protection cannot be installed")
+	holdOnLoss := flags.Bool("hold-on-loss", false,
+		"kill switch: when the phone stops answering, keep the tunnel's routes and filters active so nothing leaks")
+	persistKillSwitch := flags.Bool("persist-killswitch", false,
+		"with -hold-on-loss, persist WFP lockdown filters across process crashes until DISCONNECT or -clear-killswitch")
+	clearKillSwitch := flags.Bool("clear-killswitch", false,
+		"remove any persisted Relay kill-switch filters from Windows Filtering Platform and exit")
+	allowLAN := flags.Bool("allow-lan", false,
+		"exclusion: permit RFC1918 and link-local IPv4 LAN traffic outside the tunnel, local name lookups included (DNS stays blocked)")
+	allowDiscovery := flags.Bool("allow-discovery", false,
+		"exclusion: permit Relay UI UDP port 47654 discovery and roaming beacons on physical adapters")
+	discoveryApp := flags.String("discovery-app", "",
+		"optional path to Relay.App.exe used with -allow-discovery")
+	excludeCIDRs := flags.String("exclude-cidrs", "",
+		"exclusion: comma-separated CIDR prefixes allowed to bypass the tunnel (non-DNS only)")
+	keepFor := flags.String("keep-permission", "",
+		"account to leave the tunnel service for, so that it is not asked again")
+	if err := flags.Parse(args); err != nil {
+		return runConfig{}, err
+	}
 
 	parsedCIDRs, err := parsePrefixExclusions(*excludeCIDRs)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
-		os.Exit(1)
+		return runConfig{}, err
 	}
 	var validatedBridge string
 	if strings.TrimSpace(*wgTcpBridge) != "" {
 		validatedBridge, err = tcpbridge.ValidateAddr(*wgTcpBridge)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
-			os.Exit(1)
+			return runConfig{}, err
 		}
 	}
 
-	cfg := runConfig{
+	return runConfig{
 		name:              *name,
 		address:           *address,
 		address6:          *address6,
@@ -203,24 +248,22 @@ func main() {
 		allowDiscovery:    *allowDiscovery,
 		discoveryApp:      *discoveryApp,
 		excludePrefixes:   parsedCIDRs,
-	}
-
-	if err := run(cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "relaywg-client: %v\n", err)
-		if errors.Is(err, errFiltersLeft) {
-			os.Exit(exitFiltersLeft)
-		}
-		os.Exit(exitCleanFailure)
-	}
+		clearKillSwitch:   *clearKillSwitch,
+		keepFor:           *keepFor,
+	}, nil
 }
 
-func run(cfg runConfig) (failure error) {
+func run(cfg runConfig) error {
 	channel, err := openChannel(cfg.pipe)
 	if err != nil {
 		return err
 	}
 	defer channel.Close()
+	return runOn(cfg, channel)
+}
 
+// runOn is [run] on a channel that is open already.
+func runOn(cfg runConfig, channel io.ReadWriter) (failure error) {
 	reader := bufio.NewReader(channel)
 	config, parentGone, err := readConfig(reader)
 	if err != nil {
@@ -230,6 +273,11 @@ func run(cfg runConfig) (failure error) {
 		// By hand, the end of stdin ends the configuration. The app ends it with a
 		// line, so this is Cancel, and what was read may be half of one.
 		return errHungUp
+	}
+	if cfg.peerNearby {
+		if err := peersNearby(config); err != nil {
+			return err
+		}
 	}
 
 	prefix, err := netip.ParsePrefix(cfg.address)
@@ -484,6 +532,10 @@ func run(cfg runConfig) (failure error) {
 			return
 		}
 		endpoint = strings.TrimSpace(endpoint)
+		if cfg.peerNearby && !nearby(endpoint) {
+			fmt.Fprintf(os.Stderr, "not following the peer to %q: not a local network\n", endpoint)
+			return
+		}
 		if err := roam(dev, peerKey, endpoint); err != nil {
 			fmt.Fprintf(os.Stderr, "could not follow the peer to %q: %v\n", endpoint, err)
 			return
@@ -844,7 +896,9 @@ func openChannel(pipe string) (io.ReadWriteCloser, error) {
 	// is not: the read that waits for a command would hold back every PEER-LOST
 	// and STATS line until the app happened to say something.
 	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
-		0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED, 0)
+		0, nil, windows.OPEN_EXISTING,
+		// Whoever made the pipe may learn who this is, and may not act in its name.
+		windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", path, err)
 	}

@@ -114,4 +114,6 @@ begin
       'Press Retry, and choose Yes when Windows asks. If you press Cancel, Relay stays installed.',
       mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then Abort;
   end;
+  { The service of "Ask for permission only once", if there is one. }
+  Exec(ExpandConstant('{app}\Relay.App.exe'), '--remove-permission', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
 end;

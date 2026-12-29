@@ -201,6 +201,9 @@ jobs:
             'TestTheResolverStaysInTheTunnel',                    # even when it is in an excluded range
             'TestTurningProtectionOffClearsAnEarlierLockdown',    # a crash's kill switch does not outlive the choice
             'TestReplacingAnEarlierLockdownLeavesNoGap',          # nor does replacing it open the machine
+            'TestTheServiceBelongsToAPersonAndNotAGroup',         # nobody else may start the tunnel without being asked
+            'TestTheServiceIsInstalledForOnePersonAndRemoved',    # what runs is a copy only an administrator can change
+            'TestOnlyAPhoneOnALocalNetworkIsNearby',              # and it goes to a phone, not to a server
             'TestALineReachesTheAppWhileTheClientWaitsForACommand' # PEER-LOST is not held back by the pending read
           )
           # The endpoint's own reliability shapes run in the CI workflow; these
@@ -662,6 +665,7 @@ jobs:
               APhoneWithoutANameIsLookedForOnTheCableToo
               BlockingTheLocalNetworkBlocksItAndNotThePhone
               APersistentKillSwitchOutlivesItsTunnelAndIsRemoved
+              APermissionThatIsKeptStartsTheProtectedCopy
               AnExcludedRangeStaysOutsideAndAKilledTunnelLeavesNoRoute
               TheSettingsOf212StillWork
           - group: phone-dies
