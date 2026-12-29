@@ -327,6 +327,8 @@ keep_is true
 adb shell settings put global adb_wifi_enabled 0
 adb usb; sleep 5; timeout 60 adb wait-for-device
 [ -z "$(starter)" ] && [ "$(kept_port)" != 5555 ] || fail "the phone is not as after a restart: port '$(kept_port)'"
+# Android 14 does not remember this over a restart.
+adb shell appops set "$VPN" ACTIVATE_VPN allow
 must up UP --es shape full; sleep 2
 adb shell am start -n "${PKG}/.MainActivity" >/dev/null; sleep 3
 need tap 'Start Sharing' 30 --scroll
