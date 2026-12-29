@@ -21,7 +21,7 @@ The phone fetches the installer and the PC opens it from the phone.
   while Relay shares, and only then. A line that begins as a browser's does gets the page. Anything
   else is a pairing request or nothing, as before.
 - Only the page and that one file can be asked for. Nothing in the request chooses a path. A few at
-  a time, and nothing is offered once the person takes it back or stops sharing.
+  a time. Once the person takes it back or stops sharing nothing is offered, and a download on its way ends.
 
 ## What it is not safe against
 

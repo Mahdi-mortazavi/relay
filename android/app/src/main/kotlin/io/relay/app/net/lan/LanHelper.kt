@@ -36,7 +36,7 @@ class LanHelper(private val owner: Int) : ILanHelper.Stub() {
         require(token.size == LanCarrier.TOKEN_BYTES)
         carrier?.close()
         val ports = LanCarrier.Ports(tunnel = tunnelPort)
-        carrier = LanCarrier(endpointPort, doorPort, token, ports, linkOf = ::linkOf, pin = ::pin) { Log.w(TAG, it) }
+        carrier = LanCarrier(endpointPort, doorPort, token, ports, linkOf = ::linkOf, pin = ::pin, report = { Log.w(TAG, it) })
     }
 
     @Synchronized

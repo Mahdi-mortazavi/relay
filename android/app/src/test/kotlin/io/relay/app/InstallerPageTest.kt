@@ -24,12 +24,15 @@ class InstallerPageTest {
         InstallerPage.Offer(folder.newFile("other-name").apply { writeBytes(bytes) }, "2.15.0<script>", "ab".repeat(32))
     }
 
+    @Volatile
+    private var taken = false
+
     private fun serving(offered: Boolean = true, body: (port: Int) -> Unit) {
         val server = PairingServer(
             preferredPort = 0,
             gate = ClientGate(timeoutMs = 500),
             configuration = { null },
-            installer = { offer.takeIf { offered } },
+            installer = { offer.takeIf { offered && !taken } },
         )
         server.start()
         try {
@@ -77,6 +80,28 @@ class InstallerPageTest {
         }
         // Headers without an end are given up on.
         assertEquals(0, ask(port, "GET / HTTP/1.1\r\n" + "a: b\r\n".repeat(200)).size)
+    }
+
+    @Test
+    fun `a line without an end is not kept`() = serving { port ->
+        for (start in listOf("", "GET / HTTP/1.1\r\na: ")) {
+            assertEquals(0, runCatching { ask(port, start + "a".repeat(1_000_000)).size }.getOrDefault(0))
+        }
+    }
+
+    @Test
+    fun `an installer on its way stops when it is taken back`() = serving { port ->
+        // More than the buffers of both sockets hold, so that the phone is still writing.
+        offer.file.writeBytes(ByteArray(30_000_000))
+        Socket(InetAddress.getByName("127.0.0.1"), port).use {
+            it.soTimeout = 5_000
+            it.getOutputStream().write("GET /Relay-Setup-x64.exe HTTP/1.1\r\n\r\n".toByteArray())
+            assertEquals('H'.code, it.getInputStream().read())
+            taken = true
+            Thread.sleep(1_500)
+            val rest = runCatching { it.getInputStream().readBytes().size }.getOrDefault(0)
+            assertTrue("$rest bytes came all the same", rest < 30_000_000)
+        }
     }
 
     @Test

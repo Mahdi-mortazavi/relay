@@ -265,6 +265,7 @@ const (
 	maxData    = 4096
 	maxSaid    = 64 << 10
 	stream     = 1
+	askStream  = 2 // May follow the other on one connection.
 
 	authToken     = 1
 	authSignature = 2
@@ -321,6 +322,7 @@ func StartHelper(port int, der []byte, apk string, keep bool) error {
 		return err
 	}
 	if err != nil {
+		time.Sleep(time.Second) // The last one may still be on its way out.
 		return start(port, der, apk)
 	}
 	// The daemon restarts to do that. One that was listening there before may answer
@@ -391,7 +393,7 @@ func listening(port int, der []byte) (string, error) {
 		return "", err
 	}
 	defer c.Close()
-	said, err := shell(c, "getprop service.adb.tcp.port")
+	said, err := shell(c, keptPortCommand)
 	return strings.TrimSpace(said), err
 }
 
@@ -407,17 +409,26 @@ func askToKeep(port int, der []byte) (asked bool, err error) {
 	}
 }
 
-// keepListening reports whether the daemon had to be asked.
+// keepListening reports whether the daemon had to be asked. Both questions go over one
+// connection: adbd on Android 11 drops one that comes while it is still taking down the one
+// before, so a second connection right after the first was lost every time it was tried.
 func keepListening(port int, der []byte) (asked bool, err error) {
-	said, err := listening(port, der)
+	c, err := connect(port, der)
 	if err != nil {
 		return false, err
 	}
-	if said == fmt.Sprint(KeptPort) {
+	defer c.Close()
+	said, err := shell(c, keptPortCommand)
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(said) == fmt.Sprint(KeptPort) {
 		return false, nil
 	}
-	return true, ask(port, der, fmt.Sprintf("tcpip:%d", KeptPort))
+	return true, askOn(c, fmt.Sprintf("tcpip:%d", KeptPort))
 }
+
+const keptPortCommand = "getprop service.adb.tcp.port"
 
 // ask has the daemon do one of the things it does by restarting itself, which can end
 // the connection before it has answered.
@@ -427,7 +438,11 @@ func ask(port int, der []byte, service string) error {
 		return err
 	}
 	defer c.Close()
-	if err := send(c, message{cmdOPEN, stream, 0, []byte(service + "\x00")}); err != nil {
+	return askOn(c, service)
+}
+
+func askOn(c net.Conn, service string) error {
+	if err := send(c, message{cmdOPEN, askStream, 0, []byte(service + "\x00")}); err != nil {
 		return err
 	}
 	// It answers OKAY before it begins and speaks when it is done. To hang up in between can
@@ -435,7 +450,7 @@ func ask(port int, der []byte, service string) error {
 	_ = c.SetDeadline(time.Now().Add(askPatience))
 	for {
 		m, err := receive(c)
-		if err != nil || m.arg1 == stream && (m.command == cmdWRTE || m.command == cmdCLSE) {
+		if err != nil || m.arg1 == askStream && (m.command == cmdWRTE || m.command == cmdCLSE) {
 			return nil
 		}
 	}

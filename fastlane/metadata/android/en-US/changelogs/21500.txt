@@ -1,0 +1,6 @@
+• Check the connection: finds which step fails and says what to do
+• Put Relay on a PC that has no internet, straight from this phone
+• See which address and country sites see, only when you ask
+• Icons in Settings
+
+Update Relay on the PC too.

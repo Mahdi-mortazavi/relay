@@ -3,13 +3,16 @@ package io.relay.app.net
 import io.relay.app.core.InstallerPage
 import io.relay.app.core.TrustProof
 import io.relay.app.core.WgParams
+import io.relay.app.core.shortLine
 import io.relay.app.service.LocalLog
 import io.relay.app.service.TrustedDevices
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -29,6 +32,7 @@ import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Hands a laptop the tunnel configuration, once the person holding the phone
@@ -203,7 +207,7 @@ class PairingServer(
             val writer = client.getOutputStream().bufferedWriter()
 
             val line = try {
-                reader.readLine()
+                reader.shortLine()
             } catch (_: SocketTimeoutException) {
                 // This port is reachable by anything on the network, so a socket
                 // that opens and then says nothing is not held open for it.
@@ -284,11 +288,23 @@ class PairingServer(
 
     private fun showInstaller(client: Socket, line: String, reader: java.io.BufferedReader, offer: InstallerPage.Offer, address: String) {
         if (!browsers.tryAcquire()) return
+        val out = client.getOutputStream()
+        val moved = AtomicLong(System.nanoTime())
+        // A write to a PC that takes nothing waits without end, so somebody else has to end it:
+        // then, when the person takes the installer back, and when sharing stops.
+        val guard = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                while (installer() === offer && System.nanoTime() - moved.get() < BROWSER_PATIENCE_NS) delay(500)
+            } finally {
+                runCatching { client.close() }
+            }
+        }
         try {
             LocalLog.info(LocalLog.Area.PAIRING, "A browser asked for Relay for Windows", "pc" to address)
-            InstallerPage.answer(line, reader, client.getOutputStream(), offer)
+            InstallerPage.answer(line, reader, out, offer) { moved.set(System.nanoTime()) }
             client.shutdownOutput()
         } finally {
+            guard.cancel()
             browsers.release()
         }
     }
@@ -307,7 +323,7 @@ class PairingServer(
         val challenge = newChallenge()
         writer.appendLine(challengeLine(challenge)); writer.flush()
         val reply = try {
-            reader.readLine()
+            reader.shortLine()
         } catch (_: SocketTimeoutException) {
             null
         } ?: return null
@@ -326,6 +342,7 @@ class PairingServer(
 
         private const val BACKLOG = 50
         private const val MAX_BROWSERS = 6
+        private val BROWSER_PATIENCE_NS = TimeUnit.SECONDS.toNanos(30)
         private const val STOP_MS = 500L
         private const val INTRODUCTION_MS = 2_000
 

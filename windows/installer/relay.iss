@@ -114,6 +114,10 @@ begin
       'Press Retry, and choose Yes when Windows asks. If you press Cancel, Relay stays installed.',
       mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then Abort;
   end;
-  { The service of "Ask for permission only once", if there is one. }
-  Exec(ExpandConstant('{app}\Relay.App.exe'), '--remove-permission', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  { The service of "Ask for permission only once", if there is one. Installed for everybody,
+    this runs as an administrator, and any account here may have one. }
+  if IsAdminInstallMode then
+    Exec(ExpandConstant('{app}\relaywg-client.exe'), '-remove-service all', '', SW_HIDE, ewWaitUntilTerminated, ExitCode)
+  else
+    Exec(ExpandConstant('{app}\Relay.App.exe'), '--remove-permission', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
 end;

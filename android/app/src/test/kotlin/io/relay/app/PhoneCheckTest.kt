@@ -27,7 +27,7 @@ class PhoneCheckTest {
             waiting.copy(sharing = false, vpnBlocks = true) to Finding.VPN_BLOCKS,
             waiting.copy(vpnMayBlock = true) to Finding.VPN_MAY_BLOCK,
             waiting.copy(internet = false) to Finding.NO_INTERNET,
-            online.copy(internet = false) to Finding.NO_INTERNET,
+            online.copy(internet = false) to Finding.INTERNET_UNSURE,
             online.copy(reconnecting = true) to Finding.PC_SILENT,
         )
         for ((facts, finding) in expected) assertEquals("$facts", finding, PhoneCheck.judge(facts).finding)

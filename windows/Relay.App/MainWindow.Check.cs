@@ -1,4 +1,4 @@
-using System.Globalization;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         _checkButton!.IsEnabled = false;
         _checkButton.Content = Strings.Get("CheckRunning");
         _checkFound!.Children.Clear();
-        Readings readings;
+        Readings? readings = null;
         try
         {
             readings = _controller.StateName == "Connected"
@@ -51,10 +51,19 @@ public sealed partial class MainWindow
         catch (Exception ex)
         {
             LocalLog.Add($"The check could not be made: {ex.GetBaseException().Message}");
-            readings = new Readings();
         }
         if (turn != _checks || _page != Page.Check) return;
-        ShowCheck(Judge(readings), readings.Exit);
+        if (readings is not null)
+        {
+            ShowCheck(Judge(readings), readings.Exit);
+        }
+        else
+        {
+            var failed = Text("NameText", Strings.Get("CheckFailed"));
+            _checkFound.Children.Add(failed);
+            Typeset(_checkFound);
+            Announce(failed);
+        }
         _checkButton.IsEnabled = true;
         _checkButton.Content = Strings.Get("CheckAgain");
     }
@@ -62,7 +71,7 @@ public sealed partial class MainWindow
     private void ShowCheck(Result result, Exit? exit)
     {
         // Which part failed, and never the address: a report is posted where everybody reads it.
-        LocalLog.Add($"Connection check: {result.Finding[("Check".Length + "Found".Length)..]} " +
+        LocalLog.Add($"Connection check: {result.Finding["Check".Length..]} " +
             $"({string.Join(", ", result.Steps.Select(s => $"{s.Name["Check".Length..]} {s.Verdict}"))})");
 
         var found = _checkFound!.Children;
@@ -81,6 +90,10 @@ public sealed partial class MainWindow
             };
             // Without an attempt to repeat there is nothing that "Reconnect" could do.
             if (result.Fix == Fix.VpnHelp || _lastAttempt is not null) found.Add(Below(Wide("OutlinedButton", Strings.Get(label), act), 0, 16));
+            if (result.Fix != Fix.VpnHelp && _lastAttempt is not null && KillSwitch.IsEnabled())
+            {
+                found.Add(Below(Text("HintText", Strings.Get("CheckFixOpens")), 0, 16));
+            }
         }
         foreach (var step in result.Steps)
         {
@@ -121,42 +134,43 @@ public sealed partial class MainWindow
         return row;
     }
 
-    private static Grid FactLine(string name, string value, bool technical)
+    /// <summary>One under the other: an IPv6 address is wider than what is left beside its name.</summary>
+    private static StackPanel FactLine(string name, string value, bool technical)
     {
         var said = Text("BodyText", value);
         said.IsTextSelectionEnabled = true;
         said.TextWrapping = TextWrapping.Wrap;
-        if (technical) said.FlowDirection = FlowDirection.LeftToRight;
-        // The other way round from Sides: the value takes the room that is left, so a long
-        // address (IPv6) wraps and does not run out of the window.
-        said.HorizontalAlignment = HorizontalAlignment.Right;
-        var row = new Grid { ColumnSpacing = 16 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(said, 1);
+        if (technical)
+        {
+            said.FlowDirection = FlowDirection.LeftToRight;
+            said.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+        var row = new StackPanel { Padding = new Thickness(0, 12, 0, 12) };
         row.Children.Add(Text("NameText", Strings.Get(name)));
         row.Children.Add(said);
-        row.Padding = new Thickness(0, 12, 0, 12);
         return row;
     }
 
-    /// <summary>In the app's language, which need not be Windows' own.</summary>
+    [DllImport("icu.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int uloc_getDisplayCountry(
+        [MarshalAs(UnmanagedType.LPStr)] string locale, [MarshalAs(UnmanagedType.LPStr)] string language,
+        [Out] char[] name, int size, out int error);
+
+    /// <summary>In the app's language, which need not be Windows' own. .NET only knows Windows' and the country's.</summary>
     private static string CountryName(string code)
     {
-        var before = CultureInfo.CurrentUICulture;
         try
         {
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(Strings.IsPersian ? "fa" : "en");
-            return new RegionInfo(code).DisplayName;
+            var name = new char[128];
+            var length = uloc_getDisplayCountry($"und_{code}", Strings.IsPersian ? "fa" : "en", name, name.Length, out var error);
+            // Below zero are only remarks.
+            if (error <= 0 && length > 0 && length < name.Length) return new string(name, 0, length);
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
-            return code;
+            // Windows before 1903.
         }
-        finally
-        {
-            CultureInfo.CurrentUICulture = before;
-        }
+        return code;
     }
 
     /// <summary>Puts right what can be, and connects again, because all of it is read while connecting.</summary>
@@ -171,6 +185,8 @@ public sealed partial class MainWindow
         LocalLog.Add("Connecting again from the check");
         ShowPage(null, back: true);
         await _controller.DisconnectAsync();
+        // What did not come down is on the screen now, with what to do about it.
+        if (MustUndoFirst || _controller.ErrorCode is "ERR_WG_STOP_FAILED" or "ERR_WG_LOCKDOWN_LEFT") return;
         _localError = null;
         _controller.DismissError();
         await again();

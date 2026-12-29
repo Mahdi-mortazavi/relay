@@ -39,6 +39,7 @@ class LanCarrierTest {
         ports = ports,
         linkOf = { if (it == "127.0.0.2") LanCarrier.Link(1, lan, lan, 8) else null },
         pin = { _, _ -> pinned++ },
+        pairingMs = 1_000,
     )
 
     private fun freePort() = ServerSocket(0).use { it.localPort }
@@ -149,6 +150,33 @@ class LanCarrierTest {
                 relay.getOutputStream().write("answer\n".toByteArray())
             }
             assertEquals("answer", pc.getInputStream().bufferedReader().readLine())
+        }
+    }
+
+    @Test
+    fun `an answer that takes longer than the patience with silence arrives whole`() {
+        carrier.listen(listOf("127.0.0.2"))
+        Socket(lan, ports.pairing).use { pc ->
+            pc.soTimeout = 3_000
+            pc.getOutputStream().write("GET\n".toByteArray())
+            relayDoor.accept().use { relay ->
+                DataInputStream(relay.getInputStream()).readFully(ByteArray(token.size + 4 + 4))
+                // The PC has nothing more to say all the while.
+                repeat(8) {
+                    relay.getOutputStream().write(it)
+                    Thread.sleep(400)
+                }
+            }
+            assertArrayEquals(ByteArray(8) { it.toByte() }, pc.getInputStream().readBytes())
+        }
+    }
+
+    @Test
+    fun `a connection on which nobody speaks is ended`() {
+        carrier.listen(listOf("127.0.0.2"))
+        Socket(lan, ports.pairing).use { pc ->
+            pc.soTimeout = 5_000
+            relayDoor.accept().use { assertEquals(-1, pc.getInputStream().read()) }
         }
     }
 
